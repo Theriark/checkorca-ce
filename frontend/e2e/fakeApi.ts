@@ -1469,6 +1469,34 @@ export async function installNotificationsApi(page: Page, seed: Partial<Notifica
       return ok(route, store.settings);
     }
     const body = jsonBody(route);
+    // Retention as the API checks it: strict integers 0 to 3650, results 0
+    // or at least 23 (the evaluator reads up to 22 days of results).
+    const retention = ['retention_raw_days', 'retention_results_days', 'retention_audit_days'] as const;
+    const refused = retention.flatMap((field) => {
+      const value = body[field];
+      if (value === undefined || value === null) {
+        return [];
+      }
+      if (typeof value !== 'number' || !Number.isInteger(value)) {
+        return [{ field: `body.${field}`, message: 'Input should be a valid integer' }];
+      }
+      if (value < 0 || value > 3650) {
+        return [{ field: `body.${field}`, message: value < 0 ? 'Input should be greater than or equal to 0' : 'Input should be less than or equal to 3650' }];
+      }
+      if (field === 'retention_results_days' && value > 0 && value < 23) {
+        return [{ field: `body.${field}`, message: 'Value error, must be 0 (keep everything) or at least 23 days: the evaluator reads up to 22 days of results for a job' }];
+      }
+      return [];
+    });
+    if (refused.length > 0) {
+      return problem(route, 422, 'Invalid request', 'One or more fields are invalid.', refused);
+    }
+    for (const field of retention) {
+      const value = body[field];
+      if (typeof value === 'number') {
+        store.settings[field] = value;
+      }
+    }
     if (typeof body.digest_time_local === 'string') {
       store.settings.digest_time_local = body.digest_time_local;
     }

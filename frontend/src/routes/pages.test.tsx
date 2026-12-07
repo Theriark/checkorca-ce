@@ -153,6 +153,9 @@ describe('shell', () => {
     expect(await screen.findByRole('heading', { level: 1, name: strings.notFound.title })).toBeTruthy();
     expect(screen.getByText(strings.notFound.adminOnly)).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: strings.nav.primary })).toBeNull();
+    // Neither the digest nor the retention settings reach the technician.
+    expect(screen.queryByRole('heading', { name: strings.settings.digestTitle })).toBeNull();
+    expect(screen.queryByRole('heading', { name: strings.settings.retentionTitle })).toBeNull();
   });
 
   it('opens Settings for the admin', async () => {

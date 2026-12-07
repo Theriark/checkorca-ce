@@ -1,12 +1,13 @@
 /**
- * /settings: the daily digest (digest_time_local, digest_timezone,
- * reminder_24h), admin only. The digest time is a 24-hour local time, the
- * zone an IANA name behind a searchable select; Save sends only what
- * changed. The rest of the Settings page (users, retention, licences)
- * arrives in a later phase and says so.
+ * /settings, admin only: the daily digest (digest_time_local,
+ * digest_timezone, reminder_24h) and retention (RetentionCard). The digest
+ * time is a 24-hour local time, the zone an IANA name behind a searchable
+ * select; each card saves only what changed in it. Users and API tokens, the
+ * Edition and the Licences arrive in a later phase and the last card lists
+ * them.
  */
 import { CalendarClock, Save, Settings } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { toApiError } from '../../api/client';
 import { Alert } from '../../components/ui/Alert';
@@ -20,6 +21,7 @@ import { strings } from '../../strings';
 import { PageHeader } from '../shared/PageHeader';
 import { errorSentence } from '../shared/errors';
 import { digestServerErrors, initialDigestState, toDigestPatch, validateDigest, type DigestFormErrors, type DigestFormState } from './digestForm';
+import { RetentionCard } from './RetentionCard';
 import { ZoneSelect } from './ZoneSelect';
 import { useDigestSettings, useUpdateDigestSettings } from '../notifications/queries';
 import '../features.css';
@@ -33,10 +35,12 @@ export function SettingsPage() {
   const [errors, setErrors] = useState<DigestFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
 
-  // The loaded settings fill the form once; a later reload keeps what the
-  // person is typing.
+  // The loaded settings fill the form once; a later reload, or a save of the
+  // Retention card, keeps what the person is typing.
+  const filled = useRef(false);
   useEffect(() => {
-    if (settings.data) {
+    if (settings.data && !filled.current) {
+      filled.current = true;
       setState(initialDigestState(settings.data));
     }
   }, [settings.data]);
@@ -127,6 +131,8 @@ export function SettingsPage() {
             </form>
           </section>
 
+          {settings.data && <RetentionCard settings={settings.data} />}
+
           <section className="co-card" aria-labelledby="settings-later-title">
             <div className="co-card__head">
               <h2 id="settings-later-title" className="co-card__title">
@@ -134,10 +140,14 @@ export function SettingsPage() {
               </h2>
               <p className="co-card__lead">{copy.laterLead}</p>
             </div>
-            <p className="co-summary__muted co-settings__later">
-              <CalendarClock size={16} aria-hidden="true" />
-              {strings.placeholder.lead}
-            </p>
+            <ul className="co-settings__later">
+              {copy.laterItems.map((item) => (
+                <li key={item}>
+                  <CalendarClock size={16} aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
           </section>
         </div>
       )}

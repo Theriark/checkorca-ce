@@ -1844,10 +1844,51 @@
 }
 
 .co-settings__later {
-  display: flex;
-  align-items: center;
+  display: grid;
   gap: var(--space-2);
   margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+}
+
+.co-settings__later li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.co-settings__later svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+/* Retention: three day counts side by side, stacked at phone width; the
+   unit sits inside the field's end. */
+.co-form__row--retention {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+
+@media (max-width: 899px) {
+  .co-form__row--retention {
+    grid-template-columns: 1fr;
+  }
+
+  .co-form__row--retention .co-field__control {
+    max-width: 240px;
+  }
+}
+
+.co-retention__unit {
+  padding-right: var(--space-2);
+  font-size: var(--text-14);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.co-field__control:has(.co-retention__unit) .co-input {
+  padding-right: 56px;
 }
 
 /* The queue links on the System page sit under the counts. */
