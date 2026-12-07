@@ -7,9 +7,9 @@ unique constraints, so two deliveries at the same moment still store one row.
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import func, or_, select, tuple_, update
+from sqlalchemy import CursorResult, delete, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import defer
 
@@ -110,6 +110,29 @@ class RawMessageRepository(Repository):
         query = query.where(RawMessage.parse_state == "pending")
         query = self.policy.scope(principal, self.resource, query)
         return int((await self.db.execute(query)).scalar_one())
+
+    @guarded("delete")
+    async def delete_with_results(
+        self, principal: Principal, message: RawMessage
+    ) -> int:
+        """Delete the message and the results it produced (admin DELETE,
+        C10-B); the number of results gone. occurrence.result_id of any
+        kept occurrence becomes NULL where it named one of them, and the
+        next evaluation decides again (docs/evaluator.md). The message row
+        is locked first, as the parser locks it, so the parser cannot add a
+        result between the two deletes."""
+        await self.db.execute(
+            select(RawMessage.id).where(RawMessage.id == message.id).with_for_update()
+        )
+        gone = cast(
+            CursorResult[Any],
+            await self.db.execute(
+                delete(JobResult).where(JobResult.raw_message_id == message.id)
+            ),
+        )
+        await self.db.delete(message)
+        await self.db.flush()
+        return gone.rowcount or 0
 
     @guarded("parse")
     async def next_pending(self, principal: Principal) -> RawMessage | None:

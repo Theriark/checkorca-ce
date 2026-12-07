@@ -6,6 +6,7 @@ import hashlib
 import uuid
 import zlib
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -216,7 +217,9 @@ async def test_a_duplicate_purged_before_the_lookup_is_stored_again(
     monkeypatch.setattr(RawMessageRepository, "find_duplicate", nothing)
     monkeypatch.setattr(RawMessageRepository, "keep_days", keep_days)
     monkeypatch.setattr(InboxRepository, "mark_received", nothing)
-    db: Any = None
+    # No database: only the session's info, where the message counter waits
+    # for the commit.
+    db: Any = SimpleNamespace(info={})
     stored = await store_raw(
         db, POLICY, SYSTEM, inbox_id=uuid.uuid4(), raw=mail(), received_at=RECEIVED
     )
