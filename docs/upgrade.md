@@ -21,6 +21,15 @@ Migrations are forward-only and additive within a release pair, so the
 previous release keeps running on the new schema during the switch
 (docs/ci-cd.md, Rollback).
 
+CI tests the rule (job `previous-release` of `ci.yml`): the last stable
+release (`v27.0.0` or later, never a candidate) migrates and seeds an empty
+database (accounts and demo data), the job saves the row count of every
+table, then the commit under test runs its migrations on it. Before the new
+seed runs, every table of the previous release must still exist with at least
+its rows, and both seed accounts must be there; then `alembic check` and the
+new seed. Until the first stable release exists the job is skipped
+and the merge gate shows it as skipped, never as passed.
+
 ## Procedure
 
 1. Back up first: `bash scripts/backup.sh`

@@ -68,6 +68,7 @@ jobs:
       docker: ${{ steps.probe.outputs.docker }}
       compose_smoke: ${{ steps.probe.outputs.compose_smoke }}
       strict: ${{ steps.probe.outputs.strict }}
+      previous_stable: ${{ steps.releases.outputs.previous_stable }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: probe
@@ -98,6 +99,19 @@ jobs:
             done
           fi
           cat "$GITHUB_OUTPUT"
+      - id: releases
+        name: Find the last stable release
+        # The newest stable tag vX.Y.Z with X at least 27 (release-standard: the
+        # first release is 27.0.0); candidates (-rc.N) never count. Empty until the
+        # first release, and then the previous-release job is skipped.
+        shell: bash
+        run: |
+          set -euo pipefail
+          tags="$(git ls-remote --tags --refs origin 'refs/tags/v*' | sed -E 's#^.*refs/tags/##')"
+          previous="$(echo "${tags}" | grep -E '^v[0-9]+[.][0-9]+[.][0-9]+$' |
+            awk -F'[v.]' '$2 >= 27' | sort -V | tail -n 1 || true)"
+          echo "previous_stable=${previous}" >> "$GITHUB_OUTPUT"
+          echo "previous stable release: ${previous:-none yet (previous-release is skipped)}"
 
   lint:
     name: 1 - ruff and mypy
@@ -220,6 +234,303 @@ jobs:
           alembic check
           alembic downgrade -1
           alembic upgrade head
+
+  restore-test:
+    name: 3b - backup.sh dump and restore.sh into a second database
+    # docs/backup-restore.md, "On another install": the seeded database is dumped
+    # with scripts/backup.sh, restored into a second, empty database with
+    # scripts/restore.sh, and every table must hold the same number of rows in
+    # both. The client tools are PostgreSQL 16, the server's major version (run
+    # from the server's image): the runner's newer default pg_restore writes
+    # transaction_timeout, which a 16 server refuses.
+    needs: detect
+    if: needs.detect.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657 # 16, pinned (2026-11-07)
+        env:
+          POSTGRES_USER: checkorca
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: checkorca_seed
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U checkorca -d checkorca_seed"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql+asyncpg://checkorca:ci-only-not-a-secret@localhost:5432/checkorca_seed
+      SECRET_KEY: ci-only-secret-key-not-for-deployment
+      # The seed of a Development install: the two accounts and the demo data.
+      BASE_URL: http://localhost:8080
+      DEV_SEED: "1"
+      DEV_SEED_ACCOUNTS: checkorca.admin@example.com,checkorca.technician@example.com
+      DEV_DEMO_DATA: "1"
+      # psql, pg_dump and pg_restore of the restore scripts (CHECKORCA_DB_EXEC="").
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: checkorca
+      PGPASSWORD: ci-only-not-a-secret
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: PostgreSQL 16 client tools
+        # The runner image has no postgresql-client-16 package, so pg_dump,
+        # pg_restore and psql run from the same pinned postgres:16 image as the
+        # server, through wrappers first on PATH (stdin and stdout pass through).
+        shell: bash
+        env:
+          PG_IMAGE: postgres:16@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
+        run: |
+          set -euo pipefail
+          docker pull -q "${PG_IMAGE}"
+          bin="${RUNNER_TEMP}/pg16-bin"
+          mkdir -p "${bin}"
+          for tool in pg_dump pg_restore psql; do
+            printf '#!/usr/bin/env bash\nexec docker run --rm -i --network host -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD %q %s "$@"\n' \
+              "${PG_IMAGE}" "${tool}" > "${bin}/${tool}"
+            chmod +x "${bin}/${tool}"
+          done
+          echo "${bin}" >> "${GITHUB_PATH}"
+      - name: Seed the first database
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tool in pg_dump pg_restore psql; do
+            version="$("${tool}" --version)"
+            echo "${version}"
+            [[ "${version}" =~ \ 16\.[0-9]+ ]] || { echo "::error::${tool} is not PostgreSQL 16"; exit 1; }
+          done
+          # Only hashed installs; pip itself is pinned in the dev lock.
+          python -m pip install --require-hashes -r requirements-dev.txt
+          # Throwaway values generated for this run only.
+          FERNET_KEY="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+          DEV_SEED_PASSWORD_ADMIN="$(openssl rand -hex 16)"
+          DEV_SEED_PASSWORD_TECHNICIAN="$(openssl rand -hex 16)"
+          for value in "${FERNET_KEY}" "${DEV_SEED_PASSWORD_ADMIN}" "${DEV_SEED_PASSWORD_TECHNICIAN}"; do
+            echo "::add-mask::${value}"
+          done
+          export FERNET_KEY DEV_SEED_PASSWORD_ADMIN DEV_SEED_PASSWORD_TECHNICIAN
+          python -m app migrate
+          python -m app seed
+          # The worker seeds the demo data on its first tick (app/seed/demo.py)
+          # and sets settings.demo_seeded at the end.
+          python -m app worker > "${RUNNER_TEMP}/worker.log" 2>&1 &
+          worker=$!
+          seeded=false
+          for _ in $(seq 1 300); do
+            if [[ "$(psql -X -tA --dbname=checkorca_seed -c 'SELECT coalesce((SELECT demo_seeded FROM settings WHERE id = 1), false)')" == "t" ]]; then
+              seeded=true
+              break
+            fi
+            kill -0 "${worker}" 2>/dev/null || break
+            sleep 2
+          done
+          kill -TERM "${worker}" 2>/dev/null || true
+          wait "${worker}" || true
+          if [[ "${seeded}" != "true" ]]; then
+            echo "::error::the worker did not finish the demo seed"
+            tail -n 100 "${RUNNER_TEMP}/worker.log"
+            exit 1
+          fi
+      - name: Dump, restore into a second database, compare row counts
+        shell: bash
+        run: |
+          set -euo pipefail
+          dump="${RUNNER_TEMP}/checkorca-ci.dump"
+          # docs/backup-restore.md, verbatim: "The same variables let
+          # scripts/backup.sh dump such an install."
+          CHECKORCA_DB_NAME=checkorca_seed CHECKORCA_DB_EXEC="" bash scripts/backup.sh "${dump}"
+          psql -X --dbname=checkorca_seed --set=ON_ERROR_STOP=1 -c 'CREATE DATABASE checkorca_restore'
+          # docs/backup-restore.md, verbatim: CHECKORCA_MANAGE_APP=0
+          # CHECKORCA_DB_EXEC="" bash scripts/restore.sh <file>.
+          CHECKORCA_DB_NAME=checkorca_restore CHECKORCA_MANAGE_APP=0 CHECKORCA_DB_EXEC="" bash scripts/restore.sh "${dump}"
+          counts() {
+            local table
+            psql -X -tA --dbname="$1" -c "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1" |
+              while read -r table; do
+                # </dev/null: the psql wrapper (docker run -i) would read the table list.
+                printf '%s %s\n' "${table}" "$(psql -X -tA --dbname="$1" -c "SELECT count(*) FROM public.\"${table}\"" < /dev/null)"
+              done
+          }
+          counts checkorca_seed | LC_ALL=C sort > "${RUNNER_TEMP}/rows-seed.txt"
+          counts checkorca_restore | LC_ALL=C sort > "${RUNNER_TEMP}/rows-restore.txt"
+          {
+            echo "## Restore test: rows per table (seed database, restored database)"
+            echo
+            echo "| Table | Seed | Restored |"
+            echo "| --- | --- | --- |"
+            LC_ALL=C join -a1 -a2 -e missing -o 0,1.2,2.2 "${RUNNER_TEMP}/rows-seed.txt" "${RUNNER_TEMP}/rows-restore.txt" |
+              awk '{print "| " $1 " | " $2 " | " $3 " |"}'
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          if ! diff "${RUNNER_TEMP}/rows-seed.txt" "${RUNNER_TEMP}/rows-restore.txt"; then
+            echo "::error::the restored database differs from the seeded one"
+            exit 1
+          fi
+          # The seed must have filled the tables that matter, or equal counts prove nothing.
+          for table in app_user client job inbox raw_message job_result occurrence flip; do
+            rows="$(awk -v t="${table}" '$1 == t {print $2}' "${RUNNER_TEMP}/rows-seed.txt")"
+            [[ "${rows:-0}" -gt 0 ]] || { echo "::error::table ${table} is empty after the seed"; exit 1; }
+          done
+          tables="$(wc -l < "${RUNNER_TEMP}/rows-seed.txt")"
+          total="$(awk '{s += $2} END {print s}' "${RUNNER_TEMP}/rows-seed.txt")"
+          echo "restore-test: ${tables} tables, ${total} rows, equal in both databases"
+          # The rest of the documented procedure: the migrations run on the restored database.
+          DATABASE_URL="postgresql+asyncpg://checkorca:ci-only-not-a-secret@localhost:5432/checkorca_restore" \
+            FERNET_KEY="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" \
+            DEV_SEED=0 DEV_DEMO_DATA=0 python -m app migrate
+
+  previous-release:
+    name: Upgrade from the previous stable release
+    # docs/upgrade.md, the one-release-back rule: the schema and seed of the last
+    # stable release (v27.0.0 or later, never a candidate) migrate to this commit,
+    # and no row the previous release wrote is lost. Until the first stable tag
+    # exists the job is skipped, and the merge gate shows it as skipped, never as
+    # a pass.
+    needs: detect
+    if: needs.detect.outputs.previous_stable != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657 # 16, pinned (2026-11-07)
+        env:
+          POSTGRES_USER: checkorca
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: checkorca_upgrade
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U checkorca -d checkorca_upgrade"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql+asyncpg://checkorca:ci-only-not-a-secret@localhost:5432/checkorca_upgrade
+      SECRET_KEY: ci-only-secret-key-not-for-deployment
+      # The seed of a Development install: the two accounts and the demo data.
+      BASE_URL: http://localhost:8080
+      DEV_SEED: "1"
+      DEV_SEED_ACCOUNTS: checkorca.admin@example.com,checkorca.technician@example.com
+      DEV_DEMO_DATA: "1"
+      # psql for the row counts, as in restore-test.
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: checkorca
+      PGPASSWORD: ci-only-not-a-secret
+      PREVIOUS: ${{ needs.detect.outputs.previous_stable }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.detect.outputs.previous_stable }}
+          path: previous-release
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: PostgreSQL 16 client tools
+        # psql from the same pinned postgres:16 image as the server (restore-test).
+        shell: bash
+        env:
+          PG_IMAGE: postgres:16@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
+        run: |
+          set -euo pipefail
+          docker pull -q "${PG_IMAGE}"
+          bin="${RUNNER_TEMP}/pg16-bin"
+          mkdir -p "${bin}"
+          printf '#!/usr/bin/env bash\nexec docker run --rm -i --network host -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD %q psql "$@"\n' \
+            "${PG_IMAGE}" > "${bin}/psql"
+          chmod +x "${bin}/psql"
+          echo "${bin}" >> "${GITHUB_PATH}"
+      - name: Seed with the previous release, migrate to this commit, compare row counts
+        shell: bash
+        run: |
+          set -euo pipefail
+          FERNET_KEY="$(python -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
+          DEV_SEED_PASSWORD_ADMIN="$(openssl rand -hex 16)"
+          DEV_SEED_PASSWORD_TECHNICIAN="$(openssl rand -hex 16)"
+          for value in "${FERNET_KEY}" "${DEV_SEED_PASSWORD_ADMIN}" "${DEV_SEED_PASSWORD_TECHNICIAN}"; do
+            echo "::add-mask::${value}"
+          done
+          export FERNET_KEY DEV_SEED_PASSWORD_ADMIN DEV_SEED_PASSWORD_TECHNICIAN
+          echo "Upgrade from ${PREVIOUS} to ${GITHUB_SHA}"
+          counts() {
+            local table
+            psql -X -tA --dbname=checkorca_upgrade -c "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1" |
+              while read -r table; do
+                # </dev/null: the psql wrapper (docker run -i) would read the table list.
+                printf '%s %s\n' "${table}" "$(psql -X -tA --dbname=checkorca_upgrade -c "SELECT count(*) FROM public.\"${table}\"" < /dev/null)"
+              done
+          }
+          # The previous release, from its own hashed lock: migrate, seed the
+          # accounts, and let its worker seed the demo data (settings.demo_seeded).
+          python -m venv "${RUNNER_TEMP}/previous"
+          "${RUNNER_TEMP}/previous/bin/python" -m pip install --require-hashes -r previous-release/requirements.txt
+          (cd previous-release && "${RUNNER_TEMP}/previous/bin/python" -m app migrate && "${RUNNER_TEMP}/previous/bin/python" -m app seed)
+          (cd previous-release && exec "${RUNNER_TEMP}/previous/bin/python" -m app worker) > "${RUNNER_TEMP}/worker.log" 2>&1 &
+          worker=$!
+          seeded=false
+          for _ in $(seq 1 300); do
+            if [[ "$(psql -X -tA --dbname=checkorca_upgrade -c 'SELECT coalesce((SELECT demo_seeded FROM settings WHERE id = 1), false)')" == "t" ]]; then
+              seeded=true
+              break
+            fi
+            kill -0 "${worker}" 2>/dev/null || break
+            sleep 2
+          done
+          kill -TERM "${worker}" 2>/dev/null || true
+          wait "${worker}" || true
+          if [[ "${seeded}" != "true" ]]; then
+            echo "::error::the worker of ${PREVIOUS} did not finish the demo seed"
+            tail -n 100 "${RUNNER_TEMP}/worker.log"
+            exit 1
+          fi
+          counts | LC_ALL=C sort > "${RUNNER_TEMP}/rows-previous.txt"
+          # The previous seed must have filled the tables that matter, or a
+          # comparison proves nothing.
+          for table in app_user settings parser_pack client job inbox raw_message job_result occurrence flip; do
+            rows="$(awk -v t="${table}" '$1 == t {print $2}' "${RUNNER_TEMP}/rows-previous.txt")"
+            [[ "${rows:-0}" -gt 0 ]] || { echo "::error::table ${table} is empty after the seed of ${PREVIOUS}"; exit 1; }
+          done
+          # This commit on that database: migrate, then compare BEFORE this
+          # commit's seed runs, because that seed ensures the accounts (it
+          # creates missing ones and resets existing ones to the configured role
+          # and password) and would hide an account the migrations lost.
+          python -m pip install --require-hashes -r requirements-dev.txt
+          python -m app migrate
+          counts | LC_ALL=C sort > "${RUNNER_TEMP}/rows-migrated.txt"
+          {
+            echo "## Upgrade test: rows per table (${PREVIOUS} seeded, after this commit's migrations)"
+            echo
+            echo "| Table | ${PREVIOUS} | Migrated |"
+            echo "| --- | --- | --- |"
+            LC_ALL=C join -a1 -a2 -e missing -o 0,1.2,2.2 "${RUNNER_TEMP}/rows-previous.txt" "${RUNNER_TEMP}/rows-migrated.txt" |
+              awk '{print "| " $1 " | " $2 " | " $3 " |"}'
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          # Every table of the previous release keeps at least its rows; new
+          # tables may appear.
+          lost="$(LC_ALL=C join -a1 -e missing -o 0,1.2,2.2 "${RUNNER_TEMP}/rows-previous.txt" "${RUNNER_TEMP}/rows-migrated.txt" |
+            awk '$3 == "missing" || $3 + 0 < $2 + 0')"
+          if [[ -n "${lost}" ]]; then
+            echo "::error::the migrations lost rows (table, before, after): ${lost//$'\n'/; }"
+            exit 1
+          fi
+          # On stdin: psql interpolates :'emails' there, never in -c.
+          accounts="$(echo "SELECT count(*) FROM app_user WHERE email = ANY (string_to_array(:'emails', ','))" |
+            psql -X -tA --dbname=checkorca_upgrade -v emails="${DEV_SEED_ACCOUNTS}")"
+          [[ "${accounts}" == "2" ]] || { echo "::error::the seed accounts of ${PREVIOUS} did not survive the migrations"; exit 1; }
+          tables="$(wc -l < "${RUNNER_TEMP}/rows-previous.txt")"
+          total="$(awk '{s += $2} END {print s}' "${RUNNER_TEMP}/rows-previous.txt")"
+          echo "previous-release: ${tables} tables, ${total} rows of ${PREVIOUS}, none lost by the migrations, both seed accounts present"
+          alembic check
+          python -m app seed
 
   frontend:
     name: 4 - frontend lint, types, Vitest, Playwright with axe
@@ -589,6 +900,8 @@ jobs:
       - lint
       - test
       - migrations
+      - restore-test
+      - previous-release
       - frontend
       - audit
       - licences
@@ -610,6 +923,7 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           STRICT: ${{ needs.detect.outputs.strict }}
+          PREVIOUS_STABLE: ${{ needs.detect.outputs.previous_stable }}
         run: |
           set -euo pipefail
           {
@@ -619,7 +933,8 @@ jobs:
             echo "| --- | --- |"
             echo "${RESULTS}" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"'
             echo
-            echo "A result of \`skipped\` is not a pass. It is tolerated only while STRICT is false (see docs/ci-cd.md)."
+            echo "A result of \`skipped\` is not a pass. It is tolerated only while STRICT is false (see docs/ci-cd.md),"
+            echo "and for previous-release until the first stable release exists (previous stable release: ${PREVIOUS_STABLE:-none})."
           } >> "${GITHUB_STEP_SUMMARY}"
           if echo "${RESULTS}" | jq -e '[.[].result] | any(. == "failure" or . == "cancelled")' >/dev/null; then
             echo "::error::at least one required check failed"
@@ -630,8 +945,19 @@ jobs:
             echo "::error::detect and hygiene must succeed"
             exit 1
           fi
+          # previous-release: skipped while no stable release exists (and then it
+          # must be skipped, not run), required like every other check after it.
+          exempt=""
+          if [[ -z "${PREVIOUS_STABLE}" ]]; then
+            if ! echo "${RESULTS}" | jq -e '.["previous-release"].result == "skipped"' >/dev/null; then
+              echo "::error::previous-release must be skipped while no stable release exists"
+              exit 1
+            fi
+            echo "previous-release: skipped (no stable release v27.0.0 or later yet); not counted as a pass"
+            exempt="previous-release"
+          fi
           if [[ "${STRICT}" == "true" ]]; then
-            if ! echo "${RESULTS}" | jq -e 'all(.[]; .result == "success")' >/dev/null; then
+            if ! echo "${RESULTS}" | jq -e --arg exempt "${exempt}" 'with_entries(select(.key != $exempt)) | all(.[]; .result == "success")' >/dev/null; then
               echo "::error::STRICT is true: every check must succeed, a skipped check fails the gate"
               exit 1
             fi

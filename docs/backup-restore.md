@@ -91,6 +91,13 @@ restore then fails and rolls back. The Docker Compose default runs the
 tools inside the `db` container, so they always match. The same
 variables let `scripts/backup.sh` dump such an install.
 
+CI runs exactly these two commands on every gate run (job `restore-test`
+of `ci.yml`, with the PostgreSQL 16 client tools of the server's image): it seeds a database with
+the accounts and the demo data, dumps it with `scripts/backup.sh`, restores
+the dump into a second, empty database with `scripts/restore.sh`, checks
+that every table holds the same number of rows in both, and runs
+`python -m app migrate` on the restored database.
+
 Rollback after a bad upgrade is the same procedure with the backup made
 before the upgrade (docs/ci-cd.md, Rollback).
 

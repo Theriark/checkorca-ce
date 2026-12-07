@@ -42,13 +42,16 @@ RUN groupadd --system --gid 10001 checkorca \
         --shell /usr/sbin/nologin checkorca
 COPY --from=builder /opt/venv /opt/venv
 # Debian security fixes the pinned base image does not carry yet (found by the
-# grype scan of ci.yml), and no pip in the runtime image. Drop the OpenSSL
-# packages once Dependabot's base digest ships 3.5.10-1~deb13u1 or later
-# (CVE-2026-124709 and the other DSA fixes). On 2026-12-07 the newest
-# python:3.12-slim (the pinned digest, 2026-11-24) still had 3.5.9-1~deb13u1.
+# grype scan of ci.yml), and no pip in the runtime image. Drop each package
+# once Dependabot's base digest ships its fixed version: the OpenSSL packages
+# 3.5.10-1~deb13u1 (CVE-2026-124709 and the other DSA fixes), passwd and
+# login.defs 1:4.17.4-2+deb13u1 (CVE-2026-135901), libzstd1
+# 1.5.7+dfsg-1+deb13u1 (CVE-2026-124851). On 2026-12-07 the newest
+# python:3.12-slim (the pinned digest, 2026-11-24) still had the older ones.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
         libssl3t64 openssl openssl-provider-legacy \
+        passwd login.defs libzstd1 \
     && rm -rf /var/lib/apt/lists/* \
     && /usr/local/bin/python -m pip uninstall -y pip
 WORKDIR /srv/checkorca
