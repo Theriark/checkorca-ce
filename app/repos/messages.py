@@ -7,14 +7,23 @@ unique constraints, so two deliveries at the same moment still store one row.
 
 import uuid
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
-from sqlalchemy import CursorResult, delete, func, or_, select, tuple_, update
+from sqlalchemy import delete, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import defer
 
 from app.access import Principal
-from app.db.models import PACK_PATH_LENGTH, AppSettings, Job, JobResult, RawMessage
+from app.db.models import (
+    PACK_PATH_LENGTH,
+    AppSettings,
+    Inbox,
+    Job,
+    JobResult,
+    JobStateRecord,
+    Occurrence,
+    RawMessage,
+)
 from app.repos.base import Repository, guarded
 
 # Kept when the settings row says nothing (it always does after c1_auth).
@@ -120,19 +129,60 @@ class RawMessageRepository(Repository):
         kept occurrence becomes NULL where it named one of them, and the
         next evaluation decides again (docs/evaluator.md). The message row
         is locked first, as the parser locks it, so the parser cannot add a
-        result between the two deletes."""
+        result between the two deletes.
+
+        What was derived from the deleted rows alone is derived again from
+        what remains, in the same transaction: a job's last_success_at that
+        a deleted result set becomes the newest end of a remaining result
+        that verified one of its occurrences (or NULL), and the inbox's
+        last_message_at that this message set becomes its newest remaining
+        message (or NULL)."""
         await self.db.execute(
             select(RawMessage.id).where(RawMessage.id == message.id).with_for_update()
         )
-        gone = cast(
-            CursorResult[Any],
+        ended = func.coalesce(JobResult.finished_at, JobResult.received_at)
+        deleted = (
             await self.db.execute(
-                delete(JobResult).where(JobResult.raw_message_id == message.id)
-            ),
-        )
+                delete(JobResult)
+                .where(JobResult.raw_message_id == message.id)
+                .returning(JobResult.job_id, ended)
+            )
+        ).all()
+        set_by_deleted = {(job_id, at) for job_id, at in deleted if job_id is not None}
+        if set_by_deleted:
+            newest_success = (
+                select(func.max(ended))
+                .join(Occurrence, Occurrence.result_id == JobResult.id)
+                .where(
+                    Occurrence.job_id == JobStateRecord.job_id,
+                    Occurrence.state == "verified",
+                )
+                .scalar_subquery()
+            )
+            await self.db.execute(
+                update(JobStateRecord)
+                .where(
+                    tuple_(JobStateRecord.job_id, JobStateRecord.last_success_at).in_(
+                        set_by_deleted
+                    )
+                )
+                .values(last_success_at=newest_success)
+            )
+        inbox_id, received_at = message.inbox_id, message.received_at
         await self.db.delete(message)
         await self.db.flush()
-        return gone.rowcount or 0
+        if inbox_id is not None:
+            newest_message = (
+                select(func.max(RawMessage.received_at))
+                .where(RawMessage.inbox_id == inbox_id)
+                .scalar_subquery()
+            )
+            await self.db.execute(
+                update(Inbox)
+                .where(Inbox.id == inbox_id, Inbox.last_message_at == received_at)
+                .values(last_message_at=newest_message)
+            )
+        return len(deleted)
 
     @guarded("parse")
     async def next_pending(self, principal: Principal) -> RawMessage | None:

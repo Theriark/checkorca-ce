@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.access import AccessPolicy, Principal
 from app.db.models import NAME_LENGTH
+from app.ext.retention import KEEP_FOREVER
 from app.ingest import mime
 from app.ingest.results import RESULT_STATUSES, ParsedResult
 from app.ops.metrics import MESSAGES_RECEIVED, RESULTS, count_after_commit
@@ -75,7 +76,10 @@ async def store_raw(
     message_id = mime.message_id(headers)
     body_sha256 = mime.content_hash(raw, headers)
     messages = RawMessageRepository(db, policy)
-    keep = timedelta(days=await messages.keep_days(principal))
+    days = await messages.keep_days(principal)
+    # A message keeps the retention of the day it arrived. Under 0 there is
+    # none: KEEP_FOREVER, and the purge applies the current setting to it.
+    purge_after = KEEP_FOREVER if days <= 0 else received_at + timedelta(days=days)
     # A duplicate found by the insert can be purged before the lookup; then the
     # second insert stores the message.
     for _ in range(2):
@@ -89,7 +93,7 @@ async def store_raw(
             size=len(raw),
             headers=mime.header_list(headers),
             body_zlib=zlib.compress(raw),
-            purge_after=received_at + keep,
+            purge_after=purge_after,
         )
         if stored is not None:
             inboxes = InboxRepository(db, policy)

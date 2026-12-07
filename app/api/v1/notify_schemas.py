@@ -18,6 +18,7 @@ from zoneinfo import available_timezones
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 from app.api.v1.schemas import Body, Label
+from app.evaluator.machine import MAX_WINDOW
 
 ChannelKindName = Literal["email", "slack", "teams", "webhook"]
 ChannelStatus = Literal["sent", "failed"]
@@ -67,6 +68,27 @@ DigestTime = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 ZoneName = Annotated[
     str, Field(min_length=1, max_length=64), AfterValidator(known_zone)
 ]
+# Days the retention purge keeps a kind of row; 0 keeps everything.
+MAX_RETENTION_DAYS = 3650
+RetentionDays = Annotated[int, Field(ge=0, le=MAX_RETENTION_DAYS, strict=True)]
+# Results (and their occurrences and flips) must outlive the longest window
+# the evaluator reads for any job (MAX_WINDOW, 22 days): a shorter retention
+# would purge results it still reads and turn verified runs into false
+# "missed" alerts.
+MIN_RESULTS_RETENTION_DAYS = MAX_WINDOW.days + 1
+
+
+def results_retention(value: int) -> int:
+    if 0 < value < MIN_RESULTS_RETENTION_DAYS:
+        raise ValueError(
+            f"must be 0 (keep everything) or at least "
+            f"{MIN_RESULTS_RETENTION_DAYS} days: the evaluator reads up to "
+            f"{MAX_WINDOW.days} days of results for a job"
+        )
+    return value
+
+
+ResultsRetentionDays = Annotated[RetentionDays, AfterValidator(results_retention)]
 
 
 class NewChannel(Body):
@@ -209,12 +231,18 @@ class NotificationPage(BaseModel):
 
 
 class DigestSettingsOut(BaseModel):
-    """When the daily digest goes out (HH:MM in the zone) and whether a
-    24-hour reminder follows a failing or missed job."""
+    """The Settings chapter: when the daily digest goes out (HH:MM in the
+    zone), whether a 24-hour reminder follows a failing or missed job, and
+    how many days the retention purge keeps raw messages, results (with
+    occurrences, flips and notifications) and audit events. A retention of
+    0 days keeps everything (docs/ingest.md)."""
 
     digest_time_local: str
     digest_timezone: str
     reminder_24h: bool
+    retention_raw_days: int
+    retention_results_days: int
+    retention_audit_days: int
 
 
 class DigestSettingsPatch(Body):
@@ -223,6 +251,9 @@ class DigestSettingsPatch(Body):
     digest_time_local: DigestTime | None = None
     digest_timezone: ZoneName | None = None
     reminder_24h: bool | None = None
+    retention_raw_days: RetentionDays | None = None
+    retention_results_days: ResultsRetentionDays | None = None
+    retention_audit_days: RetentionDays | None = None
 
     @model_validator(mode="after")
     def _not_empty(self) -> Self:

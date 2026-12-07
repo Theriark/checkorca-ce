@@ -15,7 +15,7 @@ the Interfaces chapter (In-process events); frozen in phase C12.
 import asyncio
 import logging
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Awaitable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Protocol
@@ -75,30 +75,58 @@ class EventSubscriber(Protocol):
         ...
 
 
+class BatchSubscriber(EventSubscriber, Protocol):
+    """A subscriber that takes the events of one commit together (CE: the
+    notification queue, one transaction per evaluator batch)."""
+
+    async def handle_batch(self, events: Sequence[Event]) -> None:
+        """React to the events of one commit, in order."""
+        ...
+
+
 async def deliver(
     subscribers: Sequence[EventSubscriber], events: Iterable[Event]
 ) -> int:
-    """Give each event to each subscriber in order; the number of failures.
+    """Give the events to each subscriber in order; the number of failures.
 
-    An error or a timeout of one subscriber is logged (with the subscriber's
-    name and the event type, never the event's content) and the delivery goes
-    on with the next subscriber.
+    A subscriber with handle_batch (a BatchSubscriber) gets all the events of
+    one commit in one call, within one SUBSCRIBER_TIMEOUT, before the others;
+    the others get each event in turn through handle, event by event. An
+    error or a timeout of one subscriber is logged (with the subscriber's
+    name and the event type, never the event's content) and the delivery
+    goes on with the next one.
     """
     failures = 0
     if not subscribers:
         return failures
-    for event in events:
-        for subscriber in subscribers:
-            name = getattr(subscriber, "name", type(subscriber).__name__)
-            try:
-                async with asyncio.timeout(SUBSCRIBER_TIMEOUT):
-                    await subscriber.handle(event)
-            except Exception as error:
-                failures += 1
-                logger.error(
-                    "event subscriber %s failed on %s",
-                    name,
-                    type(event).__name__,
-                    exc_info=error,
-                )
+    batch = list(events)
+    if not batch:
+        return failures
+    one_by_one = []
+    for subscriber in subscribers:
+        handle_batch = getattr(subscriber, "handle_batch", None)
+        if handle_batch is None:
+            one_by_one.append(subscriber)
+        else:
+            failures += await _call(_name(subscriber), "batch", handle_batch(batch))
+    for event in batch:
+        for subscriber in one_by_one:
+            what = type(event).__name__
+            failures += await _call(_name(subscriber), what, subscriber.handle(event))
     return failures
+
+
+def _name(subscriber: EventSubscriber) -> str:
+    return str(getattr(subscriber, "name", type(subscriber).__name__))
+
+
+async def _call(name: str, what: str, call: Awaitable[None]) -> int:
+    """Await one subscriber call within SUBSCRIBER_TIMEOUT; 1 when it failed
+    (logged with the subscriber's name and the event type only)."""
+    try:
+        async with asyncio.timeout(SUBSCRIBER_TIMEOUT):
+            await call
+    except Exception as error:
+        logger.error("event subscriber %s failed on %s", name, what, exc_info=error)
+        return 1
+    return 0

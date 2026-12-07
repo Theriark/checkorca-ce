@@ -463,3 +463,37 @@ async def test_the_purge_hook_deletes_rows_through_the_worker_tick(
     assert messages == {young.id}
     assert (await counts(db_engine))["job_result"] == 0
     assert actions == {"password.change"}
+
+
+async def set_raw_days(db_engine: AsyncEngine, days: int) -> None:
+    async with async_sessionmaker(db_engine)() as db:
+        row = (await db.scalars(select(AppSettings))).one()
+        row.retention_raw_days = days
+        await db.commit()
+
+
+async def test_a_message_stored_under_0_days_follows_the_current_setting(
+    db_engine: AsyncEngine, inbox: uuid.UUID
+) -> None:
+    """Stored while retention_raw_days is 0, a message gets purge_after
+    9999-12-31 UTC and stays while the setting is 0. Once the setting is 30
+    again, the purge measures it from its received_at: a 1-day-old one
+    stays, a 31-day-old one goes; never at once, never for good."""
+    await set_raw_days(db_engine, 0)
+    young = await add_message(db_engine, inbox, NOW - timedelta(days=1))
+    old = await add_message(db_engine, inbox, NOW - timedelta(days=31))
+    assert young.purge_after == old.purge_after == datetime(9999, 12, 31, tzinfo=UTC)
+
+    report = await run_purge(
+        db_engine, RetainBySettings().plan(await settings_of(db_engine), NOW)
+    )
+    assert report.raw_messages == 0
+
+    await set_raw_days(db_engine, 30)
+    report = await run_purge(
+        db_engine, RetainBySettings().plan(await settings_of(db_engine), NOW)
+    )
+    assert report.raw_messages == 1
+    async with db_engine.connect() as connection:
+        left = set((await connection.execute(select(RawMessage.id))).scalars())
+    assert left == {young.id}

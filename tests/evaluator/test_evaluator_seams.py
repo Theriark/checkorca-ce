@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import pytest
@@ -66,3 +67,48 @@ async def test_every_subscriber_gets_every_event_in_order(
         ("second", sent),
     ]
     assert "event subscriber slow failed on FlipCreated" in caplog.text
+
+
+async def test_a_batch_subscriber_gets_the_commit_in_one_call(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """handle_batch gets all events of the commit once, in order; one that
+    fails or times out is one logged failure and the others still run."""
+    batches: list[list[Event]] = []
+    single: list[Event] = []
+
+    class Batch:
+        name = "batch"
+
+        async def handle(self, event: Event) -> None:
+            raise AssertionError("handle_batch takes the events")
+
+        async def handle_batch(self, events: Sequence[Event]) -> None:
+            batches.append(list(events))
+
+    class SlowBatch:
+        name = "slow-batch"
+
+        async def handle(self, event: Event) -> None:
+            raise AssertionError("handle_batch takes the events")
+
+        async def handle_batch(self, events: Sequence[Event]) -> None:
+            await asyncio.sleep(60)
+
+    class One:
+        name = "one"
+
+        async def handle(self, event: Event) -> None:
+            single.append(event)
+
+    changed = OccurrenceChanged(JOB, AT, "overdue", "missed", AT)
+    flipped = FlipCreated(uuid.uuid4(), JOB, uuid.uuid4(), "unknown", "missed", "x", AT)
+    monkeypatch.setattr(events, "SUBSCRIBER_TIMEOUT", 0.01)
+    with caplog.at_level(logging.ERROR, logger="app.ext.events"):
+        failures = await deliver((Batch(), SlowBatch(), One()), [changed, flipped])
+    assert failures == 1
+    assert batches == [[changed, flipped]]
+    assert single == [changed, flipped]
+    assert "event subscriber slow-batch failed on batch" in caplog.text
+    assert await deliver((Batch(),), []) == 0
+    assert batches == [[changed, flipped]]

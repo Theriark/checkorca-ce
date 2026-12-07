@@ -13,7 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.access import SYSTEM, AllowAllPolicy
 from app.api.pagination import encode_cursor
-from app.db.models import AppUser, AuditEvent, Inbox, JobResult, Occurrence
+from app.db.models import (
+    AppUser,
+    AuditEvent,
+    Inbox,
+    JobResult,
+    JobStateRecord,
+    Occurrence,
+    RawMessage,
+)
 from app.ingest.results import ParsedResult, ResultStatus
 from app.ingest.store import record_result, store_raw
 from app.repos.heartbeat import HeartbeatRepository
@@ -419,3 +427,157 @@ async def test_deleting_a_message_unlinks_the_occurrence_its_result_decided(
             )
         ).all()
     assert [tuple(row) for row in rows] == [(due, None)]
+
+
+async def add_state(
+    sessions: async_sessionmaker[AsyncSession],
+    job_id: uuid.UUID,
+    at: datetime,
+    *,
+    last_success_at: datetime | None,
+    verified: dict[datetime, uuid.UUID],
+) -> None:
+    """The job's evaluator state and one verified occurrence per result."""
+    async with sessions() as db:
+        db.add(
+            JobStateRecord(
+                job_id=job_id,
+                state="ok",
+                since=at,
+                last_success_at=last_success_at,
+                evaluated_at=at,
+                job_updated_at=at,
+            )
+        )
+        for due, result in verified.items():
+            db.add(
+                Occurrence(
+                    job_id=job_id,
+                    scheduled_for=due,
+                    deadline=due + timedelta(hours=8),
+                    state="verified",
+                    evaluated_at=at,
+                    result_id=result,
+                )
+            )
+        await db.commit()
+
+
+async def last_success(db_engine: AsyncEngine, job_id: uuid.UUID) -> datetime | None:
+    query = select(JobStateRecord.last_success_at).where(
+        JobStateRecord.job_id == job_id
+    )
+    async with db_engine.connect() as connection:
+        return (await connection.execute(query)).scalar_one()
+
+
+async def last_message(db_engine: AsyncEngine, inbox_id: uuid.UUID) -> datetime | None:
+    query = select(Inbox.last_message_at).where(Inbox.id == inbox_id)
+    async with db_engine.connect() as connection:
+        return (await connection.execute(query)).scalar_one()
+
+
+async def test_a_delete_derives_last_success_and_last_message_again(
+    client: httpx.AsyncClient,
+    csrf: str,
+    sessions: async_sessionmaker[AsyncSession],
+    db_engine: AsyncEngine,
+) -> None:
+    """The newest success goes with its message: the job's last_success_at
+    falls back to the newest remaining verified result, and the inbox's
+    last_message_at to its newest remaining message. Deleting the last one
+    leaves both NULL; a job whose time another result set is untouched."""
+    inbox = await add_inbox(sessions, "Vendor mail")
+    clock = FakeClock()
+    first, second, third = await add_messages(sessions, inbox, clock)
+    async with sessions() as db:
+        rows = await db.scalars(
+            select(RawMessage).where(RawMessage.id.in_((first, second, third)))
+        )
+        received = {row.id: row.received_at for row in rows}
+    assert await last_message(db_engine, inbox.id) == received[third]
+    dental = await make_client(client, csrf, DENTAL)
+    nightly = await make_job(client, csrf, dental["id"], "Nightly server backup")
+    other = await make_job(client, csrf, dental["id"], "Mail archive")
+    job_id, other_id = uuid.UUID(nightly["id"]), uuid.UUID(other["id"])
+    older = await add_result(
+        sessions, clock, "success", job_id=job_id, raw_message_id=first
+    )
+    newer_at = clock.now()
+    newer = await add_result(
+        sessions, clock, "success", job_id=job_id, raw_message_id=third
+    )
+    unrelated_at = clock.now()
+    unrelated = await add_result(
+        sessions, clock, "success", job_id=other_id, raw_message_id=second
+    )
+    async with sessions() as db:
+        older_row = await db.get(JobResult, older)
+        assert older_row is not None
+        older_at = older_row.received_at
+    day = datetime(2027, 1, 4, tzinfo=newer_at.tzinfo)
+    await add_state(
+        sessions,
+        job_id,
+        newer_at,
+        last_success_at=newer_at,
+        verified={day: older, day + timedelta(days=1): newer},
+    )
+    await add_state(
+        sessions,
+        other_id,
+        unrelated_at,
+        last_success_at=unrelated_at,
+        verified={day: unrelated},
+    )
+
+    gone = await client.delete(f"/api/v1/messages/{third}", headers={CSRF_HEADER: csrf})
+    assert gone.status_code == 204
+    assert await last_success(db_engine, job_id) == older_at
+    assert await last_success(db_engine, other_id) == unrelated_at
+    assert await last_message(db_engine, inbox.id) == received[second]
+
+    # The other job's only success goes: its time becomes NULL.
+    gone = await client.delete(
+        f"/api/v1/messages/{second}", headers={CSRF_HEADER: csrf}
+    )
+    assert gone.status_code == 204
+    assert await last_message(db_engine, inbox.id) == received[first]
+    assert await last_success(db_engine, other_id) is None
+
+    gone = await client.delete(f"/api/v1/messages/{first}", headers={CSRF_HEADER: csrf})
+    assert gone.status_code == 204
+    assert await last_success(db_engine, job_id) is None
+    assert await last_message(db_engine, inbox.id) is None
+
+
+async def test_a_message_delete_is_shown_as_activity(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    csrf: str,
+    sessions: async_sessionmaker[AsyncSession],
+    technician: AppUser,
+) -> None:
+    """Every user sees that an admin deleted a message and how many results
+    went with it; no subject or sender, and no link to the gone page."""
+    inbox = await add_inbox(sessions, "Vendor mail")
+    clock = FakeClock()
+    message = (await add_messages(sessions, inbox, clock))[0]
+    await add_result(sessions, clock, "failed", raw_message_id=message)
+    await add_result(sessions, clock, "failed", raw_message_id=message)
+    gone = await client.delete(
+        f"/api/v1/messages/{message}", headers={CSRF_HEADER: csrf}
+    )
+    assert gone.status_code == 204
+
+    async with running(app) as fresh:
+        await sign_in(fresh, TECHNICIAN_EMAIL, TECHNICIAN_PASSWORD)
+        config = await fresh.get("/api/v1/activity", params={"kind": "config"})
+    assert config.status_code == 200
+    deleted = [
+        item for item in config.json()["items"] if item["summary"].startswith("Message")
+    ]
+    assert len(deleted) == 1
+    assert deleted[0]["summary"] == "Message deleted (2 results)"
+    assert deleted[0]["ref_kind"] is None and deleted[0]["ref_id"] is None
+    assert "Nightly" not in config.text and "backup@example.com" not in config.text

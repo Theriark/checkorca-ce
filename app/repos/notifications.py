@@ -271,56 +271,89 @@ class Reminder:
     channel_id: uuid.UUID
 
 
+@dataclass(frozen=True, slots=True)
+class RuleView:
+    """One rule of an enabled channel; created_at is the later of the
+    channel's and the rule's."""
+
+    channel_id: uuid.UUID
+    scope: str
+    scope_id: uuid.UUID | None
+    events: tuple[str, ...]
+    created_at: datetime
+
+
+def channels_for(
+    rules: Sequence[RuleView],
+    *,
+    client_id: uuid.UUID,
+    job_id: uuid.UUID,
+    event: str,
+    existing_at: datetime | None = None,
+) -> list[uuid.UUID]:
+    """The enabled channels with a rule for the event that covers the job:
+    scope all, the job's client or the job itself; each channel once, in id
+    order. With existing_at, only channels and rules created by then."""
+    found = {
+        rule.channel_id
+        for rule in rules
+        if event in rule.events
+        and (existing_at is None or rule.created_at <= existing_at)
+        and (
+            rule.scope == "all"
+            or (rule.scope == "client" and rule.scope_id == client_id)
+            or (rule.scope == "job" and rule.scope_id == job_id)
+        )
+    }
+    return sorted(found)
+
+
 class NotificationRepository(Repository):
     resource = "notification"
 
     @guarded("read")
-    async def hold_job(self, principal: Principal, job_id: uuid.UUID) -> bool:
-        """Lock the job FOR KEY SHARE until the transaction ends; False when
-        it is gone. A client delete locks the client's jobs FOR UPDATE first
-        (app/repos/client_delete.py), so it either waits for the
+    async def hold_jobs(
+        self, principal: Principal, job_ids: Collection[uuid.UUID]
+    ) -> set[uuid.UUID]:
+        """Lock the jobs FOR KEY SHARE until the transaction ends; the ones
+        that still exist. A client delete locks the client's jobs FOR UPDATE
+        first (app/repos/client_delete.py), so it either waits for the
         notifications queued here and deletes them too, or runs first and
         leaves nothing to queue."""
-        query = select(Job.id).where(Job.id == job_id).with_for_update(key_share=True)
-        return (await self.db.scalars(query)).one_or_none() is not None
+        if not job_ids:
+            return set()
+        query = (
+            select(Job.id)
+            .where(Job.id.in_(job_ids))
+            .order_by(Job.id)
+            .with_for_update(key_share=True)
+        )
+        return set((await self.db.scalars(query)).all())
 
     @guarded("read")
-    async def matching_channels(
-        self,
-        principal: Principal,
-        *,
-        client_id: uuid.UUID,
-        job_id: uuid.UUID,
-        event: str,
-        existing_at: datetime | None = None,
-    ) -> list[uuid.UUID]:
-        """Enabled channels with a rule for the event that covers the job:
-        scope all, the job's client or the job itself. A channel with several
-        such rules is listed once. With existing_at, only channels and rules
-        created by then."""
-        covers = or_(
-            ChannelRule.scope == "all",
-            and_(ChannelRule.scope == "client", ChannelRule.scope_id == client_id),
-            and_(ChannelRule.scope == "job", ChannelRule.scope_id == job_id),
-        )
-        query = (
-            select(Channel.id)
-            .join(ChannelRule, ChannelRule.channel_id == Channel.id)
-            .where(
-                Channel.enabled.is_(True),
-                ChannelRule.events.contains([event]),
-                covers,
-            )
-            .distinct()
-            .order_by(Channel.id)
-        )
-        if existing_at is not None:
-            query = query.where(
-                Channel.created_at <= existing_at,
-                ChannelRule.created_at <= existing_at,
-            )
+    async def enabled_rules(self, principal: Principal) -> list["RuleView"]:
+        """Every rule of every enabled channel, in one query: what
+        channels_for matches flips against (a handful of rows per
+        installation)."""
+        query = select(
+            ChannelRule.channel_id,
+            ChannelRule.scope,
+            ChannelRule.scope_id,
+            ChannelRule.events,
+            func.greatest(Channel.created_at, ChannelRule.created_at),
+        ).join(Channel, Channel.id == ChannelRule.channel_id)
+        query = query.where(Channel.enabled.is_(True))
         query = self.policy.scope(principal, self.resource, query)
-        return list((await self.db.scalars(query)).all())
+        return [
+            RuleView(
+                channel_id=row[0],
+                scope=row[1],
+                scope_id=row[2],
+                events=tuple(row[3]),
+                created_at=row[4],
+            )
+            for row in await self.db.execute(query)
+        ]
 
     @guarded("create")
     async def queue(self, principal: Principal, rows: Sequence[dict[str, Any]]) -> int:
@@ -456,7 +489,7 @@ class NotificationRepository(Repository):
         """Flips to failing or missed made in [start, end) whose job has not
         changed state since and is not acknowledged, with each enabled
         channel that was notified of them and has no reminder yet. The jobs
-        are locked FOR KEY SHARE, as hold_job does, so a client delete waits
+        are locked FOR KEY SHARE, as hold_jobs does, so a client delete waits
         for the reminders queued in this transaction."""
         later = aliased(Flip)
         reminded = aliased(Notification)

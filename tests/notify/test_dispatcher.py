@@ -326,6 +326,50 @@ async def test_one_notification_per_flip_and_channel_never_two(
     assert (await stored_channel(db_engine, ops)).last_status == "sent"
 
 
+async def test_a_gone_flip_does_not_stop_the_rest_of_its_batch(
+    context: WorkerContext,
+    db_engine: AsyncEngine,
+    clock: FakeClock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The queue takes a commit's flips in one transaction. A flip that is
+    gone by then (its row deleted) fails that insert: the batch rolls back,
+    each flip is queued on its own, the real one still gets its
+    notification and the gone one is logged."""
+    dental = await add_client(context)
+    job = await add_job(context, dental)
+    ops = await add_channel(context, "Ops mail")
+    await add_rule(context, ops, ["missed"])
+    at(clock, MISSED_AT)
+    async with context.sessionmaker() as db:
+        flip = Flip(
+            job_id=job.id,
+            client_id=dental.id,
+            from_state="unknown",
+            to_state="missed",
+            reason="The run was missed",
+            at=clock.now(),
+        )
+        db.add(flip)
+        await db.commit()
+    real = FlipCreated(
+        flip_id=flip.id,
+        job_id=job.id,
+        client_id=dental.id,
+        from_state="unknown",
+        to_state="missed",
+        reason=flip.reason,
+        at=flip.at,
+    )
+    gone = dataclasses.replace(real, flip_id=uuid.uuid4())
+    queue = NotificationQueue(context.sessionmaker, context.policy, context.clock)
+    with caplog.at_level(logging.WARNING, logger="app.notify.dispatcher"):
+        await queue.handle_batch([gone, real])
+    queued = await notifications(db_engine)
+    assert [(row.flip_id, row.channel_id) for row in queued] == [(flip.id, ops.id)]
+    assert f"flip {gone.flip_id} is gone; nothing queued" in caplog.text
+
+
 async def test_the_retry_ladder_then_failed(
     context: WorkerContext,
     kind: FakeKind,

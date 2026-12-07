@@ -10,7 +10,7 @@ address is synthetic (legal R-11).
 import logging
 import socket
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -20,7 +20,10 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.access import SYSTEM, AllowAllPolicy
-from app.db.models import AppUser, AuditEvent, Channel
+from app.api.v1.notify_schemas import MIN_RESULTS_RETENTION_DAYS
+from app.db.models import AppSettings, AppUser, AuditEvent, Channel
+from app.evaluator.machine import MAX_WINDOW
+from app.ext.retention import RetainBySettings
 from app.main import create_app
 from app.repos.notifications import NotificationRepository
 from app.security.crypto import MASK
@@ -485,6 +488,7 @@ async def test_the_digest_settings(
         "digest_time_local": "07:30",
         "digest_timezone": "Europe/Lisbon",
         "reminder_24h": False,
+        **RETENTION_DEFAULTS,
     }
     changed = await client.patch(
         "/api/v1/settings",
@@ -500,6 +504,7 @@ async def test_the_digest_settings(
         "digest_time_local": "06:45",
         "digest_timezone": "America/New_York",
         "reminder_24h": True,
+        **RETENTION_DEFAULTS,
     }
     assert (await client.get("/api/v1/settings")).json() == changed.json()
     for body in (
@@ -509,7 +514,7 @@ async def test_the_digest_settings(
         {"digest_timezone": "Mars/Olympus"},
         {"digest_timezone": "../../etc/passwd"},
         {"reminder_24h": "sometimes"},
-        {"retention_raw_days": 1},
+        {"purge_now": True},
     ):
         refused = await client.patch(
             "/api/v1/settings", json=body, headers=headers(csrf)
@@ -519,6 +524,101 @@ async def test_the_digest_settings(
         query = select(AuditEvent.details).where(AuditEvent.action == "settings.update")
         (details,) = (await connection.execute(query)).scalars().all()
     assert details == {"fields": "digest_time_local,digest_timezone,reminder_24h"}
+
+
+RETENTION_DEFAULTS = {
+    "retention_raw_days": 30,
+    "retention_results_days": 90,
+    "retention_audit_days": 365,
+}
+
+
+async def test_the_retention_settings(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    csrf: str,
+    db_engine: AsyncEngine,
+    technician: AppUser,
+) -> None:
+    """Admins read and change the three retention days (0 to 3650, 0 keeps
+    everything); the purge plans with them; one settings.update audit row
+    names the fields; a technician, a missing CSRF token and values outside
+    the range are refused and change nothing."""
+    changed = await client.patch(
+        "/api/v1/settings",
+        json={"retention_raw_days": 0, "retention_audit_days": 3650},
+        headers=headers(csrf),
+    )
+    assert changed.status_code == 200
+    expected = {
+        "retention_raw_days": 0,
+        "retention_results_days": 90,
+        "retention_audit_days": 3650,
+    }
+    assert {key: changed.json()[key] for key in expected} == expected
+    assert changed.json()["digest_time_local"] == "07:30"
+    async with async_sessionmaker(db_engine)() as db:
+        row = (await db.scalars(select(AppSettings))).one()
+    now = datetime(2027, 1, 4, 9, tzinfo=UTC)
+    plan = RetainBySettings().plan(row, now)
+    assert plan.raw_before is None
+    assert plan.results_before == now - timedelta(days=90)
+    assert plan.audit_before == now - timedelta(days=3650)
+
+    for body in (
+        {"retention_raw_days": -1},
+        {"retention_results_days": 3651},
+        {"retention_audit_days": "30"},
+        {"retention_audit_days": 30.5},
+        {"retention_raw_days": True},
+        {"retention_results_days": 1},
+        {"retention_results_days": 14},
+        {"retention_results_days": 22},
+    ):
+        refused = await client.patch(
+            "/api/v1/settings", json=body, headers=headers(csrf)
+        )
+        assert refused.status_code == 422, body
+    # Results inside the longest evaluator window (22 days) may not go.
+    too_short = await client.patch(
+        "/api/v1/settings",
+        json={"retention_results_days": 22},
+        headers=headers(csrf),
+    )
+    assert "at least 23 days" in too_short.text
+    no_csrf = await client.patch("/api/v1/settings", json={"retention_raw_days": 7})
+    assert no_csrf.status_code == 403
+    async with another_browser(app) as other:
+        tech = await sign_in(other, TECHNICIAN_EMAIL, TECHNICIAN_PASSWORD)
+        by_tech = await other.patch(
+            "/api/v1/settings",
+            json={"retention_raw_days": 7},
+            headers=headers(tech),
+        )
+        assert by_tech.status_code == 403
+    after = (await client.get("/api/v1/settings")).json()
+    assert {key: after[key] for key in expected} == expected
+
+    async with db_engine.connect() as connection:
+        query = select(AuditEvent.details).where(AuditEvent.action == "settings.update")
+        (details,) = (await connection.execute(query)).scalars().all()
+    assert details == {"fields": "retention_audit_days,retention_raw_days"}
+
+
+async def test_results_retention_starts_after_the_evaluator_window(
+    client: httpx.AsyncClient, csrf: str
+) -> None:
+    """0 and 23 days are accepted for results; 22 is not (see above): a job
+    at every limit has a 22-day evaluator window."""
+    assert MIN_RESULTS_RETENTION_DAYS == MAX_WINDOW.days + 1 == 23
+    for days in (23, 0):
+        accepted = await client.patch(
+            "/api/v1/settings",
+            json={"retention_results_days": days},
+            headers=headers(csrf),
+        )
+        assert accepted.status_code == 200, days
+        assert accepted.json()["retention_results_days"] == days
 
 
 async def test_jobs_say_who_acknowledged(
