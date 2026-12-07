@@ -25,6 +25,26 @@ TEST_SECRET_KEY = "s" * 40
 # The all-zero Fernet key: valid in shape, protects nothing.
 TEST_FERNET_KEY = base64.urlsafe_b64encode(bytes(32)).decode()
 # Nothing listens on port 1: a database that is never reachable.
+# Emptied before each database test; settings keeps its single row.
+TABLES = (
+    "notification",
+    "channel_rule",
+    "channel",
+    "flip",
+    "occurrence",
+    "job_state",
+    "parser_pack",
+    "worker_heartbeat",
+    "job_result",
+    "raw_message",
+    "inbox",
+    "job",
+    "client",
+    "app_session",
+    "api_token",
+    "audit_event",
+    "app_user",
+)
 UNREACHABLE_DATABASE_URL = "postgresql+asyncpg://checkorca:unused@127.0.0.1:1/x"
 # CI points DATABASE_URL at the PostgreSQL 16 service (database checkorca_test).
 DATABASE_URL = os.environ.get("DATABASE_URL", UNREACHABLE_DATABASE_URL)

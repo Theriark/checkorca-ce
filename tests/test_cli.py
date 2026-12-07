@@ -1,16 +1,26 @@
 """python -m app: the commands and the ROLE default."""
 
 import asyncio
+import base64
 import logging
+from datetime import UTC, datetime
 
 import pytest
 import uvicorn
 from alembic.script import ScriptDirectory
-from sqlalchemy import text
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 import app.__main__ as cli
+from app.access import SYSTEM, AllowAllPolicy
 from app.db.engine import make_engine
+from app.db.models import Channel, Inbox
+from app.repos.inboxes import InboxRepository
+from app.repos.notifications import ChannelRepository
+from app.security.crypto import SecretBox
 from app.settings import Settings, load_settings
+from helpers import DATABASE_URL, TABLES, TEST_FERNET_KEY
 
 pytestmark = pytest.mark.usefixtures("quiet_cli")
 
@@ -113,3 +123,108 @@ async def test_serve_starts_and_stops_the_worker(
     await cli.serve(settings, with_worker=True)
     await cli.serve(settings, with_worker=False)
     assert ports == [18080, 18080]
+
+
+OLD_SECRET = "relay-password-cli-test"
+NEW_KEY = base64.urlsafe_b64encode(b"\x05" * 32).decode()
+CLI_NOW = datetime(2027, 1, 4, 9, tzinfo=UTC)
+
+
+async def _empty_database() -> None:
+    engine = create_async_engine(DATABASE_URL, poolclass=NullPool)
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(text(f"TRUNCATE {', '.join(TABLES)} CASCADE"))
+            await connection.execute(
+                text("UPDATE settings SET external_heartbeat_url_enc = NULL")
+            )
+    finally:
+        await engine.dispose()
+
+
+async def _add_inbox_and_channel(password_enc: str) -> None:
+    engine = create_async_engine(DATABASE_URL, poolclass=NullPool)
+    policy = AllowAllPolicy()
+    try:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+            await InboxRepository(db, policy).create(
+                SYSTEM,
+                kind="imap",
+                label="Vendor mailbox",
+                now=CLI_NOW,
+                imap_host="imap.example.com",
+                imap_password_enc=password_enc,
+            )
+            await ChannelRepository(db, policy).create(
+                SYSTEM, kind="email", label="Ops mail", now=CLI_NOW, config={}
+            )
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+
+async def _stored() -> tuple[str | None, str | None]:
+    """The stored inbox password and channel secret, as ciphertext."""
+    engine = create_async_engine(DATABASE_URL, poolclass=NullPool)
+    try:
+        async with async_sessionmaker(engine)() as db:
+            inbox = (await db.scalars(select(Inbox))).one()
+            channel = (await db.scalars(select(Channel))).one()
+            return inbox.imap_password_enc, channel.secret_enc
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+def rotation_rows(migrated: None) -> str:
+    """An empty database with one IMAP inbox whose password the test key
+    encrypted, and one channel without a secret; the ciphertext."""
+    password_enc = SecretBox(TEST_FERNET_KEY).encrypt(OLD_SECRET)
+    asyncio.run(_empty_database())
+    asyncio.run(_add_inbox_and_channel(password_enc))
+    return password_enc
+
+
+def _assert_nothing_secret(text_: str) -> None:
+    for value in (OLD_SECRET, NEW_KEY, TEST_FERNET_KEY):
+        assert value not in text_
+
+
+def test_rotate_fernet_re_encrypts_and_prints_only_counts(
+    rotation_rows: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The real command moves the stored secrets to the new key and says
+    only how many; no key or secret value reaches stdout, stderr or a log
+    line."""
+    monkeypatch.setenv("FERNET_KEY", f"{NEW_KEY},{TEST_FERNET_KEY}")
+    with caplog.at_level(logging.DEBUG):
+        assert cli.main(["rotate-fernet"]) == 0
+    captured = capsys.readouterr()
+    assert "rotated 1 stored credential(s)" in captured.out
+    for text_ in (captured.out, captured.err, caplog.text):
+        _assert_nothing_secret(text_)
+    password_enc, secret_enc = asyncio.run(_stored())
+    assert password_enc is not None and password_enc != rotation_rows
+    assert SecretBox(NEW_KEY).decrypt(password_enc) == OLD_SECRET
+    assert secret_enc is None
+
+
+def test_rotate_fernet_refuses_without_the_old_key(
+    rotation_rows: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A row the new key cannot read refuses the whole command: exit 2, a
+    readable message, nothing secret in any output, and the rows unchanged."""
+    monkeypatch.setenv("FERNET_KEY", NEW_KEY)
+    with caplog.at_level(logging.DEBUG):
+        assert cli.main(["rotate-fernet"]) == 2
+    captured = capsys.readouterr()
+    assert "cannot be decrypted" in captured.err
+    for text_ in (captured.out, captured.err, caplog.text):
+        _assert_nothing_secret(text_)
+    assert asyncio.run(_stored()) == (rotation_rows, None)

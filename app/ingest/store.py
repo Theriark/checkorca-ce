@@ -28,6 +28,7 @@ from app.access import AccessPolicy, Principal
 from app.db.models import NAME_LENGTH
 from app.ingest import mime
 from app.ingest.results import RESULT_STATUSES, ParsedResult
+from app.ops.metrics import MESSAGES_RECEIVED, RESULTS, count_after_commit
 from app.repos.inboxes import InboxRepository
 from app.repos.messages import RawMessageRepository
 from app.repos.results import JobResultRepository
@@ -93,6 +94,7 @@ async def store_raw(
         if stored is not None:
             inboxes = InboxRepository(db, policy)
             await inboxes.mark_received(principal, inbox_id, received_at)
+            count_after_commit(db, MESSAGES_RECEIVED.inc)
             return StoredRaw(id=stored, duplicate=False)
         earlier = await messages.find_duplicate(
             principal,
@@ -101,6 +103,7 @@ async def store_raw(
             body_sha256=body_sha256,
         )
         if earlier is not None:
+            count_after_commit(db, MESSAGES_RECEIVED.inc)
             return StoredRaw(id=earlier, duplicate=True)
     raise RuntimeError("the message was neither stored nor found as a duplicate")
 
@@ -192,4 +195,5 @@ async def record_result(
         run_id=_text(result.run_id, "run_id"),
         details=_details(dict(result.details)),
     )
+    count_after_commit(db, RESULTS.labels(status=result.status).inc)
     return row.id
