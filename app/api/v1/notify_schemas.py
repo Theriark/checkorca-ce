@@ -18,6 +18,7 @@ from zoneinfo import available_timezones
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 from app.api.v1.schemas import Body, Label
+from app.evaluator.machine import WINDOW
 
 ChannelKindName = Literal["email", "slack", "teams", "webhook"]
 ChannelStatus = Literal["sent", "failed"]
@@ -70,6 +71,23 @@ ZoneName = Annotated[
 # Days the retention purge keeps a kind of row; 0 keeps everything.
 MAX_RETENTION_DAYS = 3650
 RetentionDays = Annotated[int, Field(ge=0, le=MAX_RETENTION_DAYS, strict=True)]
+# Results (and their occurrences and flips) must outlive the evaluator's
+# 14-day window: a shorter retention would purge results the evaluator still
+# reads and turn verified runs into false "missed" alerts.
+MIN_RESULTS_RETENTION_DAYS = WINDOW.days + 1
+
+
+def results_retention(value: int) -> int:
+    if 0 < value < MIN_RESULTS_RETENTION_DAYS:
+        raise ValueError(
+            f"must be 0 (keep everything) or at least "
+            f"{MIN_RESULTS_RETENTION_DAYS} days: the evaluator reads the "
+            f"results of the last {WINDOW.days} days"
+        )
+    return value
+
+
+ResultsRetentionDays = Annotated[RetentionDays, AfterValidator(results_retention)]
 
 
 class NewChannel(Body):
@@ -233,7 +251,7 @@ class DigestSettingsPatch(Body):
     digest_timezone: ZoneName | None = None
     reminder_24h: bool | None = None
     retention_raw_days: RetentionDays | None = None
-    retention_results_days: RetentionDays | None = None
+    retention_results_days: ResultsRetentionDays | None = None
     retention_audit_days: RetentionDays | None = None
 
     @model_validator(mode="after")

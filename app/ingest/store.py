@@ -18,7 +18,7 @@ import json
 import uuid
 import zlib
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from hashlib import sha256
 from typing import Any, Final
 
@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.access import AccessPolicy, Principal
 from app.db.models import NAME_LENGTH
+from app.ext.retention import KEEP_FOREVER
 from app.ingest import mime
 from app.ingest.results import RESULT_STATUSES, ParsedResult
 from app.ops.metrics import MESSAGES_RECEIVED, RESULTS, count_after_commit
@@ -37,8 +38,6 @@ from app.repos.results import JobResultRepository
 MAX_MESSAGE_BYTES: Final = 5 * 1024 * 1024
 # The details of one result, as JSON.
 MAX_DETAILS_BYTES: Final = 16 * 1024
-# purge_after of a message stored while retention_raw_days is 0.
-KEEP_FOREVER: Final = datetime(9999, 12, 31, tzinfo=UTC)
 
 
 class MessageTooLarge(ValueError):
@@ -78,8 +77,8 @@ async def store_raw(
     body_sha256 = mime.content_hash(raw, headers)
     messages = RawMessageRepository(db, policy)
     days = await messages.keep_days(principal)
-    # A message keeps the retention of the day it arrived: 0 keeps it for
-    # good, even after the setting changes again.
+    # A message keeps the retention of the day it arrived. Under 0 there is
+    # none: KEEP_FOREVER, and the purge applies the current setting to it.
     purge_after = KEEP_FOREVER if days <= 0 else received_at + timedelta(days=days)
     # A duplicate found by the insert can be purged before the lookup; then the
     # second insert stores the message.

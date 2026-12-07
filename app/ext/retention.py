@@ -3,7 +3,10 @@
 The retention purge (app/ops/retention.py) asks the policy for the cutoffs of
 one run. raw_before is the moment a raw message's purge_after must precede
 (purge_after is received_at plus settings.retention_raw_days, written at
-ingest, docs/ingest.md); results_before and audit_before are the ages a result
+ingest, docs/ingest.md). A message stored while retention_raw_days was 0
+has purge_after KEEP_FOREVER: it goes once its received_at precedes
+raw_received_before (now minus the current retention_raw_days), and stays
+while that is None. results_before and audit_before are the ages a result
 and an audit event must not pass (received_at and at). CE ships
 RetainBySettings, which reads the three retention settings of the settings row
 (30, 90 and 365 days); EE can hold data longer (a legal hold answers with no
@@ -16,12 +19,15 @@ which the job state still reads (docs/evaluator.md).
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-from typing import Protocol
+from datetime import UTC, datetime, timedelta
+from typing import Final, Protocol
 
 from app.db.models import AppSettings
 
-__all__ = ["Retention", "RetainBySettings", "RetentionPolicy"]
+__all__ = ["KEEP_FOREVER", "Retention", "RetainBySettings", "RetentionPolicy"]
+
+# purge_after of a message stored while retention_raw_days is 0 (store_raw).
+KEEP_FOREVER: Final = datetime(9999, 12, 31, tzinfo=UTC)
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +38,9 @@ class Retention:
     raw_before: datetime | None
     results_before: datetime | None
     audit_before: datetime | None
+    # For the messages with purge_after KEEP_FOREVER: the received_at they
+    # must precede to go.
+    raw_received_before: datetime | None = None
 
 
 def _cutoff(now: datetime, days: int) -> datetime | None:
@@ -50,12 +59,13 @@ class RetentionPolicy(Protocol):
 class RetainBySettings:
     """CE: the retention settings of the settings row (30, 90 and 365 days).
     Raw messages go by their own purge_after (the setting of the day they
-    arrived); occurrences, flips and notifications follow the results
-    cutoff."""
+    arrived), those stored under a setting of 0 by the current setting;
+    occurrences, flips and notifications follow the results cutoff."""
 
     def plan(self, row: AppSettings, now: datetime) -> Retention:
         return Retention(
             raw_before=now if row.retention_raw_days > 0 else None,
             results_before=_cutoff(now, row.retention_results_days),
             audit_before=_cutoff(now, row.retention_audit_days),
+            raw_received_before=_cutoff(now, row.retention_raw_days),
         )

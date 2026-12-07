@@ -24,7 +24,9 @@ client delete map, app/repos/client_delete.py):
    decides again. A result keeps its own 90 days when its raw message goes
    sooner: its raw_message_id becomes NULL instead.
 5. Raw messages whose purge_after has passed (received_at plus the
-   retention_raw_days of the day they arrived, docs/ingest.md).
+   retention_raw_days of the day they arrived, docs/ingest.md). A message
+   stored while the setting was 0 (purge_after KEEP_FOREVER) stays while
+   it is 0, and goes by received_at plus the current setting otherwise.
 6. Audit events older than the audit cutoff.
 
 The purge never touches jobs, clients or inboxes, and never the backups or
@@ -64,7 +66,12 @@ from app.db.models import (
     RawMessage,
 )
 from app.evaluator.model import CLOSED_STATES
-from app.ext.retention import RetainBySettings, Retention, RetentionPolicy
+from app.ext.retention import (
+    KEEP_FOREVER,
+    RetainBySettings,
+    Retention,
+    RetentionPolicy,
+)
 from app.repos.settings import SettingsRepository
 
 if TYPE_CHECKING:
@@ -161,7 +168,12 @@ async def purge(db: AsyncSession, plan: Retention) -> PurgeReport:
     raw_before = plan.raw_before
     results_before = plan.results_before
     audit_before = plan.audit_before
-    if raw_before is None and results_before is None and audit_before is None:
+    if (
+        raw_before is None
+        and results_before is None
+        and audit_before is None
+        and plan.raw_received_before is None
+    ):
         return report
     if results_before is not None:
         report.notifications += await _deleted(
@@ -189,16 +201,24 @@ async def purge(db: AsyncSession, plan: Retention) -> PurgeReport:
         report.results += await _deleted(
             db, delete(JobResult).where(JobResult.received_at < results_before)
         )
+    raw_conditions = []
     if raw_before is not None:
-        expired = select(RawMessage.id).where(RawMessage.purge_after < raw_before)
+        raw_conditions.append(RawMessage.purge_after < raw_before)
+    if plan.raw_received_before is not None:
+        raw_conditions.append(
+            and_(
+                RawMessage.purge_after == KEEP_FOREVER,
+                RawMessage.received_at < plan.raw_received_before,
+            )
+        )
+    if raw_conditions:
+        expired = or_(*raw_conditions)
         await db.execute(
             update(JobResult)
-            .where(JobResult.raw_message_id.in_(expired))
+            .where(JobResult.raw_message_id.in_(select(RawMessage.id).where(expired)))
             .values(raw_message_id=None)
         )
-        report.raw_messages += await _deleted(
-            db, delete(RawMessage).where(RawMessage.purge_after < raw_before)
-        )
+        report.raw_messages += await _deleted(db, delete(RawMessage).where(expired))
     if audit_before is not None:
         report.audit_events += await _deleted(
             db, delete(AuditEvent).where(AuditEvent.at < audit_before)

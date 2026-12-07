@@ -569,11 +569,20 @@ async def test_the_retention_settings(
         {"retention_audit_days": "30"},
         {"retention_audit_days": 30.5},
         {"retention_raw_days": True},
+        {"retention_results_days": 1},
+        {"retention_results_days": 14},
     ):
         refused = await client.patch(
             "/api/v1/settings", json=body, headers=headers(csrf)
         )
         assert refused.status_code == 422, body
+    # Results inside the evaluator's 14-day window may not be purged.
+    too_short = await client.patch(
+        "/api/v1/settings",
+        json={"retention_results_days": 14},
+        headers=headers(csrf),
+    )
+    assert "at least 15 days" in too_short.text
     no_csrf = await client.patch("/api/v1/settings", json={"retention_raw_days": 7})
     assert no_csrf.status_code == 403
     async with another_browser(app) as other:
@@ -591,6 +600,20 @@ async def test_the_retention_settings(
         query = select(AuditEvent.details).where(AuditEvent.action == "settings.update")
         (details,) = (await connection.execute(query)).scalars().all()
     assert details == {"fields": "retention_audit_days,retention_raw_days"}
+
+
+async def test_results_retention_starts_after_the_evaluator_window(
+    client: httpx.AsyncClient, csrf: str
+) -> None:
+    """0 and 15 days are accepted for results; 14 is not (see above)."""
+    for days in (15, 0):
+        accepted = await client.patch(
+            "/api/v1/settings",
+            json={"retention_results_days": days},
+            headers=headers(csrf),
+        )
+        assert accepted.status_code == 200, days
+        assert accepted.json()["retention_results_days"] == days
 
 
 async def test_jobs_say_who_acknowledged(
