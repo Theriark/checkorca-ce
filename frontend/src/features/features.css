@@ -1924,3 +1924,148 @@
   font-size: var(--text-12);
   color: var(--text-secondary);
 }
+
+/* ---------- Settings: sub-navigation, users and API tokens (C11-F) ---------- */
+
+/* The Settings sub-navigation sits under the page header, drawn like the
+   tabs: the current page in ink with a bar, the others secondary. It
+   scrolls sideways at phone width instead of wrapping. */
+.co-subnav {
+  margin-top: calc(-1 * var(--space-2));
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.co-subnav__list {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.co-subnav__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 40px;
+  margin-bottom: -1px;
+  padding: 0 var(--space-3);
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-14);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.co-subnav__link:hover {
+  color: var(--text);
+}
+
+.co-subnav__link--active {
+  border-bottom-color: var(--primary);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.co-subnav__link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+/* "Admins only": a calm card with a shield, the explanation and the way
+   back; never the crash page. */
+.co-adminonly {
+  justify-items: center;
+  gap: 0;
+  padding-top: var(--space-10);
+}
+
+.co-adminonly__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--status-warning-bg);
+  color: var(--status-warning);
+}
+
+.co-adminonly .co-empty {
+  padding-top: var(--space-4);
+}
+
+/* A user row: an initial in a circle, the address, "You" under it. */
+.co-user-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.co-user-cell__avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--text-12);
+  font-weight: 600;
+}
+
+.co-table-wrap--compact .co-user-cell__avatar {
+  width: 24px;
+  height: 24px;
+}
+
+.co-user-cell__email {
+  overflow-wrap: anywhere;
+}
+
+.co-user-cell__you {
+  height: 20px;
+  font-weight: 600;
+}
+
+.co-token-cell--revoked {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* Addresses and times stay on one line; under the table's minimum width
+   the wrap scrolls sideways instead of breaking an address mid-word. */
+.co-nowrap {
+  white-space: nowrap;
+}
+
+.co-token-label {
+  min-width: 180px;
+}
+
+/* The token value in JetBrains Mono, a little tracked so look-alike
+   characters are easier to check by eye. */
+.co-token-reveal__value .co-copyfield__input {
+  letter-spacing: 0.02em;
+}
+
+/* At phone width the value takes the whole line and Copy sits under it, so
+   the full token stays readable instead of ending in an ellipsis. */
+@media (max-width: 479px) {
+  .co-token-reveal__value .co-copyfield__row {
+    flex-wrap: wrap;
+  }
+
+  .co-token-reveal__value .co-copyfield__input {
+    flex-basis: 100%;
+    font-size: var(--text-12);
+    letter-spacing: 0;
+  }
+}

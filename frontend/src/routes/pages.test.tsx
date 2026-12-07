@@ -1,18 +1,21 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Puzzle } from 'lucide-react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
 import { PRODUCT_NAME, strings } from '../strings';
 import { makeStatus } from '../test/fixtures';
-import { ADMIN, TECHNICIAN, UNAUTHENTICATED, renderApp, stubFetch } from '../test/render';
+import { ADMIN, TECHNICIAN, UNAUTHENTICATED, fillText, renderApp, stubFetch, warmUpApp } from '../test/render';
 import { firstRunValidation, lockoutRetry, loginErrorMessage } from './authMessages';
 
 const SIGNED_IN_ADMIN = {
   status: 200,
   body: { user: { ...ADMIN, disabled: false, locked_until: null, created_at: '2026-11-18T00:00:00Z' }, csrf_token: 'c' },
 };
+
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -64,8 +67,8 @@ describe('login page', () => {
       'POST /api/v1/auth/login': { status: 401, body: { title: 'Unauthorized', status: 401, request_id: 'req-a' } },
     });
     renderApp('/login');
-    await user.type(await screen.findByLabelText(strings.login.email), ADMIN.email);
-    await user.type(screen.getByLabelText(strings.login.password), 'wrong-password-1');
+    await fillText(user, await screen.findByLabelText(strings.login.email), ADMIN.email);
+    await fillText(user, screen.getByLabelText(strings.login.password), 'wrong-password-1');
     await user.click(screen.getByRole('button', { name: strings.login.submit }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain(strings.login.wrongCredentials);
@@ -83,8 +86,8 @@ describe('login page', () => {
       },
     });
     const { history } = renderApp('/login');
-    await user.type(await screen.findByLabelText(strings.login.email), ADMIN.email);
-    await user.type(screen.getByLabelText(strings.login.password), 'correct-password-1');
+    await fillText(user, await screen.findByLabelText(strings.login.email), ADMIN.email);
+    await fillText(user, screen.getByLabelText(strings.login.password), 'correct-password-1');
     await user.click(screen.getByRole('button', { name: strings.login.submit }));
     await waitFor(() => expect(history.location.pathname).toBe('/'));
     expect(await screen.findByRole('navigation', { name: strings.nav.primary })).toBeTruthy();
@@ -101,25 +104,22 @@ describe('login page', () => {
     const user = userEvent.setup();
     stubFetch({ 'GET /api/v1/auth/me': UNAUTHENTICATED, 'POST /api/v1/auth/login': SIGNED_IN_ADMIN });
     const { history } = renderApp('/login?redirect=%2Fjobs');
-    await user.type(await screen.findByLabelText(strings.login.email), ADMIN.email);
-    await user.type(screen.getByLabelText(strings.login.password), 'correct-password-1');
+    await fillText(user, await screen.findByLabelText(strings.login.email), ADMIN.email);
+    await fillText(user, screen.getByLabelText(strings.login.password), 'correct-password-1');
     await user.click(screen.getByRole('button', { name: strings.login.submit }));
     await waitFor(() => expect(history.location.pathname).toBe('/jobs'));
     expect(await screen.findByRole('heading', { level: 1, name: strings.nav.jobs })).toBeTruthy();
   });
 
-  it('ignores a redirect that is not a known section or that leaves the origin', async () => {
-    for (const hostile of ['%2F%2Fevil.example', 'https%3A%2F%2Fevil.example', '%2Fnot-a-section', '%2Fjobs%5Cevil']) {
-      const user = userEvent.setup();
-      stubFetch({ 'GET /api/v1/auth/me': UNAUTHENTICATED, 'POST /api/v1/auth/login': SIGNED_IN_ADMIN });
-      const { history, unmount } = renderApp(`/login?redirect=${hostile}`);
-      await user.type(await screen.findByLabelText(strings.login.email), ADMIN.email);
-      await user.type(screen.getByLabelText(strings.login.password), 'correct-password-1');
-      await user.click(screen.getByRole('button', { name: strings.login.submit }));
-      await waitFor(() => expect(history.location.pathname).toBe('/'));
-      unmount();
-      vi.unstubAllGlobals();
-    }
+  // One case per test: four sign-ins in one test shared one 5 s budget.
+  it.each(['%2F%2Fevil.example', 'https%3A%2F%2Fevil.example', '%2Fnot-a-section', '%2Fjobs%5Cevil'])('ignores a redirect that is not a known section or that leaves the origin (%s)', async (hostile) => {
+    const user = userEvent.setup();
+    stubFetch({ 'GET /api/v1/auth/me': UNAUTHENTICATED, 'POST /api/v1/auth/login': SIGNED_IN_ADMIN });
+    const { history } = renderApp(`/login?redirect=${hostile}`);
+    await fillText(user, await screen.findByLabelText(strings.login.email), ADMIN.email);
+    await fillText(user, screen.getByLabelText(strings.login.password), 'correct-password-1');
+    await user.click(screen.getByRole('button', { name: strings.login.submit }));
+    await waitFor(() => expect(history.location.pathname).toBe('/'));
   });
 
   it('sends an already signed-in visitor straight to the asked section', async () => {
@@ -243,9 +243,9 @@ describe('first run', () => {
     });
     const { history } = renderApp('/first-run');
     expect(await screen.findByRole('heading', { level: 1, name: strings.firstRun.title })).toBeTruthy();
-    await user.type(screen.getByLabelText(strings.firstRun.email), ADMIN.email);
-    await user.type(screen.getByLabelText(strings.firstRun.password), 'long-enough-password');
-    await user.type(screen.getByLabelText(strings.firstRun.confirm), 'long-enough-password');
+    await fillText(user, screen.getByLabelText(strings.firstRun.email), ADMIN.email);
+    await fillText(user, screen.getByLabelText(strings.firstRun.password), 'long-enough-password');
+    await fillText(user, screen.getByLabelText(strings.firstRun.confirm), 'long-enough-password');
     await user.click(screen.getByRole('button', { name: strings.firstRun.submit }));
     await waitFor(() => expect(history.location.pathname).toBe('/'));
   });

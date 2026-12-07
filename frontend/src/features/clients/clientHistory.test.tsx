@@ -1,11 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { fill, formatTime } from '../../lib/format';
 import { strings } from '../../strings';
 import { makeClient, makeFlip, makeJob, makeRibbon } from '../../test/fixtures';
-import { ADMIN, holdFetch, renderApp, stubFetch, type FetchAnswer } from '../../test/render';
+import { ADMIN, holdFetch, renderApp, stubFetch, type FetchAnswer, warmUpApp } from '../../test/render';
 import { expectStaleNote } from '../../test/staleNote';
 import { saveBlob } from '../shared/download';
 
@@ -74,13 +74,17 @@ function windowWords() {
   return { from: formatTime(night.from), to: formatTime(night.to) };
 }
 
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
+
 afterEach(() => {
   vi.unstubAllGlobals();
   saveBlobMock.mockClear();
 });
 
 describe('/clients/:id Night Ribbon tab', () => {
-  it('shows a skeleton while the ribbon loads, then the ribbon', async () => {
+  // The file's first test pays the cold first render of the whole client page (about 3x a warm one), so it gets 10 s.
+  it('shows a skeleton while the ribbon loads, then the ribbon', { timeout: 10_000 }, async () => {
     stubFetch(routes());
     const release = holdFetch('/dashboard/ribbon');
     renderApp(`/clients/${CLIENT.id}`);

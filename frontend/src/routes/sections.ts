@@ -24,6 +24,10 @@ export const MESSAGE_DETAIL_PATH = '/messages/$messageId';
  *  can never collide with a pack id. */
 export const PACK_DETAIL_PATH = '/parsers/packs/$packId';
 export const BENCH_PATH = '/parsers/bench';
+/** Admin-only Settings sub-pages (C11-F); a technician gets the designed
+ *  "Admins only" state there, never the 404. */
+export const SETTINGS_USERS_PATH = '/settings/users';
+export const SETTINGS_TOKENS_PATH = '/settings/tokens';
 
 /** /clients/<id>: one path segment after /clients, nothing else. */
 export function isClientDetailPath(pathname: string): boolean {
@@ -54,6 +58,8 @@ export function isSectionPath(pathname: string): boolean {
     pathname === MESSAGES_PATH ||
     isMessageDetailPath(pathname) ||
     isPackDetailPath(pathname) ||
-    pathname === BENCH_PATH
+    pathname === BENCH_PATH ||
+    pathname === SETTINGS_USERS_PATH ||
+    pathname === SETTINGS_TOKENS_PATH
   );
 }

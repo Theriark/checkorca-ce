@@ -1,11 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { MAX_MESSAGE_BYTES } from '../../api/messages';
 import { strings } from '../../strings';
 import { IMAP_INBOX, WEBHOOK_INBOX, makeClient, makeInbox, makeMessage, makeMessageDetail, makeStatus } from '../../test/fixtures';
-import { ADMIN, holdFetch, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
 import { duplicateIds, formatSize } from './queries';
 import { isTooLarge, tooLargeSentence } from './upload';
 
@@ -17,6 +17,9 @@ const FIRST = makeMessage();
 const SECOND = makeMessage({ id: 'm1000000-0000-4000-8000-000000000002', inbox_id: WEBHOOK_INBOX.id, subject: 'Synology ABB finished', sender: 'nas@example.test', message_id: '<abb-1@nas.example.test>', parse_state: 'parsed', client_id: makeClient().id, received_at: '2026-11-19T22:10:00Z' });
 // The same mail stored in two inboxes: flagged as a duplicate pair.
 const COPY = makeMessage({ id: 'm1000000-0000-4000-8000-000000000003', inbox_id: IMAP_INBOX.id, received_at: '2026-11-19T23:06:00Z', parse_state: 'unmatched' });
+
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -208,7 +211,8 @@ describe('.eml upload', () => {
       [`GET /api/v1/messages/${FIRST.id}`]: { status: 200, body: makeMessageDetail() },
     });
     const { history } = renderApp('/messages');
-    await screen.findByText('Synology ABB finished', { exact: false }).catch(() => undefined);
+    // The list has loaded (it holds FIRST only).
+    await screen.findByText(FIRST.subject ?? '');
     await user.click((await screen.findAllByRole('button', { name: strings.messages.upload }))[0] as HTMLElement);
     const dialog = await screen.findByRole('dialog', { name: strings.upload.title });
     await user.click(within(dialog).getByRole('combobox', { name: strings.upload.inbox }));

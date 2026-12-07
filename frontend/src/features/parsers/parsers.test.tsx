@@ -1,19 +1,22 @@
 import { EditorView } from '@codemirror/view';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { MAX_PACK_BYTES } from '../../api/packs';
 import { fill } from '../../lib/format';
 import { strings } from '../../strings';
 import { BENCH_BODY, CUSTOM_PACK, makeBenchAnswer, makePack, makePackDetail, makeStatus } from '../../test/fixtures';
-import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
 const STATUS = { 'GET /api/v1/system/status': { status: 200, body: makeStatus() } };
 const BUILTIN = makePack();
 const CUSTOM = makePack({ id: CUSTOM_PACK.id, version: CUSTOM_PACK.version, vendor: CUSTOM_PACK.vendor, source: 'custom', enabled: false, updated_at: '2026-11-20T10:00:00Z' });
 const TWO = { status: 200, body: { items: [BUILTIN, CUSTOM], next_cursor: null } };
+
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -75,7 +78,8 @@ describe('/parsers', () => {
     expect(alert.textContent).toContain('req-77');
   });
 
-  it('imports a pack: refuses a file over 64 KB first, lists the 422 issues by path, then opens the imported pack', async () => {
+  // Three uploads (oversize, 422, good) and the pack page opening, in one flow: 10 s.
+  it('imports a pack: refuses a file over 64 KB first, lists the 422 issues by path, then opens the imported pack', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     let posts = 0;
     const { calls, history } = (() => {

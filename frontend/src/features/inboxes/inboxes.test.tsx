@@ -1,14 +1,17 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { strings } from '../../strings';
 import { IMAP_INBOX, PW_AGAIN, TOK_SYNTH, WEBHOOK_INBOX, makeInbox, makeStatus } from '../../test/fixtures';
-import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, TECHNICIAN, fillText, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
 const STATUS = { 'GET /api/v1/system/status': { status: 200, body: makeStatus() } };
 const THREE = { status: 200, body: { items: [makeInbox(), WEBHOOK_INBOX, IMAP_INBOX], next_cursor: null } };
+
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -105,8 +108,8 @@ describe('/inboxes', () => {
     await user.click(within(drawer).getByRole('button', { name: strings.inboxForm.create }));
     expect(within(drawer).getByRole('alert').textContent).toContain(strings.inboxForm.labelRequired);
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0);
-    await user.type(within(drawer).getByLabelText(strings.inboxForm.label), 'Acronis mail');
-    await user.type(within(drawer).getByLabelText(/Allowed senders/), '@acronis.example.test');
+    await fillText(user, within(drawer).getByLabelText(strings.inboxForm.label), 'Acronis mail');
+    await fillText(user, within(drawer).getByLabelText(/Allowed senders/), '@acronis.example.test');
     await user.click(within(drawer).getByRole('button', { name: strings.inboxForm.create }));
     const ready = await screen.findByRole('dialog', { name: strings.inboxes.readyTitle });
     expect((within(ready).getByLabelText(strings.inboxes.address) as HTMLInputElement).value).toBe(created.address);
@@ -131,7 +134,7 @@ describe('/inboxes', () => {
     await user.click(screen.getByRole('button', { name: strings.inboxes.new }));
     const drawer = await screen.findByRole('dialog', { name: strings.inboxForm.createTitle });
     await user.click(within(drawer).getByRole('radio', { name: /Webhook/ }));
-    await user.type(within(drawer).getByLabelText(strings.inboxForm.label), 'Script results');
+    await fillText(user, within(drawer).getByLabelText(strings.inboxForm.label), 'Script results');
     await user.click(within(drawer).getByRole('button', { name: strings.inboxForm.create }));
     const ready = await screen.findByRole('dialog', { name: strings.inboxes.readyTitle });
     expect(within(ready).getByText(strings.inboxes.tokenShownOnce)).toBeTruthy();
@@ -173,14 +176,14 @@ describe('/inboxes', () => {
     expect(drawer.textContent).toContain('Stored password: ****x7Qz');
     const host = within(drawer).getByLabelText(strings.inboxForm.host);
     await user.clear(host);
-    await user.type(host, 'imap2.example.test');
+    await fillText(user, host, 'imap2.example.test');
     // The form asks before anything is sent.
     expect(within(drawer).getByText(strings.inboxForm.passwordAgain, { selector: '.co-alert__body' })).toBeTruthy();
     await user.click(within(drawer).getByRole('button', { name: strings.inboxForm.save }));
     expect(within(drawer).getByText(strings.inboxForm.passwordAgain, { selector: '.co-field__error' })).toBeTruthy();
     expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0);
     // With a password the request goes out; the API's own 422 lands on the field and above the form.
-    await user.type(password, PW_AGAIN);
+    await fillText(user, password, PW_AGAIN);
     await user.click(within(drawer).getByRole('button', { name: strings.inboxForm.save }));
     const alerts = await within(drawer).findAllByText('Send the IMAP password again to change the host, port, TLS setting or user name.');
     expect(alerts.length).toBeGreaterThanOrEqual(2);
