@@ -18,7 +18,7 @@ import json
 import uuid
 import zlib
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from typing import Any, Final
 
@@ -37,6 +37,8 @@ from app.repos.results import JobResultRepository
 MAX_MESSAGE_BYTES: Final = 5 * 1024 * 1024
 # The details of one result, as JSON.
 MAX_DETAILS_BYTES: Final = 16 * 1024
+# purge_after of a message stored while retention_raw_days is 0.
+KEEP_FOREVER: Final = datetime(9999, 12, 31, tzinfo=UTC)
 
 
 class MessageTooLarge(ValueError):
@@ -75,7 +77,10 @@ async def store_raw(
     message_id = mime.message_id(headers)
     body_sha256 = mime.content_hash(raw, headers)
     messages = RawMessageRepository(db, policy)
-    keep = timedelta(days=await messages.keep_days(principal))
+    days = await messages.keep_days(principal)
+    # A message keeps the retention of the day it arrived: 0 keeps it for
+    # good, even after the setting changes again.
+    purge_after = KEEP_FOREVER if days <= 0 else received_at + timedelta(days=days)
     # A duplicate found by the insert can be purged before the lookup; then the
     # second insert stores the message.
     for _ in range(2):
@@ -89,7 +94,7 @@ async def store_raw(
             size=len(raw),
             headers=mime.header_list(headers),
             body_zlib=zlib.compress(raw),
-            purge_after=received_at + keep,
+            purge_after=purge_after,
         )
         if stored is not None:
             inboxes = InboxRepository(db, policy)

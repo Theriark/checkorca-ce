@@ -2450,18 +2450,27 @@ one result on); timezone defaults to the digest time zone of Settings. */
       html: string;
       text: string;
     };
-    /** When the daily digest goes out (HH:MM in the zone) and whether a
-24-hour reminder follows a failing or missed job. */
+    /** The Settings chapter: when the daily digest goes out (HH:MM in the
+zone), whether a 24-hour reminder follows a failing or missed job, and
+how many days the retention purge keeps raw messages, results (with
+occurrences, flips and notifications) and audit events. A retention of
+0 days keeps everything (docs/ingest.md). */
     DigestSettingsOut: {
       digest_time_local: string;
       digest_timezone: string;
       reminder_24h: boolean;
+      retention_raw_days: number;
+      retention_results_days: number;
+      retention_audit_days: number;
     };
     /** Only the fields sent change; at least one must be sent. */
     DigestSettingsPatch: {
       digest_time_local?: string | null;
       digest_timezone?: string | null;
       reminder_24h?: boolean | null;
+      retention_raw_days?: number | null;
+      retention_results_days?: number | null;
+      retention_audit_days?: number | null;
     };
     /** One invalid input: where it is (for example body.email) and why. */
     FieldProblem: {

@@ -4719,7 +4719,7 @@
           "settings"
         ],
         "summary": "Update Settings",
-        "description": "Change the fields sent (at least one). A new digest time or zone\ncounts from the next digest: a day's digest is sent once.",
+        "description": "Change the fields sent (at least one). A new digest time or zone\ncounts from the next digest: a day's digest is sent once. New retention\ndays count from the next daily purge.",
         "operationId": "update_settings_api_v1_settings_patch",
         "requestBody": {
           "content": {
@@ -6222,16 +6222,31 @@
           "reminder_24h": {
             "type": "boolean",
             "title": "Reminder 24H"
+          },
+          "retention_raw_days": {
+            "type": "integer",
+            "title": "Retention Raw Days"
+          },
+          "retention_results_days": {
+            "type": "integer",
+            "title": "Retention Results Days"
+          },
+          "retention_audit_days": {
+            "type": "integer",
+            "title": "Retention Audit Days"
           }
         },
         "type": "object",
         "required": [
           "digest_time_local",
           "digest_timezone",
-          "reminder_24h"
+          "reminder_24h",
+          "retention_raw_days",
+          "retention_results_days",
+          "retention_audit_days"
         ],
         "title": "DigestSettingsOut",
-        "description": "When the daily digest goes out (HH:MM in the zone) and whether a\n24-hour reminder follows a failing or missed job."
+        "description": "The Settings chapter: when the daily digest goes out (HH:MM in the\nzone), whether a 24-hour reminder follows a failing or missed job, and\nhow many days the retention purge keeps raw messages, results (with\noccurrences, flips and notifications) and audit events. A retention of\n0 days keeps everything (docs/ingest.md)."
       },
       "DigestSettingsPatch": {
         "properties": {
@@ -6270,6 +6285,45 @@
               }
             ],
             "title": "Reminder 24H"
+          },
+          "retention_raw_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Raw Days"
+          },
+          "retention_results_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Results Days"
+          },
+          "retention_audit_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Audit Days"
           }
         },
         "additionalProperties": false,

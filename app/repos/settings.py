@@ -10,9 +10,17 @@ from app.db.models import AppSettings
 from app.repos.base import Repository, guarded
 from app.security.crypto import SecretBox
 
-# The fields of the digest settings (settings route, phase C9-B).
-_DIGEST_FIELDS: Final = frozenset(
-    {"digest_time_local", "digest_timezone", "reminder_24h"}
+# The fields the settings route changes: the digest (phase C9-B) and the
+# retention days (C10).
+_EDITABLE_FIELDS: Final = frozenset(
+    {
+        "digest_time_local",
+        "digest_timezone",
+        "reminder_24h",
+        "retention_raw_days",
+        "retention_results_days",
+        "retention_audit_days",
+    }
 )
 
 
@@ -33,11 +41,11 @@ class SettingsRepository(Repository):
         return (await self.db.scalars(query)).one()
 
     @guarded("update")
-    async def update_digest(
+    async def update(
         self, principal: Principal, row: AppSettings, **changes: Any
     ) -> None:
-        """Change digest_time_local, digest_timezone or reminder_24h."""
-        unknown = set(changes) - _DIGEST_FIELDS
+        """Change the digest settings or the retention days."""
+        unknown = set(changes) - _EDITABLE_FIELDS
         if unknown:
             raise ValueError(f"cannot update {sorted(unknown)}")
         for field, value in changes.items():

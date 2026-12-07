@@ -216,6 +216,9 @@ def test_the_document_describes_the_c9_routes() -> None:
         "digest_time_local",
         "digest_timezone",
         "reminder_24h",
+        "retention_raw_days",
+        "retention_results_days",
+        "retention_audit_days",
     }
     assert "acknowledged_by" in schemas["JobOut"]["properties"]
     assert set(schemas["AcknowledgedBy"]["properties"]) == {"id", "email"}

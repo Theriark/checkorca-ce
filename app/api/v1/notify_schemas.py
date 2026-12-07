@@ -67,6 +67,9 @@ DigestTime = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 ZoneName = Annotated[
     str, Field(min_length=1, max_length=64), AfterValidator(known_zone)
 ]
+# Days the retention purge keeps a kind of row; 0 keeps everything.
+MAX_RETENTION_DAYS = 3650
+RetentionDays = Annotated[int, Field(ge=0, le=MAX_RETENTION_DAYS, strict=True)]
 
 
 class NewChannel(Body):
@@ -209,12 +212,18 @@ class NotificationPage(BaseModel):
 
 
 class DigestSettingsOut(BaseModel):
-    """When the daily digest goes out (HH:MM in the zone) and whether a
-    24-hour reminder follows a failing or missed job."""
+    """The Settings chapter: when the daily digest goes out (HH:MM in the
+    zone), whether a 24-hour reminder follows a failing or missed job, and
+    how many days the retention purge keeps raw messages, results (with
+    occurrences, flips and notifications) and audit events. A retention of
+    0 days keeps everything (docs/ingest.md)."""
 
     digest_time_local: str
     digest_timezone: str
     reminder_24h: bool
+    retention_raw_days: int
+    retention_results_days: int
+    retention_audit_days: int
 
 
 class DigestSettingsPatch(Body):
@@ -223,6 +232,9 @@ class DigestSettingsPatch(Body):
     digest_time_local: DigestTime | None = None
     digest_timezone: ZoneName | None = None
     reminder_24h: bool | None = None
+    retention_raw_days: RetentionDays | None = None
+    retention_results_days: RetentionDays | None = None
+    retention_audit_days: RetentionDays | None = None
 
     @model_validator(mode="after")
     def _not_empty(self) -> Self:

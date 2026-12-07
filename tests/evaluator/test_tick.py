@@ -19,16 +19,19 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.access import SYSTEM, AllowAllPolicy
 from app.db.models import (
+    Channel,
+    ChannelRule,
     Client,
     Flip,
     Job,
     JobResult,
     JobStateRecord,
+    Notification,
     Occurrence,
     name_key,
 )
 from app.evaluator.model import MaintenanceWindow
-from app.evaluator.tick import Evaluator, evaluate_jobs
+from app.evaluator.tick import BATCH_SIZE, Evaluator, evaluate_jobs
 from app.ext.events import Event, FlipCreated, OccurrenceChanged
 from app.ext.suppression import MaintenanceTarget
 from app.ingest.results import ParsedResult
@@ -825,6 +828,26 @@ async def test_a_client_delete_waits_for_a_batch_that_holds_its_jobs(
 async def test_100_clients_with_4_jobs_over_14_days_evaluate_in_under_2_seconds(
     context: WorkerContext, db_engine: AsyncEngine, clock: FakeClock
 ) -> None:
+    """400 jobs over the 14-day window in one tick, with the worker's event
+    subscribers and a channel that every flip notifies, measured two ways.
+
+    Deterministic: the evaluator works in batches of BATCH_SIZE, and the
+    notification queue takes each batch's flips together (handle_batch), so
+    the SQL statements grow with the number of batches, never with the
+    number of jobs: one query for the candidates, then 12 per batch for the
+    evaluator and 3 for the queue (lock the jobs, read the rules, insert
+    the notifications): 31 for these 400 jobs. A per-job or per-flip query
+    anywhere in the tick breaks this at once, on any machine. (Before the
+    queue was batched, it opened a session and ran 2 queries per flip: 825
+    statements for this tick, 2.09 to 2.38 s on CI runners.)
+
+    Time: the plan's 2 seconds, as this process's CPU time for the whole
+    tick (time.process_time: the evaluation and queueing in Python, about
+    0.7 s). The database's share is bounded by the statement count above;
+    the wall clock adds the waits for PostgreSQL and for a loaded host
+    (1.1 s on a quiet development host, 2.2 s during the full suite), so it
+    only has to stay under 10 s, which catches a hang, not noise.
+    """
     now = datetime(2027, 1, 20, 12, tzinfo=UTC)
     created = now - timedelta(days=20)
     async with session(db_engine) as db:
@@ -849,13 +872,50 @@ async def test_100_clients_with_4_jobs_over_14_days_evaluate_in_under_2_seconds(
                         updated_at=created,
                     )
                 )
+        # One channel for every job's notifying flips, so the tick queues
+        # real notifications.
+        channel = Channel(
+            kind="email",
+            label="Ops mail",
+            config={"to": ["ops@example.com"]},
+            created_at=created,
+            updated_at=created,
+        )
+        db.add(channel)
+        await db.flush()
+        db.add(
+            ChannelRule(
+                channel_id=channel.id,
+                scope="all",
+                events=["failing", "missed", "warning", "recovered"],
+                created_at=created,
+            )
+        )
         await db.commit()
     at(clock, now)
-    started = time.perf_counter()
-    tick = await Evaluator(context).run(now)
-    elapsed = time.perf_counter() - started
+    statements: list[str] = []
+
+    def count(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
+        statements.append(statement)
+
+    evaluator = Evaluator(context)
+    event.listen(context.engine.sync_engine, "before_cursor_execute", count)
+    try:
+        started, cpu_started = time.perf_counter(), time.process_time()
+        tick = await evaluator.run(now)
+        elapsed = time.perf_counter() - started
+        cpu = time.process_time() - cpu_started
+    finally:
+        event.remove(context.engine.sync_engine, "before_cursor_execute", count)
     assert (tick.candidates, tick.evaluated, tick.failed_batches) == (400, 400, 0)
     assert tick.rows == 400 * 14
-    assert elapsed < 2.0, f"{elapsed:.2f} s"
+    batches = -(-400 // BATCH_SIZE)
+    assert len(statements) <= 1 + 15 * batches, len(statements)
+    async with session(db_engine) as db:
+        queued = await db.scalar(select(func.count()).select_from(Notification))
+    # Every job missed its runs: one flip and one notification each.
+    assert queued == 400
+    assert cpu < 2.0, f"{cpu:.2f} s of CPU"
+    assert elapsed < 10.0, f"{elapsed:.2f} s"
     again = await Evaluator(context).run(now)
     assert (again.due, again.rows) == (0, 0)

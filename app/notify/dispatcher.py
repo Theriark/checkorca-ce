@@ -41,6 +41,7 @@ again on the next tick: delivery is at least once.
 
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Final
@@ -59,7 +60,11 @@ from app.notify.digest import build_digest
 from app.notify.messages import digest_message, flip_message
 from app.notify.windows import local_date, local_moment
 from app.ops.metrics import NOTIFICATION_FAILURES
-from app.repos.notifications import ChannelRepository, NotificationRepository
+from app.repos.notifications import (
+    ChannelRepository,
+    NotificationRepository,
+    channels_for,
+)
 from app.repos.settings import SettingsRepository
 from app.security.crypto import SecretBoxError
 
@@ -136,52 +141,79 @@ class NotificationQueue:
         self.escalation = escalation or AllAtOnce()
 
     async def handle(self, event: Event) -> None:
-        if not isinstance(event, FlipCreated):
-            return
-        kind = event_of(event.from_state, event.to_state)
-        if kind is None:
-            return
-        await self.queue(event, kind)
+        await self.handle_batch([event])
+
+    async def handle_batch(self, events: Sequence[Event]) -> None:
+        """All flips of one evaluator commit in one transaction
+        (deliver gives the whole batch)."""
+        flips = [
+            (event, kind)
+            for event in events
+            if isinstance(event, FlipCreated)
+            and (kind := event_of(event.from_state, event.to_state)) is not None
+        ]
+        await self.queue_many([(flip, kind, None) for flip, kind in flips])
 
     async def queue(
         self, flip: FlipCreated, kind: str, *, existing_at: datetime | None = None
     ) -> int:
         """Queue the flip's notifications; the number queued. With
         existing_at, only channels and rules that existed then count."""
+        return await self.queue_many([(flip, kind, existing_at)])
+
+    async def queue_many(
+        self, flips: Sequence[tuple[FlipCreated, str, datetime | None]]
+    ) -> int:
+        """Queue the notifications of the flips (each with its event kind and
+        existing_at, see queue) in one transaction: the jobs locked, the
+        rules read and the rows inserted once, whatever the number of flips.
+        If a flip went meanwhile (its client deleted), the batch rolls back
+        and each flip is queued on its own, so the others still are."""
+        if not flips:
+            return 0
         async with self.sessionmaker() as db:
             repository = NotificationRepository(db, self.policy)
-            if not await repository.hold_job(SYSTEM, flip.job_id):
-                return 0
-            channels = await repository.matching_channels(
-                SYSTEM,
-                client_id=flip.client_id,
-                job_id=flip.job_id,
-                event=kind,
-                existing_at=existing_at,
+            jobs = await repository.hold_jobs(
+                SYSTEM, {flip.job_id for flip, _, _ in flips}
             )
-            if not channels:
-                return 0
-            allowed = set(channels)
+            rules = await repository.enabled_rules(SYSTEM)
             now = self.clock.now()
-            rows = [
-                {
-                    "channel_id": step.channel_id,
-                    "flip_id": flip.flip_id,
-                    "event": kind,
-                    "created_at": now,
-                    "next_attempt_at": now + max(step.delay, timedelta(0)),
-                }
-                for step in self.escalation.plan(flip, kind, channels)
-                if step.channel_id in allowed
-            ]
+            rows: list[dict[str, object]] = []
+            for flip, kind, existing_at in flips:
+                if flip.job_id not in jobs:
+                    continue
+                channels = channels_for(
+                    rules,
+                    client_id=flip.client_id,
+                    job_id=flip.job_id,
+                    event=kind,
+                    existing_at=existing_at,
+                )
+                allowed = set(channels)
+                rows += [
+                    {
+                        "channel_id": step.channel_id,
+                        "flip_id": flip.flip_id,
+                        "event": kind,
+                        "created_at": now,
+                        "next_attempt_at": now + max(step.delay, timedelta(0)),
+                    }
+                    for step in self.escalation.plan(flip, kind, channels)
+                    if step.channel_id in allowed
+                ]
+            if not rows:
+                return 0
             try:
                 queued = await repository.queue(SYSTEM, rows)
                 await db.commit()
+                return queued
             except IntegrityError:
-                # The flip went with its client (deleted meanwhile).
-                logger.warning("flip %s is gone; nothing queued", flip.flip_id)
-                return 0
-        return queued
+                await db.rollback()
+        if len(flips) == 1:
+            # The flip went with its client (deleted meanwhile).
+            logger.warning("flip %s is gone; nothing queued", flips[0][0].flip_id)
+            return 0
+        return sum([await self.queue_many([item]) for item in flips])
 
 
 def queue_of(context: "WorkerContext") -> NotificationQueue | None:
@@ -338,7 +370,7 @@ class Dispatcher:
                 problem_states=PROBLEM_STATES,
                 limit=MAX_CATCH_UP_PER_TICK,
             )
-        queued = 0
+        batch: list[tuple[FlipCreated, str, datetime | None]] = []
         for flip in flips:
             kind = event_of(flip.from_state, flip.to_state)
             if kind is None:
@@ -352,7 +384,8 @@ class Dispatcher:
                 reason=flip.reason,
                 at=flip.at,
             )
-            queued += await queue.queue(event, kind, existing_at=flip.at)
+            batch.append((event, kind, flip.at))
+        queued = await queue.queue_many(batch)
         if queued:
             logger.warning("notifications: %d caught up for earlier flips", queued)
         return queued

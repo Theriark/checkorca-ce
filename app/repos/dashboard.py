@@ -14,7 +14,7 @@ maintenance is neither good nor bad. Silent means overdue or missed.
 
 import uuid
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Final, Literal
@@ -81,6 +81,7 @@ CONFIG_PREFIXES: Final[tuple[str, ...]] = (
     "channel.",
     "channel_rule.",
     "settings.",
+    "message.",
 )
 # Notifications shown as activity: the ones that ended, sent or failed.
 FINAL_NOTIFICATION_STATUSES: Final[tuple[str, ...]] = ("sent", "failed")
@@ -200,8 +201,15 @@ class ClientHistory:
     messages: Sequence[RawMessage]
 
 
-def _summary_of_action(action: str) -> str:
-    """The words of an audit action: job.pause gives Job pause."""
+def _summary_of_action(action: str, details: Mapping[str, Any] | None = None) -> str:
+    """The words of an audit action: job.pause gives Job pause. An admin's
+    message delete says how many results went with it, never what the
+    message said."""
+    if action == "message.delete":
+        count = (details or {}).get("results_deleted", 0)
+        if not isinstance(count, int):
+            count = 0
+        return f"Message deleted ({count} result{'' if count == 1 else 's'})"
     words = action.replace(".", " ").replace("_", " ").strip()
     return words[:1].upper() + words[1:]
 
@@ -560,6 +568,7 @@ class DashboardRepository(Repository):
                     AuditEvent.action,
                     AuditEvent.target_kind,
                     AuditEvent.target_id,
+                    AuditEvent.details,
                 )
                 .where(
                     or_(
@@ -576,14 +585,16 @@ class DashboardRepository(Repository):
                 events = events.where(tuple_(AuditEvent.at, AuditEvent.id) < after)
             events = self.policy.scope(principal, self.resource, events)
             for event in await self.db.execute(events):
+                # A deleted message has no page left to link to.
+                gone = event[2] == "message.delete"
                 found.append(
                     ActivityRow(
                         id=event[0],
                         at=event[1],
                         kind="config",
-                        summary=_summary_of_action(event[2]),
-                        ref_kind=event[3],
-                        ref_id=event[4],
+                        summary=_summary_of_action(event[2], event[5]),
+                        ref_kind=None if gone else event[3],
+                        ref_id=None if gone else event[4],
                     )
                 )
         found.sort(key=lambda item: (item.at, item.id), reverse=True)

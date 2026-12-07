@@ -1283,7 +1283,14 @@ export const SEED_NOTIFICATIONS: readonly NotificationOut[] = [
   }),
 ];
 
-export const DIGEST_SETTINGS: DigestSettingsOut = { digest_time_local: '07:00', digest_timezone: 'Europe/Lisbon', reminder_24h: false };
+export const DIGEST_SETTINGS: DigestSettingsOut = {
+  digest_time_local: '07:00',
+  digest_timezone: 'Europe/Lisbon',
+  reminder_24h: false,
+  retention_raw_days: 30,
+  retention_results_days: 90,
+  retention_audit_days: 365,
+};
 
 export interface NotificationStore {
   channels: ChannelOut[];

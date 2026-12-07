@@ -57,7 +57,7 @@ A batch that fails (a conflicting change, a SuppressionProvider error) is rolled
 ## Extension seams (app/ext)
 
 - `SuppressionProvider.maintenance(targets, start, end)` gives each job's maintenance windows; CE ships `NoSuppression` (nothing suppressed). EE adds maintenance windows.
-- `EventSubscriber.handle(event)` receives `OccurrenceChanged` (job_id, scheduled_for, old_state, new_state, at; old_state is null for a new occurrence and new_state null for a removed one) and `FlipCreated` (flip_id, job_id, client_id, from_state, to_state, reason, at) after the evaluator's commit, inside the worker. `NotificationSent` (notification_id, flip_id, channel_id, status) is defined now and raised from phase C9. A subscriber that raises or takes longer than 10 seconds is logged with its name and the event type and never stops the tick. CE ships no subscriber; `WorkerContext.subscribers` holds them.
+- `EventSubscriber.handle(event)` receives `OccurrenceChanged` (job_id, scheduled_for, old_state, new_state, at; old_state is null for a new occurrence and new_state null for a removed one) and `FlipCreated` (flip_id, job_id, client_id, from_state, to_state, reason, at) after the evaluator's commit, inside the worker. `NotificationSent` (notification_id, flip_id, channel_id, status) is defined now and raised from phase C9. A subscriber with `handle_batch(events)` gets the events of one commit in one call instead (CE's notification queue). A subscriber that raises or takes longer than 10 seconds (for a call) is logged with its name and the event type and never stops the tick. CE ships no subscriber; `WorkerContext.subscribers` holds them.
 
 ## API
 

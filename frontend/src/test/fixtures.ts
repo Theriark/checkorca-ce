@@ -243,7 +243,15 @@ export function makeNotification(overrides: Partial<NotificationOut> = {}): Noti
 }
 
 export function makeDigestSettings(overrides: Partial<DigestSettingsOut> = {}): DigestSettingsOut {
-  return { digest_time_local: '07:00', digest_timezone: 'Europe/Lisbon', reminder_24h: false, ...overrides };
+  return {
+    digest_time_local: '07:00',
+    digest_timezone: 'Europe/Lisbon',
+    reminder_24h: false,
+    retention_raw_days: 30,
+    retention_results_days: 90,
+    retention_audit_days: 365,
+    ...overrides,
+  };
 }
 
 export const STALE_STATUS = makeStatus({
