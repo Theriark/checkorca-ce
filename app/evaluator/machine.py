@@ -64,6 +64,9 @@ from app.schedule import deadline, next_n, occurrences
 
 # Occurrences are kept and evaluated for this long (lazy, rnd-report-2 5.5).
 WINDOW: Final = timedelta(days=14)
+# The most a job's max_runtime, grace and escalate minutes may each be (the
+# jobs API refuses more).
+MAX_JOB_MINUTES: Final = 7 * 24 * 60
 # A result belongs to the latest occurrence at or before its basis time plus
 # this much.
 ATTRIBUTION_SLACK: Final = timedelta(minutes=10)
@@ -89,11 +92,20 @@ def _when(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _window(minutes: int) -> timedelta:
+    """How far back the evaluator looks for a job whose max_runtime, grace
+    and escalate minutes add up to minutes."""
+    return max(WINDOW, timedelta(minutes=minutes) + timedelta(days=1))
+
+
+# The longest window any job can have: 22 days for a job at every limit.
+MAX_WINDOW: Final = _window(3 * MAX_JOB_MINUTES)
+
+
 def window_start(job: JobRules, now: datetime) -> datetime:
     """The oldest scheduled time the evaluator still looks at for this job."""
     minutes = job.max_runtime_minutes + job.grace_minutes + job.escalate_minutes
-    span = timedelta(minutes=minutes) + timedelta(days=1)
-    return now - max(WINDOW, span)
+    return now - _window(minutes)
 
 
 def first_time(job: JobRules, record: StateRecord, now: datetime) -> datetime:

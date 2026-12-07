@@ -5,8 +5,8 @@ and digest_timezone decide when the daily digest goes out and which local day
 the dashboard and the exports count by; reminder_24h (off by default) sends a
 reminder when a job is still failing or missed a day after its notification.
 retention_raw_days, retention_results_days and retention_audit_days (30, 90
-and 365 by default; 0 to 3650, 0 keeps everything; results 0 or at least 15,
-beyond the evaluator's 14-day window) are what the daily retention purge
+and 365 by default; 0 to 3650, 0 keeps everything; results 0 or at least 23,
+beyond the evaluator's longest window of 22 days) are what the daily retention purge
 keeps (app/ops/retention.py). A new raw-message retention counts for
 messages that arrive from then on: each stored message keeps the
 purge_after of the day it arrived, except those stored under 0 days, which

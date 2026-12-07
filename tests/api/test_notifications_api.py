@@ -20,7 +20,9 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.access import SYSTEM, AllowAllPolicy
+from app.api.v1.notify_schemas import MIN_RESULTS_RETENTION_DAYS
 from app.db.models import AppSettings, AppUser, AuditEvent, Channel
+from app.evaluator.machine import MAX_WINDOW
 from app.ext.retention import RetainBySettings
 from app.main import create_app
 from app.repos.notifications import NotificationRepository
@@ -571,18 +573,19 @@ async def test_the_retention_settings(
         {"retention_raw_days": True},
         {"retention_results_days": 1},
         {"retention_results_days": 14},
+        {"retention_results_days": 22},
     ):
         refused = await client.patch(
             "/api/v1/settings", json=body, headers=headers(csrf)
         )
         assert refused.status_code == 422, body
-    # Results inside the evaluator's 14-day window may not be purged.
+    # Results inside the longest evaluator window (22 days) may not go.
     too_short = await client.patch(
         "/api/v1/settings",
-        json={"retention_results_days": 14},
+        json={"retention_results_days": 22},
         headers=headers(csrf),
     )
-    assert "at least 15 days" in too_short.text
+    assert "at least 23 days" in too_short.text
     no_csrf = await client.patch("/api/v1/settings", json={"retention_raw_days": 7})
     assert no_csrf.status_code == 403
     async with another_browser(app) as other:
@@ -605,8 +608,10 @@ async def test_the_retention_settings(
 async def test_results_retention_starts_after_the_evaluator_window(
     client: httpx.AsyncClient, csrf: str
 ) -> None:
-    """0 and 15 days are accepted for results; 14 is not (see above)."""
-    for days in (15, 0):
+    """0 and 23 days are accepted for results; 22 is not (see above): a job
+    at every limit has a 22-day evaluator window."""
+    assert MIN_RESULTS_RETENTION_DAYS == MAX_WINDOW.days + 1 == 23
+    for days in (23, 0):
         accepted = await client.patch(
             "/api/v1/settings",
             json={"retention_results_days": days},

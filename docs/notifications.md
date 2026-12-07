@@ -175,7 +175,7 @@ Every change needs an admin session and `X-CSRF-Token`; lists and reads take an 
 | `DELETE /api/v1/channel-rules/{id}` | 204 |
 | `GET /api/v1/notifications?status=&channel_id=` | `NotificationPage`, newest first (cursor); each item has the channel's label and kind and, for a flip, the job and client |
 | `GET /api/v1/settings` | `DigestSettingsOut` `{digest_time_local: "HH:MM", digest_timezone, reminder_24h, retention_raw_days, retention_results_days, retention_audit_days}` (admin only) |
-| `PATCH /api/v1/settings` | the same; at least one field; `digest_timezone` must be an IANA zone; each retention is an integer from 0 to 3650 days, 0 keeps everything; `retention_results_days` is 0 or at least 15 (the evaluator's 14-day window; 1 to 14 answers 422) (docs/ingest.md, retention purge) (admin only) |
+| `PATCH /api/v1/settings` | the same; at least one field; `digest_timezone` must be an IANA zone; each retention is an integer from 0 to 3650 days, 0 keeps everything; `retention_results_days` is 0 or at least 23 (the evaluator's longest window, 22 days for a job at every limit; 1 to 22 answers 422) (docs/ingest.md, retention purge) (admin only) |
 
 `ChannelOut` never carries the secret: `secret_set`, `secret_hint` (`****` when a secret is set, else null; never characters of a password a person chose) and `secret_label` (`Relay password`, `Slack webhook URL`, `Teams webhook URL`, `Webhook URL`). A URL kind's `config` is `{url_set, url_host}` only. Jobs (`JobOut`) carry `acknowledged_by` (`{id, email}`, `email` null for an API token) next to `acknowledged_at`.
 

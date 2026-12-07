@@ -19,6 +19,7 @@ from pydantic import (
 
 from app.api.v1.schemas import Body
 from app.db.models import NAME_LENGTH, name_key
+from app.evaluator.machine import MAX_JOB_MINUTES
 from app.repos.jobs import JobState
 from app.schedule import ScheduleKind
 
@@ -28,7 +29,7 @@ WarningPolicy = Literal["warning_is_attention", "warning_counts_ok"]
 
 MAX_NOTES_LENGTH = 4000
 MAX_ALIASES = 50
-MAX_MINUTES = 7 * 24 * 60
+MAX_MINUTES = MAX_JOB_MINUTES
 EARLIEST_TIME = datetime(1970, 1, 1, tzinfo=UTC)
 LATEST_TIME = datetime(2200, 1, 1, tzinfo=UTC)
 
