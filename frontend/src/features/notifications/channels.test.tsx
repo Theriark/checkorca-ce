@@ -28,6 +28,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Fills a text field in one input event: focus, then paste. These tests
+ *  check what the form does with the value, not each keystroke, and typing
+ *  a long value key by key re-renders the drawer per character, which under
+ *  host load pushed the drawer tests past the 5 s test timeout. */
+async function enter(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, text: string) {
+  await user.click(field);
+  await user.paste(text);
+}
+
 describe('/notifications channels tab', () => {
   it('shows a loading table while the channels are held', async () => {
     stubFetch({ ...ME, ...STATUS, 'GET /api/v1/channels': THREE });
@@ -213,16 +222,16 @@ describe('the channel drawer', () => {
     await user.click(await screen.findByRole('button', { name: strings.channels.new }));
     const drawer = await screen.findByRole('dialog', { name: strings.channelForm.createTitle });
     expect(within(drawer).getByRole('radio', { name: new RegExp(strings.channels.kinds.email) }).getAttribute('aria-checked')).toBe('true');
-    await user.type(within(drawer).getByLabelText(strings.channelForm.label), 'On-call (fictional)');
-    await user.type(within(drawer).getByLabelText(strings.channelForm.to), 'crew@example.com');
-    await user.type(within(drawer).getByLabelText(strings.channelForm.from), 'checkorca@example.com');
-    await user.type(within(drawer).getByLabelText(strings.channelForm.host), 'relay.example.com');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.label), 'On-call (fictional)');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.to), 'crew@example.com');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.from), 'checkorca@example.com');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.host), 'relay.example.com');
     expect(within(drawer).queryByTestId('cleartext-warning')).toBeNull();
     // A login without STARTTLS is a clear-text password: the warning appears.
     await user.click(within(drawer).getByRole('switch', { name: strings.channelForm.starttls }));
-    await user.type(within(drawer).getByLabelText(strings.channelForm.username), 'alerts');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.username), 'alerts');
     expect(await within(drawer).findByTestId('cleartext-warning')).toBeTruthy();
-    await user.type(within(drawer).getByLabelText(strings.channelForm.password), PW);
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.password), PW);
     await user.click(within(drawer).getByRole('button', { name: strings.channelForm.create }));
     await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.url.endsWith('/channels'))).toBe(true));
     const created = calls.find((call) => call.method === 'POST' && call.url.endsWith('/channels'));
@@ -249,13 +258,13 @@ describe('the channel drawer', () => {
     expect(within(drawer).getByText(strings.channelForm.hostRequired)).toBeTruthy();
     // A bad recipient line is named by its number; a bad sender, a port out
     // of range and a user name without a password each say their sentence.
-    await user.type(within(drawer).getByLabelText(strings.channelForm.label), 'On-call (fictional)');
-    await user.type(within(drawer).getByLabelText(strings.channelForm.to), 'crew@example.com\nOps <ops@example.com>');
-    await user.type(within(drawer).getByLabelText(strings.channelForm.from), 'Checkorca <alerts@example.com>');
-    await user.type(within(drawer).getByLabelText(strings.channelForm.host), 'relay.example.com');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.label), 'On-call (fictional)');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.to), 'crew@example.com\nOps <ops@example.com>');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.from), 'Checkorca <alerts@example.com>');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.host), 'relay.example.com');
     await user.clear(within(drawer).getByLabelText(strings.channelForm.port));
-    await user.type(within(drawer).getByLabelText(strings.channelForm.port), '70000');
-    await user.type(within(drawer).getByLabelText(strings.channelForm.username), 'alerts');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.port), '70000');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.username), 'alerts');
     await create();
     expect(await within(drawer).findByText(fill(strings.channelForm.toInvalid, { line: 2 }))).toBeTruthy();
     expect(within(drawer).getByText(strings.channelForm.fromInvalid)).toBeTruthy();
@@ -266,11 +275,11 @@ describe('the channel drawer', () => {
     await user.click(within(drawer).getByRole('radio', { name: new RegExp(strings.channels.kinds.webhook) }));
     await create();
     expect(await within(drawer).findByText(strings.channelForm.urlRequired)).toBeTruthy();
-    await user.type(within(drawer).getByLabelText(strings.channelForm.url), 'ftp://hooks.example.com/abc');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.url), 'ftp://hooks.example.com/abc');
     await create();
     expect(await within(drawer).findByText(strings.channelForm.urlScheme)).toBeTruthy();
     await user.clear(within(drawer).getByLabelText(strings.channelForm.url));
-    await user.type(within(drawer).getByLabelText(strings.channelForm.url), 'https://user:pw@hooks.example.com/abc');
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.url), 'https://user:pw@hooks.example.com/abc');
     await create();
     expect(await within(drawer).findByText(strings.channelForm.urlCredentials)).toBeTruthy();
     // Nothing reached the API: no check, no create.

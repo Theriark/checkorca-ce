@@ -1442,7 +1442,8 @@ export const strings = {
     retentionLead: `How many days the daily clean-up keeps each kind of record; 0 keeps everything. It touches only this ${PRODUCT_NAME} database, never your clients' backups.`,
     retentionUnit: 'days',
     retentionRaw: 'Raw messages',
-    retentionRawHint: 'The e-mails and webhook bodies as they arrived. A new value counts for messages that arrive from now on. 0 to 3650.',
+    retentionRawHint:
+      'The e-mails and webhook bodies as they arrived. Messages that arrived while this was 0 follow the new value: changing 0 to 30 removes those older than 30 days at the next daily clean-up. Others keep the period they arrived under. 0 to 3650.',
     retentionResults: 'Results and history',
     retentionResultsHint: `Results with their runs, state changes and notifications. 0, or 23 to 3650: ${PRODUCT_NAME} judges a job on up to 22 days of results, so a shorter period would turn good runs into false "missed" alerts.`,
     retentionAudit: 'Audit log',

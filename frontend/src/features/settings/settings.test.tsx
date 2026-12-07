@@ -161,15 +161,27 @@ describe('/settings', () => {
     const retentionCard = () =>
       screen.findByRole('heading', { level: 2, name: strings.settings.retentionTitle }).then((heading) => heading.closest('section') as HTMLElement);
 
+    // Each field's accessible name carries the unit the field shows.
+    const dayField = (card: HTMLElement, label: string) => within(card).getByRole('textbox', { name: `${label} (days)` });
+
+    it('names the unit of every retention field for the screen reader', async () => {
+      stubFetch({ ...ME, ...STATUS, 'GET /api/v1/settings': { status: 200, body: SETTINGS } });
+      renderApp('/settings');
+      const card = await retentionCard();
+      expect(within(card).getByRole('textbox', { name: /Raw messages.*days/ })).toBeTruthy();
+      expect(within(card).getByRole('textbox', { name: /Results and history.*days/ })).toBeTruthy();
+      expect(within(card).getByRole('textbox', { name: /Audit log.*days/ })).toBeTruthy();
+    });
+
     it('shows the three stored retention periods with their help text', async () => {
       stubFetch({ ...ME, ...STATUS, 'GET /api/v1/settings': { status: 200, body: SETTINGS } });
       renderApp('/settings');
       const card = await retentionCard();
-      expect((within(card).getByLabelText(strings.settings.retentionRaw) as HTMLInputElement).value).toBe('30');
-      expect((within(card).getByLabelText(strings.settings.retentionResults) as HTMLInputElement).value).toBe('90');
-      expect((within(card).getByLabelText(strings.settings.retentionAudit) as HTMLInputElement).value).toBe('365');
+      expect((dayField(card, strings.settings.retentionRaw) as HTMLInputElement).value).toBe('30');
+      expect((dayField(card, strings.settings.retentionResults) as HTMLInputElement).value).toBe('90');
+      expect((dayField(card, strings.settings.retentionAudit) as HTMLInputElement).value).toBe('365');
       // The help text is tied to its field for the screen reader.
-      expect(within(card).getByLabelText(strings.settings.retentionResults).getAttribute('aria-describedby')).toBeTruthy();
+      expect(dayField(card, strings.settings.retentionResults).getAttribute('aria-describedby')).toBeTruthy();
       expect(within(card).getByText(strings.settings.retentionResultsHint)).toBeTruthy();
       expect(within(card).getByRole('button', { name: strings.settings.retentionSave })).toBeTruthy();
     });
@@ -179,8 +191,8 @@ describe('/settings', () => {
       const { calls } = stubFetch({ ...ME, ...STATUS, 'GET /api/v1/settings': { status: 200, body: SETTINGS } });
       renderApp('/settings');
       const card = await retentionCard();
-      const results = within(card).getByLabelText(strings.settings.retentionResults);
-      const audit = within(card).getByLabelText(strings.settings.retentionAudit);
+      const results = dayField(card, strings.settings.retentionResults);
+      const audit = dayField(card, strings.settings.retentionAudit);
       await user.clear(results);
       await user.type(results, '22');
       await user.clear(audit);
@@ -207,17 +219,17 @@ describe('/settings', () => {
       const digest = screen.getByRole('heading', { level: 2, name: strings.settings.digestTitle }).closest('section') as HTMLElement;
       await user.clear(within(digest).getByLabelText(strings.settings.digestTime));
       await user.type(within(digest).getByLabelText(strings.settings.digestTime), '09:15');
-      await user.clear(within(card).getByLabelText(strings.settings.retentionRaw));
-      await user.type(within(card).getByLabelText(strings.settings.retentionRaw), '0');
-      await user.clear(within(card).getByLabelText(strings.settings.retentionResults));
-      await user.type(within(card).getByLabelText(strings.settings.retentionResults), '23');
+      await user.clear(dayField(card, strings.settings.retentionRaw));
+      await user.type(dayField(card, strings.settings.retentionRaw), '0');
+      await user.clear(dayField(card, strings.settings.retentionResults));
+      await user.type(dayField(card, strings.settings.retentionResults), '23');
       await user.click(within(card).getByRole('button', { name: strings.settings.retentionSave }));
       expect((await screen.findByText(strings.settings.retentionSaved)).closest('.co-toast--success')).toBeTruthy();
       const patch = calls.find((call) => call.method === 'PATCH' && call.url.endsWith('/settings'));
       expect(JSON.parse(String(patch?.init?.body))).toEqual({ retention_raw_days: 0, retention_results_days: 23 });
       expect(new Headers(patch?.init?.headers).get('X-CSRF-Token')).toBe(ADMIN.csrf_token);
       expect((within(digest).getByLabelText(strings.settings.digestTime) as HTMLInputElement).value).toBe('09:15');
-      expect((within(card).getByLabelText(strings.settings.retentionResults) as HTMLInputElement).value).toBe('23');
+      expect((dayField(card, strings.settings.retentionResults) as HTMLInputElement).value).toBe('23');
     });
 
     it('says nothing changed instead of sending an empty patch', async () => {
@@ -248,7 +260,7 @@ describe('/settings', () => {
       });
       renderApp('/settings');
       const card = await retentionCard();
-      const audit = within(card).getByLabelText(strings.settings.retentionAudit);
+      const audit = dayField(card, strings.settings.retentionAudit);
       await user.clear(audit);
       await user.type(audit, '400');
       await user.click(within(card).getByRole('button', { name: strings.settings.retentionSave }));
@@ -256,7 +268,7 @@ describe('/settings', () => {
       expect(audit.getAttribute('aria-describedby')).toContain(message.id);
       expect(audit.getAttribute('aria-invalid')).toBe('true');
       expect(document.activeElement).toBe(audit);
-      expect(within(card).getByLabelText(strings.settings.retentionResults).getAttribute('aria-invalid')).toBeNull();
+      expect(dayField(card, strings.settings.retentionResults).getAttribute('aria-invalid')).toBeNull();
     });
 
     it('shows a save failure without field errors above the form', async () => {
@@ -269,8 +281,8 @@ describe('/settings', () => {
       });
       renderApp('/settings');
       const card = await retentionCard();
-      await user.clear(within(card).getByLabelText(strings.settings.retentionRaw));
-      await user.type(within(card).getByLabelText(strings.settings.retentionRaw), '60');
+      await user.clear(dayField(card, strings.settings.retentionRaw));
+      await user.type(dayField(card, strings.settings.retentionRaw), '60');
       await user.click(within(card).getByRole('button', { name: strings.settings.retentionSave }));
       expect((await within(card).findAllByText(/req-ret/)).length).toBeGreaterThan(0);
     });

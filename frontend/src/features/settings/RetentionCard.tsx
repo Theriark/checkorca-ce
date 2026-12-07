@@ -110,7 +110,14 @@ export function RetentionCard({ settings }: { readonly settings: DigestSettingsO
                   refs.current.delete(field);
                 }
               }}
-              label={copy[COPY[field].label]}
+              label={
+                <>
+                  {copy[COPY[field].label]}
+                  {/* The visible unit sits inside the field; the screen reader hears it in the name. */}
+                  {' '}
+                  <span className="sr-only">({copy.retentionUnit})</span>
+                </>
+              }
               type="text"
               inputMode="numeric"
               autoComplete="off"

@@ -15,7 +15,7 @@ for (const scheme of SCHEMES) {
       await expect(page.getByRole('heading', { level: 2, name: 'Daily digest' })).toBeVisible();
       const retention = page.getByTestId('retention-card');
       await expect(retention.getByRole('heading', { level: 2, name: 'Retention' })).toBeVisible();
-      await expect(retention.getByLabel('Raw messages')).toHaveValue('30');
+      await expect(retention.getByRole('textbox', { name: 'Raw messages (days)', exact: true })).toHaveValue('30');
       await expect(retention.getByLabel('Results and history')).toHaveValue('90');
       await expect(retention.getByLabel('Audit log')).toHaveValue('365');
       await expect(retention).toContainText('23 to 3650');
