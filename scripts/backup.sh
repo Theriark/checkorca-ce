@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Backup of the Checkorca-CE database (phase C10-B, docs/backup-restore.md):
-# one pg_dump in the custom format per run, written next to the project.
+# one pg_dump in the custom format per run. Without an argument the file is
+# written into the project folder; a relative output file is taken from the
+# folder you run the script in.
 #
 #   bash scripts/backup.sh [output file]
 #
@@ -25,6 +27,11 @@ set -euo pipefail
 # credentials: no other user on this host may read it.
 umask 077
 
+# A file argument is relative to the folder the script was called from,
+# not to the project folder the script changes into.
+if [[ -n "${1:-}" && "${1}" != /* ]]; then
+  set -- "${PWD}/${1}" "${@:2}"
+fi
 cd "$(dirname "$0")/.."
 read -ra db_exec <<< "${CHECKORCA_DB_EXEC-docker compose exec -T db}"
 db_user="${CHECKORCA_DB_USER:-checkorca}"

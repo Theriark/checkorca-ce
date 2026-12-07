@@ -4,6 +4,8 @@
 #
 #   bash scripts/restore.sh checkorca-backup-YYYYmmdd-HHMMSS.dump
 #
+# A relative file name is taken from the folder you run the script in.
+#
 # 1. Checks that the dump can be read, before anything stops.
 # 2. Stops the app (the web and worker containers). From here on the app is
 #    started again however the script ends.
@@ -28,6 +30,11 @@
 # the app starts again.
 set -euo pipefail
 
+# A file argument is relative to the folder the script was called from,
+# not to the project folder the script changes into.
+if [[ -n "${1:-}" && "${1}" != /* ]]; then
+  set -- "${PWD}/${1}" "${@:2}"
+fi
 cd "$(dirname "$0")/.."
 read -ra db_exec <<< "${CHECKORCA_DB_EXEC-docker compose exec -T db}"
 db_user="${CHECKORCA_DB_USER:-checkorca}"

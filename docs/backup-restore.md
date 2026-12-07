@@ -29,6 +29,13 @@ bash scripts/backup.sh                       # writes checkorca-backup-<UTC time
 bash scripts/backup.sh /safe/place/name.dump # or names the file itself
 ```
 
+Without an argument the dump goes into the project folder (the folder of
+`docker-compose.yml`). A file name you give is taken as usual: an absolute
+path as it is, a relative one from the folder you run the script in (from
+`/srv/backups`, `bash /opt/checkorca/scripts/backup.sh mine.dump` writes
+`/srv/backups/mine.dump`). The same holds for the file `scripts/restore.sh`
+reads.
+
 `pg_dump` runs in the `db` service as the `checkorca` role. The script sets
 `umask 077`, so the dump is readable by your user only (it holds raw
 customer mail, password hashes and encrypted credentials), and writes it to

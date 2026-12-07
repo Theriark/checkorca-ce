@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.access import SYSTEM, AllowAllPolicy
 from app.api.pagination import encode_cursor
-from app.db.models import AppUser, AuditEvent, Inbox, JobResult
+from app.db.models import AppUser, AuditEvent, Inbox, JobResult, Occurrence
 from app.ingest.results import ParsedResult, ResultStatus
 from app.ingest.store import record_result, store_raw
 from app.repos.heartbeat import HeartbeatRepository
@@ -373,3 +373,49 @@ async def test_message_delete_is_admin_only(
         assert refused.status_code == 403
 
     assert (await client.get(path)).status_code == 200
+
+
+async def test_deleting_a_message_unlinks_the_occurrence_its_result_decided(
+    client: httpx.AsyncClient,
+    csrf: str,
+    sessions: async_sessionmaker[AsyncSession],
+    db_engine: AsyncEngine,
+) -> None:
+    """An occurrence still names a result of the message: the DELETE answers
+    204, the occurrence stays and its result_id becomes NULL."""
+    inbox = await add_inbox(sessions, "Vendor mail")
+    clock = FakeClock()
+    message = (await add_messages(sessions, inbox, clock))[0]
+    dental = await make_client(client, csrf, DENTAL)
+    nightly = await make_job(client, csrf, dental["id"], "Nightly server backup")
+    job_id = uuid.UUID(nightly["id"])
+    result = await add_result(
+        sessions, clock, "success", job_id=job_id, raw_message_id=message
+    )
+    due = clock.now()
+    async with sessions() as db:
+        db.add(
+            Occurrence(
+                job_id=job_id,
+                scheduled_for=due,
+                deadline=due + timedelta(hours=8),
+                state="verified",
+                evaluated_at=due,
+                result_id=result,
+            )
+        )
+        await db.commit()
+
+    gone = await client.delete(
+        f"/api/v1/messages/{message}", headers={CSRF_HEADER: csrf}
+    )
+    assert gone.status_code == 204
+    async with db_engine.connect() as connection:
+        rows = (
+            await connection.execute(
+                select(Occurrence.scheduled_for, Occurrence.result_id).where(
+                    Occurrence.job_id == job_id
+                )
+            )
+        ).all()
+    assert [tuple(row) for row in rows] == [(due, None)]

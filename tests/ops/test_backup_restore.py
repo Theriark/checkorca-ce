@@ -160,13 +160,14 @@ def script_env() -> dict[str, str]:
 
 
 def run_script(
-    name: str, *args: str, database: str
+    name: str, *args: str, database: str, cwd: Path | None = None
 ) -> subprocess.CompletedProcess[str]:
     env = script_env()
     env["CHECKORCA_DB_NAME"] = database
     return subprocess.run(
         ["bash", str(ROOT / "scripts" / name), *args],
         env=env,
+        cwd=cwd,
         capture_output=True,
         text=True,
         timeout=120,
@@ -316,3 +317,26 @@ def test_a_failed_backup_leaves_no_file(tmp_path: Path) -> None:
     done = run_script("backup.sh", str(dump), database="checkorca_no_such_database")
     assert done.returncode != 0
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.usefixtures("scratch")
+def test_relative_file_names_are_taken_from_the_callers_folder(
+    tmp_path: Path,
+) -> None:
+    """Run from another folder, a relative name means that folder: the
+    backup is written there (not into the project folder) and the restore
+    reads it from there."""
+    head, _ = head_and_previous()
+    migrate(SOURCE, head)
+    migrate(TARGET, head)
+    kept = add_client(SOURCE, "Dental practice")
+    assert tmp_path != ROOT
+
+    done = run_script("backup.sh", "mine.dump", database=SOURCE, cwd=tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert (tmp_path / "mine.dump").is_file()
+    assert not (ROOT / "mine.dump").exists()
+
+    done = run_script("restore.sh", "mine.dump", database=TARGET, cwd=tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert clients(TARGET) == {(kept, "Dental practice")}
