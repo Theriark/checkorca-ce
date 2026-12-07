@@ -11,7 +11,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # 2. Python packages from the hashed runtime lock, and THIRD_PARTY_NOTICES.
-FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS builder
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
 RUN python -m venv /opt/venv
@@ -32,7 +32,7 @@ RUN --mount=type=bind,source=tools/third_party_notices.py,target=/mnt/third_part
         --output /THIRD_PARTY_NOTICES
 
 # 3. Runtime: no build tools, uid 10001.
-FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -42,14 +42,13 @@ RUN groupadd --system --gid 10001 checkorca \
         --shell /usr/sbin/nologin checkorca
 COPY --from=builder /opt/venv /opt/venv
 # Debian security fixes the pinned base image does not carry yet (found by the
-# grype scan of ci.yml), and no pip in the runtime image. Drop zlib1g once
-# Dependabot's base digest ships zlib1g 1:1.3.dfsg+really1.3.1-1+deb13u1 or
-# later (CVE-2026-85091), and libc6 and libc-bin once it ships 2.41-12+deb13u5
-# or later (CVE-2026-19499, CVE-2026-5435). On 2026-11-22 the newest
-# python:3.12-slim (the pinned digest) still had 2.41-12+deb13u4.
+# grype scan of ci.yml), and no pip in the runtime image. Drop the OpenSSL
+# packages once Dependabot's base digest ships 3.5.10-1~deb13u1 or later
+# (CVE-2026-124709 and the other DSA fixes). On 2026-12-07 the newest
+# python:3.12-slim (the pinned digest, 2026-11-24) still had 3.5.9-1~deb13u1.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
-        zlib1g libc6 libc-bin \
+        libssl3t64 openssl openssl-provider-legacy \
     && rm -rf /var/lib/apt/lists/* \
     && /usr/local/bin/python -m pip uninstall -y pip
 WORKDIR /srv/checkorca
