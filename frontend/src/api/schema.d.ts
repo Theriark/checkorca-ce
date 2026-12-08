@@ -2676,6 +2676,7 @@ parses it (parse_state pending). */
       parse_pack_id: string | null;
       parse_reason: string | null;
       parse_path: string | null;
+      parse_skipped: components["schemas"]["SkippedPackOut"][];
       subject: string | null;
       sender: string | null;
       headers: components["schemas"]["HeaderOut"][];
@@ -2695,6 +2696,7 @@ parses it (parse_state pending). */
       parse_pack_id: string | null;
       parse_reason: string | null;
       parse_path: string | null;
+      parse_skipped: components["schemas"]["SkippedPackOut"][];
       subject: string | null;
       sender: string | null;
     };
@@ -2991,6 +2993,13 @@ timezone; basis is the time read of each run; results how many runs. */
     SignedIn: {
       user: components["schemas"]["UserOut"];
       csrf_token: string;
+    };
+    /** A pack the claim skipped for a message: why (timeout, deadline or
+memory) and the JSON Pointer of its condition. */
+    SkippedPackOut: {
+      pack_id: string;
+      reason: string;
+      path: string;
     };
     /** One stat card: value now, its change against 24 hours earlier, and the
 14 values of the last 14 days, oldest first (the last one is value). */

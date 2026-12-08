@@ -4,7 +4,8 @@ heartbeat), C5 (parser packs), C7 (occurrences, job states, flips) and C9
 (notification channels, their rules, notifications).
 
 Revisions c1_auth, c3_jobs, c4_ingest, c5_packs, c7_eval and c9_notify create
-them; later phases add their tables here. Primary keys are UUIDs, timestamps UTC.
+them (c11_parse_skipped adds raw_message.parse_skipped); later phases add
+their tables here. Primary keys are UUIDs, timestamps UTC.
 No table stores a secret in clear text: sessions, API tokens and webhook
 inbox tokens keep a SHA-256 hash, passwords an Argon2id hash, and stored
 credentials (columns ending in _enc) Fernet ciphertext.
@@ -356,6 +357,12 @@ class RawMessage(Base):
     parse_pack_id: Mapped[str | None] = mapped_column(String(PACK_ID_LENGTH))
     parse_reason: Mapped[str | None] = mapped_column(String(32))
     parse_path: Mapped[str | None] = mapped_column(String(PACK_PATH_LENGTH))
+    # The packs the claim left out for this message (phase C11): each as
+    # {"pack_id", "reason", "path"} (timeout, deadline or memory, and the
+    # JSON Pointer of the condition), never mail content.
+    parse_skipped: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
 
 
 class JobResult(Base):

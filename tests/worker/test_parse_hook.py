@@ -376,6 +376,11 @@ async def test_a_slow_custom_pack_is_skipped_and_generic_keywords_claims(
     skipped = f"parser pack slow-tool skipped for message {slowed}: timeout"
     assert f"{skipped} at /match/all/0/body" in caplog.text
     assert "Synthetic test mail" not in caplog.text
+    # The skip is kept on the message too (C11), and only on that message.
+    assert stored.parse_skipped == [
+        {"pack_id": "slow-tool", "reason": "timeout", "path": "/match/all/0/body"}
+    ]
+    assert (await message_of(db_engine, later)).parse_skipped == []
 
 
 async def test_a_message_that_cannot_be_parsed_never_stops_the_tick(

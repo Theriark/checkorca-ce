@@ -124,6 +124,7 @@ export function makeMessage(overrides: Partial<MessageOut> = {}): MessageOut {
     parse_pack_id: null,
     parse_reason: null,
     parse_path: null,
+    parse_skipped: [],
     subject: '[Success] Nightly server backup - Harbourside Dental (fictional)',
     sender: 'Veeam Backup <veeam@backup.example.test>',
     ...overrides,

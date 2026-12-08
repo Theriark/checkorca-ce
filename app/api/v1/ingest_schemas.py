@@ -260,6 +260,15 @@ class MessageAccepted(BaseModel):
     duplicate: bool
 
 
+class SkippedPackOut(BaseModel):
+    """A pack the claim skipped for a message: why (timeout, deadline or
+    memory) and the JSON Pointer of its condition."""
+
+    pack_id: str
+    reason: str
+    path: str
+
+
 class MessageOut(BaseModel):
     id: uuid.UUID
     inbox_id: uuid.UUID | None
@@ -274,6 +283,9 @@ class MessageOut(BaseModel):
     parse_pack_id: str | None
     parse_reason: str | None
     parse_path: str | None
+    # The packs the claim left out for this message (phase C11): their
+    # condition ran out of time, of its slice or of memory.
+    parse_skipped: list[SkippedPackOut]
     # From the headers, decoded; shown as text, never as HTML.
     subject: str | None
     sender: str | None

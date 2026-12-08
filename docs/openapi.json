@@ -7845,6 +7845,13 @@
             ],
             "title": "Parse Path"
           },
+          "parse_skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedPackOut"
+            },
+            "type": "array",
+            "title": "Parse Skipped"
+          },
           "subject": {
             "anyOf": [
               {
@@ -7903,6 +7910,7 @@
           "parse_pack_id",
           "parse_reason",
           "parse_path",
+          "parse_skipped",
           "subject",
           "sender",
           "headers",
@@ -8018,6 +8026,13 @@
             ],
             "title": "Parse Path"
           },
+          "parse_skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedPackOut"
+            },
+            "type": "array",
+            "title": "Parse Skipped"
+          },
           "subject": {
             "anyOf": [
               {
@@ -8054,6 +8069,7 @@
           "parse_pack_id",
           "parse_reason",
           "parse_path",
+          "parse_skipped",
           "subject",
           "sender"
         ],
@@ -10031,6 +10047,30 @@
           "csrf_token"
         ],
         "title": "SignedIn"
+      },
+      "SkippedPackOut": {
+        "properties": {
+          "pack_id": {
+            "type": "string",
+            "title": "Pack Id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pack_id",
+          "reason",
+          "path"
+        ],
+        "title": "SkippedPackOut",
+        "description": "A pack the claim skipped for a message: why (timeout, deadline or\nmemory) and the JSON Pointer of its condition."
       },
       "Stat": {
         "properties": {

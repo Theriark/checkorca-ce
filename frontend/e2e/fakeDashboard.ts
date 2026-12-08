@@ -247,6 +247,7 @@ function hostileMessage(start: Date): MessageDetail {
     parse_pack_id: 'synology-abb',
     parse_reason: null,
     parse_path: null,
+    parse_skipped: [],
     subject: `[Failed] <script>window.__pwned = 5</script> Synology ABB`,
     sender: 'Synology <abb@backup.example.test>',
     headers: [{ name: 'Subject', value: '[Failed] <script>window.__pwned = 5</script> Synology ABB' }],

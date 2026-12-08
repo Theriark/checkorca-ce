@@ -6,6 +6,7 @@ unique constraints, so two deliveries at the same moment still store one row.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -15,6 +16,7 @@ from sqlalchemy.orm import defer
 
 from app.access import Principal
 from app.db.models import (
+    PACK_ID_LENGTH,
     PACK_PATH_LENGTH,
     AppSettings,
     Inbox,
@@ -209,13 +211,23 @@ class RawMessageRepository(Repository):
         pack_id: str | None = None,
         reason: str | None = None,
         path: str | None = None,
+        skipped: Sequence[tuple[str, str, str]] = (),
     ) -> None:
-        """What the parser made of the message (parse_state and its reason)."""
+        """What the parser made of the message (parse_state and its reason),
+        with the packs the claim skipped: (pack id, reason, path)."""
         message.parse_state = state
         message.parsed_at = at
         message.parse_pack_id = pack_id
         message.parse_reason = reason
         message.parse_path = None if path is None else path[:PACK_PATH_LENGTH]
+        message.parse_skipped = [
+            {
+                "pack_id": skipped_id[:PACK_ID_LENGTH],
+                "reason": skipped_reason,
+                "path": skipped_path[:PACK_PATH_LENGTH],
+            }
+            for skipped_id, skipped_reason, skipped_path in skipped
+        ]
         await self.db.flush()
 
     @guarded("parse")

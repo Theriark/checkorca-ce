@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to Checkorca-CE are listed here. Versions follow `MAJOR.MINOR.PATCH`; the first release is 27.0.0, and release candidates are tagged `27.0.0-rc.N`.
+
+## Unreleased (27.0.0)
+
+The first release of the Community Edition. Not yet released: everything below is in development and may change before 27.0.0.
+
+### Added
+
+- Results in by HTTP ping, webhook ingest, the built-in SMTP listener, IMAP polling and `.eml` upload, with per-inbox sender rules and size and rate limits ([docs/receiving-mail.md](docs/receiving-mail.md)).
+- Clients and jobs with expected schedules (daily times, cron or interval, time zone, grace, maximum runtime), so a job that never reports is caught as missed.
+- Declarative parser packs: a generic keyword pack and vendor packs written from public documentation (unverified until a real sample confirms them), custom packs, a test bench and import and export ([docs/parser-packs.md](docs/parser-packs.md), [docs/pack-authoring.md](docs/pack-authoring.md)). A pack skipped for a mail is kept on the message.
+- Unmatched results: bind them to a job or create the job from them.
+- The evaluator: one state per job (ok, warning, failing, missed, unknown, paused) and the history of every expected run.
+- The Morning check dashboard, the run ribbon, trends, per-vendor and per-client breakdowns, CSV exports and the daily digest.
+- Notifications by e-mail, Slack, Microsoft Teams and generic webhook, with rules per client or job, retries and an optional 24-hour reminder.
+- Retention purge with settings for raw mails, results and audit events ([docs/data-protection.md](docs/data-protection.md)).
+- `/metrics` for Prometheus behind a token, an optional outbound heartbeat, and `python -m app rotate-fernet` for key rotation.
+- Backup and restore scripts and the upgrade rule ([docs/backup-restore.md](docs/backup-restore.md), [docs/upgrade.md](docs/upgrade.md)).
+- Users with the admin and technician roles, API tokens with read or ingest scope, and an audit trail.
+- A Docker Compose install ([docs/quick-start.md](docs/quick-start.md)) and a deterministic demo seed for development hosts (`python -m app seed demo`).
+
+### Known limits
+
+- One organisation per install; no single sign-on and no OAuth sign-in for IMAP (Microsoft 365 needs forwarding, see [docs/receiving-mail.md](docs/receiving-mail.md)).
+- Vendor packs start unverified: they were written from public documentation, not from real mail.
+- A forged alert mail can look genuine; see the spoofing section of [docs/security.md](docs/security.md).

@@ -61,6 +61,14 @@ class SettingsRepository(Repository):
         return self._box.decrypt(row.external_heartbeat_url_enc)
 
     @guarded("update")
+    async def clear_demo_seeded(self, principal: Principal) -> None:
+        """The demo data was removed (python -m app seed demo): the worker
+        seeds it again."""
+        row = (await self.db.scalars(select(AppSettings).with_for_update())).one()
+        row.demo_seeded = False
+        await self.db.flush()
+
+    @guarded("update")
     async def mark_demo_seeded(self, principal: Principal) -> None:
         """The demo data is in (app/seed/demo.py); it is never seeded again."""
         row = (await self.db.scalars(select(AppSettings))).one()

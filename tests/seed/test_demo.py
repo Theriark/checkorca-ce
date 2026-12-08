@@ -48,7 +48,11 @@ from app.seed.demo import (
     ZONE,
     DemoSeedHook,
     demo_plan,
+    demo_runs,
+    job_events,
+    reset_demo,
     seed_demo,
+    unmatched_events,
 )
 from app.seed.demo_mail import NAMES_CLIENT, TEMPLATES, Outcome, Run, render_mail
 from app.settings import load_settings
@@ -210,7 +214,7 @@ async def test_the_demo_seed_goes_through_the_pipeline_once(
     hook = DemoSeedHook()
     recorder = Recorder()
     await hook(dataclasses.replace(demo, subscribers=(recorder,)), clock.now())
-    assert hook.done
+    assert hook.logged == ""
     seeded = await counts(db_engine)
     assert seeded["client"] == 20 and seeded["job"] == 60
     assert seeded["raw_message"] > 300 and seeded["flip"] > 0
@@ -333,3 +337,100 @@ async def test_the_replay_notifies_no_channel(
     async with async_sessionmaker(db_engine)() as db:
         query = select(func.count()).select_from(Notification)
         assert (await db.execute(query)).scalar_one() == 0
+
+
+SHAPE_NOW = datetime(2027, 1, 20, 9, 30, tzinfo=UTC)
+
+
+def shape(now: datetime) -> list[tuple[int, timedelta, timedelta, Outcome | None]]:
+    """Every demo run seeded at now, as offsets from now and outcomes."""
+    start = now - timedelta(days=14)
+    return [
+        (job.number, due - now, finished - now, outcome)
+        for job in demo_plan()
+        for due, finished, outcome in demo_runs(job, start, now)
+    ]
+
+
+def test_the_seed_is_deterministic() -> None:
+    """D-10: the same moment gives the same mails and pings, byte for byte,
+    and every draw comes from DEMO_SEED and the run's place before now:
+    a week later (same weekday and time of day, no clock change between)
+    the shape is the same, so a seed on any date looks alike."""
+    start = SHAPE_NOW - timedelta(days=14)
+    first = [e for job in demo_plan() for e in job_events(job, start, SHAPE_NOW)]
+    again = [e for job in demo_plan() for e in job_events(job, start, SHAPE_NOW)]
+    assert first == again
+    assert unmatched_events(SHAPE_NOW) == unmatched_events(SHAPE_NOW)
+    assert shape(SHAPE_NOW) == shape(SHAPE_NOW + timedelta(days=7))
+    outcomes = [outcome for *_, outcome in shape(SHAPE_NOW)]
+    assert {"success", "failed", "warning", None} <= set(outcomes)
+
+
+def test_the_newest_runs_end_just_before_now() -> None:
+    """The data is placed relative to now, never to a fixed date: on any
+    date the newest reported run of every daily healthy job finished within
+    the last day, so Development looks alive whenever it is seeded."""
+    for now in (SHAPE_NOW, datetime(2031, 6, 3, 14, 5, tzinfo=UTC)):
+        start = now - timedelta(days=14)
+        for job in demo_plan():
+            if job.profile != "healthy" or job.schedule_kind != "daily":
+                continue
+            runs = demo_runs(job, start, now)
+            assert runs, job.name
+            assert now - timedelta(days=1) < runs[-1][1] <= now, job.name
+
+
+async def test_seed_demo_removes_only_the_demo_data_and_the_worker_seeds_again(
+    demo: WorkerContext, db_engine: AsyncEngine, clock: FakeClock
+) -> None:
+    """python -m app seed demo removes the demo clients, the demo inbox with
+    its mails and clears demo_seeded; a real client and its rows stay. The
+    worker's hook then seeds again on its next tick, with the same shape."""
+    hook = DemoSeedHook()
+    await hook(demo, clock.now())
+    seeded = await counts(db_engine)
+    async with async_sessionmaker(db_engine)() as db:
+        real = Client(name="Real Client Ltd", name_key=name_key("Real Client Ltd"))
+        real.created_at = clock.now()
+        db.add(real)
+        await db.commit()
+
+    reset = await reset_demo(
+        demo.sessionmaker,
+        demo.policy,
+        demo.secret_box,
+        demo.settings.base_url,
+        clock.now(),
+    )
+    assert reset.clients == 20 and reset.messages == 3
+    left = await counts(db_engine)
+    assert (left["client"], left["job"], left["raw_message"]) == (1, 0, 0)
+    async with async_sessionmaker(db_engine)() as db:
+        assert (await db.scalars(select(AppSettings.demo_seeded))).one() is False
+        names = set((await db.scalars(select(Client.name))).all())
+        assert names == {"Real Client Ltd"}
+        actions = set((await db.scalars(select(AuditEvent.action))).all())
+        assert "seed.demo_reset" in actions
+
+    await hook(demo, clock.now())
+    again = await counts(db_engine)
+    for table in ("job", "raw_message", "job_result", "occurrence"):
+        assert again[table] == seeded[table], table
+    assert again["client"] == seeded["client"] + 1
+
+
+def test_seed_demo_needs_dev_demo_data(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without DEV_DEMO_DATA=1 the worker would not seed again: refused,
+    exit 2, nothing removed; a production-like host is refused too."""
+    monkeypatch.setattr("app.__main__.configure_logging", lambda *args: None)
+    assert main(["seed", "demo"]) == 2
+    assert "DEV_DEMO_DATA=1" in capsys.readouterr().err
+    monkeypatch.setenv("DEV_DEMO_DATA", "1")
+    monkeypatch.setenv("BASE_URL", "https://checkorca.example.com")
+    assert main(["seed", "demo"]) == 2
+    assert "ce-dev-" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["migrate", "demo"])

@@ -1,11 +1,13 @@
-"""Command line: python -m app {web,worker,all,migrate,seed,rotate-fernet}.
+"""Command line: python -m app {web,worker,all,migrate,seed [demo],rotate-fernet}.
 
 Without a command the ROLE setting decides (web, worker or all). The image runs
 "all": web and worker in one process, as Dokploy deploys it. web and all apply
 the migrations and then the development seed before the HTTP port opens.
-rotate-fernet re-encrypts the stored secrets with the first FERNET_KEY
-(app/security/rotation.py); run it after the image that carries the new key
-is deployed, then drop the old keys from the setting.
+seed demo removes the demo data (DEV_DEMO_DATA=1, seed hosts only) so the
+worker seeds it again, relative to that moment. rotate-fernet re-encrypts
+the stored secrets with the first FERNET_KEY (app/security/rotation.py); run
+it after the image that carries the new key is deployed, then drop the old
+keys from the setting.
 """
 
 import argparse
@@ -21,13 +23,15 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.access import AllowAllPolicy
+from app.clock import SystemClock
 from app.db.engine import make_engine
 from app.logging import configure_logging
 from app.main import create_app
 from app.security.crypto import SecretBox
 from app.security.rotation import RotationError, RotationReport, rotate_stored_secrets
 from app.seed.accounts import SeedError, ensure_seed_accounts
-from app.seed.demo import check_demo_host
+from app.seed.demo import ResetReport, check_demo_host, reset_demo
 from app.settings import Settings, SettingsError, known_secrets, load_settings
 from app.worker.loop import run_worker
 
@@ -51,6 +55,28 @@ def migrate(settings: Settings) -> None:
     """Upgrade the database to the newest revision."""
     command.upgrade(alembic_config(settings), "head")
     logger.info("database migrated to head")
+
+
+async def reseed_demo(settings: Settings) -> ResetReport:
+    """python -m app seed demo: remove the demo data and clear demo_seeded;
+    the worker seeds it again on its next tick, while it holds the worker
+    lock, relative to that moment (app/seed/demo.py)."""
+    if not settings.dev_demo_data:
+        raise SeedError(
+            "python -m app seed demo needs DEV_DEMO_DATA=1: the worker seeds the "
+            "demo data again only then"
+        )
+    engine = make_engine(settings.database_url.get_secret_value())
+    try:
+        return await reset_demo(
+            async_sessionmaker(engine, expire_on_commit=False),
+            AllowAllPolicy(),
+            SecretBox(*settings.fernet_keys),
+            settings.base_url,
+            SystemClock().now(),
+        )
+    finally:
+        await engine.dispose()
 
 
 def seed(settings: Settings) -> None:
@@ -127,7 +153,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         choices=COMMANDS,
         help="what to run (default: the ROLE setting)",
     )
+    parser.add_argument(
+        "target",
+        nargs="?",
+        choices=("demo",),
+        help="seed demo: remove the demo data; the worker seeds it again",
+    )
     args = parser.parse_args(argv)
+    if args.target is not None and args.command != "seed":
+        parser.error("only seed takes a target (seed demo)")
     try:
         settings = load_settings()
     except SettingsError as error:
@@ -138,6 +172,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if name == "migrate":
             migrate(settings)
+        elif name == "seed" and args.target == "demo":
+            reset = asyncio.run(reseed_demo(settings))
+            logger.info(
+                "seed demo: removed %d demo clients and %d demo messages",
+                reset.clients,
+                reset.messages,
+            )
+            print(
+                f"checkorca: removed {reset.clients} demo clients and "
+                f"{reset.messages} demo messages; the worker seeds the demo "
+                "data again on its next tick"
+            )
         elif name == "seed":
             seed(settings)
         elif name == "worker":
