@@ -39,8 +39,12 @@ describe('/settings', () => {
     expect(within(card).getByRole('switch', { name: strings.settings.reminder })).toBeTruthy();
     expect((within(card).getByRole('switch', { name: strings.settings.reminder }) as HTMLInputElement).checked).toBe(false);
     expect(within(card).getByRole('button', { name: strings.settings.save })).toBeTruthy();
-    // The later-phase card says what is still to come.
-    expect(screen.getByRole('heading', { level: 2, name: strings.settings.laterTitle })).toBeTruthy();
+    // The later-phase card lists what is still to come, and only that.
+    const later = screen.getByRole('heading', { level: 2, name: strings.settings.laterTitle }).closest('section') as HTMLElement;
+    const items = within(later).getAllByRole('listitem').map((item) => item.textContent);
+    expect(items).toEqual([...strings.settings.laterItems]);
+    expect(items.some((item) => /retention/i.test(item ?? ''))).toBe(false);
+    expect(within(later).queryByText(strings.placeholder.lead)).toBeNull();
   });
 
   it('saves only what changed, with the CSRF header, and toasts', async () => {
@@ -151,5 +155,136 @@ describe('/settings', () => {
     await user.click(within(card).getByRole('switch', { name: strings.settings.reminder }));
     await user.click(within(card).getByRole('button', { name: strings.settings.save }));
     expect((await within(card).findAllByText('The time zone must be an IANA zone.')).length).toBeGreaterThan(0);
+  });
+
+  describe('retention', () => {
+    const retentionCard = () =>
+      screen.findByRole('heading', { level: 2, name: strings.settings.retentionTitle }).then((heading) => heading.closest('section') as HTMLElement);
+
+    // Each field's accessible name carries the unit the field shows.
+    const dayField = (card: HTMLElement, label: string) => within(card).getByRole('textbox', { name: `${label} (days)` });
+
+    it('names the unit of every retention field for the screen reader', async () => {
+      stubFetch({ ...ME, ...STATUS, 'GET /api/v1/settings': { status: 200, body: SETTINGS } });
+      renderApp('/settings');
+      const card = await retentionCard();
+      expect(within(card).getByRole('textbox', { name: /Raw messages.*days/ })).toBeTruthy();
+      expect(within(card).getByRole('textbox', { name: /Results and history.*days/ })).toBeTruthy();
+      expect(within(card).getByRole('textbox', { name: /Audit log.*days/ })).toBeTruthy();
+    });
+
+    it('shows the three stored retention periods with their help text', async () => {
+      stubFetch({ ...ME, ...STATUS, 'GET /api/v1/settings': { status: 200, body: SETTINGS } });
+      renderApp('/settings');
+      const card = await retentionCard();
+      expect((dayField(card, strings.settings.retentionRaw) as HTMLInputElement).value).toBe('30');
+      expect((dayField(card, strings.settings.retentionResults) as HTMLInputElement).value).toBe('90');
+      expect((dayField(card, strings.settings.retentionAudit) as HTMLInputElement).value).toBe('365');
+      // The help text is tied to its field for the screen reader.
+      expect(dayField(card, strings.settings.retentionResults).getAttribute('aria-describedby')).toBeTruthy();
+      expect(within(card).getByText(strings.settings.retentionResultsHint)).toBeTruthy();
+      expect(within(card).getByRole('button', { name: strings.settings.retentionSave })).toBeTruthy();
+    });
+
+    it('refuses 22 days of results before sending and moves the focus to the field', async () => {
+      const user = userEvent.setup();
+      const { calls } = stubFetch({ ...ME, ...STATUS, 'GET /api/v1/settings': { status: 200, body: SETTINGS } });
+      renderApp('/settings');
+      const card = await retentionCard();
+      const results = dayField(card, strings.settings.retentionResults);
+      const audit = dayField(card, strings.settings.retentionAudit);
+      await user.clear(results);
+      await user.type(results, '22');
+      await user.clear(audit);
+      await user.type(audit, '1.5');
+      await user.click(within(card).getByRole('button', { name: strings.settings.retentionSave }));
+      expect(await within(card).findByText(strings.settings.retentionResultsRange)).toBeTruthy();
+      expect(within(card).getByText(strings.settings.retentionWhole)).toBeTruthy();
+      expect(results.getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(results);
+      expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0);
+    });
+
+    it('saves only the changed periods as integers, with the CSRF header, and keeps the digest form', async () => {
+      const user = userEvent.setup();
+      const { calls } = stubFetch({
+        ...ME,
+        ...STATUS,
+        'GET /api/v1/settings': { status: 200, body: SETTINGS },
+        'PATCH /api/v1/settings': { status: 200, body: { ...SETTINGS, retention_raw_days: 0, retention_results_days: 23 } },
+      });
+      renderApp('/settings');
+      const card = await retentionCard();
+      // A digest change in progress survives the retention save.
+      const digest = screen.getByRole('heading', { level: 2, name: strings.settings.digestTitle }).closest('section') as HTMLElement;
+      await user.clear(within(digest).getByLabelText(strings.settings.digestTime));
+      await user.type(within(digest).getByLabelText(strings.settings.digestTime), '09:15');
+      await user.clear(dayField(card, strings.settings.retentionRaw));
+      await user.type(dayField(card, strings.settings.retentionRaw), '0');
+      await user.clear(dayField(card, strings.settings.retentionResults));
+      await user.type(dayField(card, strings.settings.retentionResults), '23');
+      await user.click(within(card).getByRole('button', { name: strings.settings.retentionSave }));
+      expect((await screen.findByText(strings.settings.retentionSaved)).closest('.co-toast--success')).toBeTruthy();
+      const patch = calls.find((call) => call.method === 'PATCH' && call.url.endsWith('/settings'));
+      expect(JSON.parse(String(patch?.init?.body))).toEqual({ retention_raw_days: 0, retention_results_days: 23 });
+      expect(new Headers(patch?.init?.headers).get('X-CSRF-Token')).toBe(ADMIN.csrf_token);
+      expect((within(digest).getByLabelText(strings.settings.digestTime) as HTMLInputElement).value).toBe('09:15');
+      expect((dayField(card, strings.settings.retentionResults) as HTMLInputElement).value).toBe('23');
+    });
+
+    it('says nothing changed instead of sending an empty patch', async () => {
+      const user = userEvent.setup();
+      const { calls } = stubFetch({ ...ME, ...STATUS, 'GET /api/v1/settings': { status: 200, body: SETTINGS } });
+      renderApp('/settings');
+      const card = await retentionCard();
+      await user.click(within(card).getByRole('button', { name: strings.settings.retentionSave }));
+      expect((await screen.findByText(strings.settings.unchanged)).closest('.co-toast--info')).toBeTruthy();
+      expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0);
+    });
+
+    it("shows the server's 422 message under the field it names and focuses it", async () => {
+      const user = userEvent.setup();
+      stubFetch({
+        ...ME,
+        ...STATUS,
+        'GET /api/v1/settings': { status: 200, body: SETTINGS },
+        'PATCH /api/v1/settings': {
+          status: 422,
+          body: {
+            title: 'Invalid request',
+            status: 422,
+            detail: 'One or more fields are invalid.',
+            errors: [{ field: 'body.retention_audit_days', message: 'Input should be less than or equal to 3650' }],
+          },
+        },
+      });
+      renderApp('/settings');
+      const card = await retentionCard();
+      const audit = dayField(card, strings.settings.retentionAudit);
+      await user.clear(audit);
+      await user.type(audit, '400');
+      await user.click(within(card).getByRole('button', { name: strings.settings.retentionSave }));
+      const message = await within(card).findByText('Input should be less than or equal to 3650');
+      expect(audit.getAttribute('aria-describedby')).toContain(message.id);
+      expect(audit.getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(audit);
+      expect(dayField(card, strings.settings.retentionResults).getAttribute('aria-invalid')).toBeNull();
+    });
+
+    it('shows a save failure without field errors above the form', async () => {
+      const user = userEvent.setup();
+      stubFetch({
+        ...ME,
+        ...STATUS,
+        'GET /api/v1/settings': { status: 200, body: SETTINGS },
+        'PATCH /api/v1/settings': { status: 500, body: { title: 'Internal Server Error', status: 500, detail: 'The database did not answer in time.', request_id: 'req-ret' } },
+      });
+      renderApp('/settings');
+      const card = await retentionCard();
+      await user.clear(dayField(card, strings.settings.retentionRaw));
+      await user.type(dayField(card, strings.settings.retentionRaw), '60');
+      await user.click(within(card).getByRole('button', { name: strings.settings.retentionSave }));
+      expect((await within(card).findAllByText(/req-ret/)).length).toBeGreaterThan(0);
+    });
   });
 });

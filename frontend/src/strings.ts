@@ -1420,7 +1420,7 @@ export const strings = {
 
   settings: {
     title: 'Settings',
-    lead: 'The daily digest, and what arrives in later phases.',
+    lead: 'The daily digest, how long records are kept, and what arrives in later phases.',
     digestTitle: 'Daily digest',
     digestLead: 'When the digest goes out and which local day the morning check counts by. A channel with a digest rule receives it.',
     digestTime: 'Digest time',
@@ -1438,8 +1438,29 @@ export const strings = {
     save: 'Save settings',
     saved: 'Settings saved',
     unchanged: 'Nothing changed.',
+    retentionTitle: 'Retention',
+    retentionLead: `How many days the daily clean-up keeps each kind of record; 0 keeps everything. It touches only this ${PRODUCT_NAME} database, never your clients' backups.`,
+    retentionUnit: 'days',
+    retentionRaw: 'Raw messages',
+    retentionRawHint:
+      'The e-mails and webhook bodies as they arrived. Messages that arrived while this was 0 follow the new value: changing 0 to 30 removes those older than 30 days at the next daily clean-up. Others keep the period they arrived under. 0 to 3650.',
+    retentionResults: 'Results and history',
+    retentionResultsHint: `Results with their runs, state changes and notifications. 0, or 23 to 3650: ${PRODUCT_NAME} judges a job on up to 22 days of results, so a shorter period would turn good runs into false "missed" alerts.`,
+    retentionAudit: 'Audit log',
+    retentionAuditHint: 'Who signed in and who changed what. 0 to 3650.',
+    retentionRequired: 'Enter a number of days.',
+    retentionWhole: 'Enter a whole number of days, digits only.',
+    retentionRange: 'Enter 0 to 3650 days.',
+    retentionResultsRange: `Enter 0, or 23 to 3650 days: ${PRODUCT_NAME} reads up to 22 days of results to judge a job.`,
+    retentionSave: 'Save retention',
+    retentionSaved: 'Retention saved',
     laterTitle: 'Arrives in a later phase',
-    laterLead: 'Users and API tokens, retention, the edition and the licences are planned for this page and are not built yet.',
+    laterLead: 'These parts of Settings are planned and not built yet.',
+    laterItems: [
+      'Users and API tokens',
+      'Edition: Community, with its extension API level (phase C12)',
+      'Licences: the notices of every open-source component (phase C12)',
+    ],
   },
 
   clientHistory: {
