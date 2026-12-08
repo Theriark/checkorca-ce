@@ -5,6 +5,7 @@ import json
 import re
 import tomllib
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -192,3 +193,43 @@ def test_lock_tools_are_all_pinned_with_hashes() -> None:
         "setuptools",
         "wheel",
     }
+
+
+STATUS_FUNCTIONS = ("always()", "!cancelled()", "success()", "failure()", "cancelled()")
+
+
+def jobs_above(jobs: dict[str, Any], job: str) -> set[str]:
+    needs = jobs[job].get("needs", [])
+    direct = {needs} if isinstance(needs, str) else set(needs)
+    return direct.union(*(jobs_above(jobs, n) for n in direct))
+
+
+def test_jobs_below_a_skippable_job_state_their_status_check() -> None:
+    # Without a status function a job's if: is implicitly success(), which is false
+    # when ANY job above it was skipped: deploy-development sat below
+    # previous-release (skipped until the first stable tag) and was skipped on
+    # every merge from C10-P on. detect is exempt: it skips only with the whole run.
+    for name in ("ci.yml", "promote-stage.yml", "release.yml"):
+        jobs = yaml.safe_load(workflow(name))["jobs"]
+        for job, spec in jobs.items():
+            above = jobs_above(jobs, job)
+            skippable = {a for a in above if a != "detect" and "if" in jobs[a]}
+            if skippable:
+                condition = str(spec.get("if", ""))
+                stated = any(f in condition for f in STATUS_FUNCTIONS)
+                assert stated, (name, job, skippable)
+
+
+def test_development_deploys_only_after_a_green_gate_and_never_silently_skips() -> None:
+    jobs = yaml.safe_load(workflow("ci.yml"))["jobs"]
+    deploy = jobs["deploy-development"]["if"]
+    assert deploy.startswith("!cancelled() && needs.gate.result == 'success' &&")
+    assert "vars.DEPLOY_DEVELOPMENT_ENABLED == 'true'" in deploy
+    guard = jobs["deploy-development-ran"]
+    assert set(guard["needs"]) == {"gate", "deploy-development"}
+    assert guard["if"].startswith("!cancelled() &&")
+    assert "github.ref == 'refs/heads/development'" in guard["if"]
+    assert "vars.DEPLOY_DEVELOPMENT_ENABLED == 'true'" in guard["if"]
+    step = guard["steps"][0]
+    assert step["env"]["DEPLOY"] == "${{ needs.deploy-development.result }}"
+    assert 'if [[ "${DEPLOY}" != "success" ]]; then' in step["run"]

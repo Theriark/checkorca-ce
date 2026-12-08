@@ -16,7 +16,7 @@ Checkorca-CE follows the Theriark release standard: one version line starting at
 
 | Workflow | File | What it does |
 | --- | --- | --- |
-| `CI` | `ci.yml` | The merge gate on a pull request labelled `ci-go` (set by the CI request broker) and on every push to `development`. After a green gate on `development` the job `deploy-development` builds the image once, pushes `ghcr.io/theriark/checkorca-ce:sha-<commit>` and deploys that digest to Development. `workflow_dispatch` with `mode=lock` only compiles the hashed requirement files and `frontend/package-lock.json` on a feature branch (npm without running package scripts) and commits them. |
+| `CI` | `ci.yml` | The merge gate on a pull request labelled `ci-go` (the pull request's author adds it after the local checks pass, and removes and adds it again for a new commit) and on every push to `development`. After a green gate on `development` the job `deploy-development` builds the image once, pushes `ghcr.io/theriark/checkorca-ce:sha-<commit>` and deploys that digest to Development; the job `deploy-development-ran` then fails the run if that deployment did not succeed (see "Job conditions" below). `workflow_dispatch` with `mode=lock` only compiles the hashed requirement files and `frontend/package-lock.json` on a feature branch (npm without running package scripts) and commits them. |
 | `Promote - Stage` | `promote-stage.yml` | Gate 2. Runs from `development` with no inputs: reads the digest and commit Development runs, runs the tests on that commit, creates or reuses the annotated tag `v27.x.y-rc.N`, tags the same digest in GHCR, deploys it to Stage and verifies health, digest and revision. |
 | `Release` | `release.yml` | Gate 3. Runs from `development` with no inputs: reads what Stage runs (stage head, digest, candidate tag), never rebuilds, and creates the GHCR version tag, the annotated stable tag `v27.x.y` and the GitHub Release with notes from the merged pull requests. CE has no Production deployment. A re-run when everything exists changes nothing. |
 
@@ -46,6 +46,21 @@ All three share the concurrency group `checkorca-ce-delivery` with `cancel-in-pr
 `STRICT` in `ci.yml` is `"true"` since phase C0 (THE-1909): every check above must succeed and a skipped check fails the gate (the one exception is `previous-release` before the first stable release, above). With `false` (before the application existed) checks without their input were skipped and shown as skipped, never as passed, and a tripwire failed the run if an application file landed.
 
 Licence allow-list for runtime dependencies (rnd-report-2 5.1): MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, PSF-2.0, Python-2.0, CNRI-Python, 0BSD, Unlicense, CC0-1.0; MPL-2.0 only for development packages that are not shipped. LGPL, GPL, AGPL, SSPL and unknown fail.
+
+### Job conditions
+
+A job's `if:` without a status function (`always()`, `!cancelled()`, `success()`, `failure()`) gets an implicit `success()`, which is false as soon as any job anywhere above it was skipped, not only its direct `needs`. `previous-release` is skipped until the first stable tag exists, so every job below `gate` needs an explicit condition. From C10-P (325363b) until this was fixed, `deploy-development` had none: every merge ran a green gate and skipped the deployment, and the run was still green.
+
+| Job | Condition | Why |
+| --- | --- | --- |
+| `gate` | `always()` and a gate event | It must report every result; it fails on a failed or cancelled check, and in STRICT mode on any skip except `previous-release` before the first stable tag. |
+| `deploy-development` | `!cancelled() && needs.gate.result == 'success'`, a push to `development`, `DEPLOY_DEVELOPMENT_ENABLED == 'true'` | The gate's result is the only test of the checks; a failed gate never deploys. |
+| `deploy-development-ran` | `!cancelled()`, a push to `development`, `DEPLOY_DEVELOPMENT_ENABLED == 'true'` | Fails the run unless `deploy-development` succeeded, so a deployment that was due can never be skipped silently again. |
+| `compose-smoke`, `sbom` | `!cancelled() && needs.docker-build.result == 'success'` and their input | `docker-build` has its own `if:`, so the result is checked by name; a failed or skipped build skips them, and the gate then fails. |
+| `promote` (`promote-stage.yml`) | implicit `success()` and not a dry run | Only `plan` and `test` are above it, and both always run; any failure stops the promotion. |
+| `release` (`release.yml`) | none | The only job. |
+
+`tests/test_repository_files.py` fails if, in any of the three workflows, a job below a job with its own `if:` (other than `detect`, which is skipped only together with the whole run) has no status function in its condition.
 
 ### Contract for the application (phase C0)
 
