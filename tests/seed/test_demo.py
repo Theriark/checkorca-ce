@@ -25,30 +25,40 @@ from app.db.models import (
     AuditEvent,
     Client,
     Flip,
+    Inbox,
     Job,
     JobResult,
+    JobStateRecord,
     Notification,
     Occurrence,
     RawMessage,
     name_key,
 )
 from app.ext.events import Event
+from app.ingest.results import ParsedResult
+from app.ingest.store import record_result, store_raw
 from app.main import create_app
 from app.matcher import tokens
 from app.notify.dispatcher import dispatch_notifications
 from app.parsers.engine import Parsed, mail_from_raw, parse
 from app.parsers.loader import builtin_packs
+from app.repos.inboxes import InboxRepository
 from app.repos.notifications import ChannelRepository, ChannelRuleRepository
 from app.schedule import parse_spec
 from app.seed.accounts import SeedError
 from app.seed.demo import (
     CLIENTS,
+    INBOX_LABEL,
     SEED_NOTE,
     SOURCES,
     ZONE,
     DemoSeedHook,
     demo_plan,
+    demo_runs,
+    job_events,
+    reset_demo,
     seed_demo,
+    unmatched_events,
 )
 from app.seed.demo_mail import NAMES_CLIENT, TEMPLATES, Outcome, Run, render_mail
 from app.settings import load_settings
@@ -210,7 +220,7 @@ async def test_the_demo_seed_goes_through_the_pipeline_once(
     hook = DemoSeedHook()
     recorder = Recorder()
     await hook(dataclasses.replace(demo, subscribers=(recorder,)), clock.now())
-    assert hook.done
+    assert hook.logged == ""
     seeded = await counts(db_engine)
     assert seeded["client"] == 20 and seeded["job"] == 60
     assert seeded["raw_message"] > 300 and seeded["flip"] > 0
@@ -333,3 +343,205 @@ async def test_the_replay_notifies_no_channel(
     async with async_sessionmaker(db_engine)() as db:
         query = select(func.count()).select_from(Notification)
         assert (await db.execute(query)).scalar_one() == 0
+
+
+SHAPE_NOW = datetime(2027, 1, 20, 9, 30, tzinfo=UTC)
+
+
+def shape(now: datetime) -> list[tuple[int, timedelta, timedelta, Outcome | None]]:
+    """Every demo run seeded at now, as offsets from now and outcomes."""
+    start = now - timedelta(days=14)
+    return [
+        (job.number, due - now, finished - now, outcome)
+        for job in demo_plan()
+        for due, finished, outcome in demo_runs(job, start, now)
+    ]
+
+
+def test_the_seed_is_deterministic() -> None:
+    """D-10: the same moment gives the same mails and pings, byte for byte,
+    and every draw comes from DEMO_SEED and the run's place before now:
+    a week later (same weekday and time of day, no clock change between)
+    the shape is the same, so a seed on any date looks alike."""
+    start = SHAPE_NOW - timedelta(days=14)
+    first = [e for job in demo_plan() for e in job_events(job, start, SHAPE_NOW)]
+    again = [e for job in demo_plan() for e in job_events(job, start, SHAPE_NOW)]
+    assert first == again
+    assert unmatched_events(SHAPE_NOW) == unmatched_events(SHAPE_NOW)
+    assert shape(SHAPE_NOW) == shape(SHAPE_NOW + timedelta(days=7))
+    outcomes = [outcome for *_, outcome in shape(SHAPE_NOW)]
+    assert {"success", "failed", "warning", None} <= set(outcomes)
+
+
+def test_the_newest_runs_end_just_before_now() -> None:
+    """The data is placed relative to now, never to a fixed date: on any
+    date the newest reported run of every daily healthy job finished within
+    the last day, so Development looks alive whenever it is seeded."""
+    for now in (SHAPE_NOW, datetime(2031, 6, 3, 14, 5, tzinfo=UTC)):
+        start = now - timedelta(days=14)
+        for job in demo_plan():
+            if job.profile != "healthy" or job.schedule_kind != "daily":
+                continue
+            runs = demo_runs(job, start, now)
+            assert runs, job.name
+            assert now - timedelta(days=1) < runs[-1][1] <= now, job.name
+
+
+async def test_seed_demo_removes_only_the_demo_data_and_the_worker_seeds_again(
+    demo: WorkerContext, db_engine: AsyncEngine, clock: FakeClock
+) -> None:
+    """python -m app seed demo removes the demo clients, the demo inbox with
+    its mails and clears demo_seeded; a real client and its rows stay. The
+    worker's hook then seeds again on its next tick, with the same shape."""
+    hook = DemoSeedHook()
+    await hook(demo, clock.now())
+    seeded = await counts(db_engine)
+    async with async_sessionmaker(db_engine)() as db:
+        real = Client(name="Real Client Ltd", name_key=name_key("Real Client Ltd"))
+        real.created_at = clock.now()
+        db.add(real)
+        await db.commit()
+
+    reset = await reset_demo(
+        demo.sessionmaker,
+        demo.policy,
+        demo.secret_box,
+        demo.settings.base_url,
+        clock.now(),
+    )
+    assert reset.clients == 20 and reset.messages == 3
+    left = await counts(db_engine)
+    assert (left["client"], left["job"], left["raw_message"]) == (1, 0, 0)
+    async with async_sessionmaker(db_engine)() as db:
+        assert (await db.scalars(select(AppSettings.demo_seeded))).one() is False
+        names = set((await db.scalars(select(Client.name))).all())
+        assert names == {"Real Client Ltd"}
+        actions = set((await db.scalars(select(AuditEvent.action))).all())
+        assert "seed.demo_reset" in actions
+
+    await hook(demo, clock.now())
+    again = await counts(db_engine)
+    for table in ("job", "raw_message", "job_result", "occurrence"):
+        assert again[table] == seeded[table], table
+    assert again["client"] == seeded["client"] + 1
+
+
+def test_seed_demo_needs_dev_demo_data(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without DEV_DEMO_DATA=1 the worker would not seed again: refused,
+    exit 2, nothing removed; a production-like host is refused too."""
+    monkeypatch.setattr("app.__main__.configure_logging", lambda *args: None)
+    assert main(["seed", "demo"]) == 2
+    assert "DEV_DEMO_DATA=1" in capsys.readouterr().err
+    monkeypatch.setenv("DEV_DEMO_DATA", "1")
+    monkeypatch.setenv("BASE_URL", "https://checkorca.example.com")
+    assert main(["seed", "demo"]) == 2
+    assert "ce-dev-" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["migrate", "demo"])
+
+
+async def add_inbox_with_mail(
+    demo: WorkerContext, *, seed_data: bool, number: int
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """An smtp inbox labelled as the seed labels its own, marked or not, with
+    one stored mail; the ids of the inbox and the mail."""
+    now = demo.clock.now()
+    async with demo.sessionmaker() as db:
+        inbox, _ = await InboxRepository(db, demo.policy).create(
+            SYSTEM, kind="smtp", label=INBOX_LABEL, now=now
+        )
+        inbox.seed_data = seed_data
+        stored = await store_raw(
+            db,
+            demo.policy,
+            SYSTEM,
+            inbox_id=inbox.id,
+            raw=(
+                f"From: Tape <tape@example.com>\r\nSubject: [Failed] Tape\r\n"
+                f"Date: Mon, 4 Jan 2027 0{number}:00:00 +0000\r\n"
+                f"Message-ID: <reset-{number}@example.com>\r\n\r\nFailed\r\n"
+            ).encode(),
+            received_at=now - timedelta(hours=number),
+        )
+        await db.commit()
+    return inbox.id, stored.id
+
+
+async def test_seed_demo_keeps_a_real_inbox_with_the_demo_label(
+    demo: WorkerContext, db_engine: AsyncEngine, clock: FakeClock
+) -> None:
+    """Only the inbox the seed marked (seed_data) goes, never one that
+    merely has its label; and a demo result bound to a real job meanwhile
+    takes that job's last_success_at with it, re-derived from what remains."""
+    demo_inbox, demo_mail = await add_inbox_with_mail(demo, seed_data=True, number=1)
+    real_inbox, real_mail = await add_inbox_with_mail(demo, seed_data=False, number=2)
+    now = clock.now()
+    async with demo.sessionmaker() as db:
+        client = Client(name="Real Client Ltd", name_key=name_key("Real Client Ltd"))
+        client.created_at = now
+        db.add(client)
+        await db.flush()
+        job = Job(
+            client_id=client.id,
+            name="Tape",
+            name_key=name_key("Tape"),
+            kind="backup",
+            schedule_kind="daily",
+            schedule_expr="23:00",
+            timezone=ZONE,
+            ping_token="t" * 24,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(job)
+        await db.flush()
+        bound = await record_result(
+            db,
+            demo.policy,
+            SYSTEM,
+            ParsedResult(status="success", job_name="Tape"),
+            received_at=now,
+            job_id=job.id,
+            raw_message_id=demo_mail,
+        )
+        due = now - timedelta(hours=2)
+        db.add(
+            Occurrence(
+                job_id=job.id,
+                scheduled_for=due,
+                deadline=due + timedelta(hours=8),
+                state="verified",
+                evaluated_at=now,
+                result_id=bound,
+            )
+        )
+        db.add(
+            JobStateRecord(
+                job_id=job.id,
+                state="ok",
+                since=now,
+                last_success_at=now,
+                evaluated_at=now,
+                job_updated_at=now,
+            )
+        )
+        await db.commit()
+
+    reset = await reset_demo(
+        demo.sessionmaker,
+        demo.policy,
+        demo.secret_box,
+        demo.settings.base_url,
+        now,
+    )
+    assert (reset.clients, reset.messages) == (0, 1)
+    async with async_sessionmaker(db_engine)() as db:
+        inboxes = set((await db.scalars(select(Inbox.id))).all())
+        assert inboxes == {real_inbox}
+        mails = set((await db.scalars(select(RawMessage.id))).all())
+        assert mails == {real_mail}
+        assert demo_inbox not in inboxes and demo_mail not in mails
+        state = await db.get(JobStateRecord, job.id)
+        assert state is not None and state.last_success_at is None

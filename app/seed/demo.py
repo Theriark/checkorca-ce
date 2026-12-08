@@ -35,8 +35,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Final, Literal
 
-from app.access import SYSTEM
-from app.db.models import Client, Inbox, Job
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import defer
+
+from app.access import SYSTEM, AccessPolicy
+from app.db.models import Client, Inbox, Job, RawMessage, name_key
 from app.evaluator.tick import Evaluator
 from app.ext.audit import AuditRecord, DatabaseAuditSink
 from app.ingest.receive import accept_message
@@ -49,6 +53,7 @@ from app.repos.jobs import JobRepository
 from app.repos.messages import RawMessageRepository
 from app.repos.settings import SettingsRepository
 from app.schedule import occurrences, parse_spec
+from app.security.crypto import SecretBox
 from app.seed.accounts import SeedError, check_seed_host
 from app.seed.demo_mail import NAMES_CLIENT, Outcome, Run, render_mail
 from app.worker.parse import ParseHook
@@ -59,6 +64,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 SEED_NOTE: Final = "Seed data"
+# The fixed seed of every random draw (D-10): run durations and the outcomes
+# of the flaky and healthy jobs. Changing it changes every demo seed.
+DEMO_SEED: Final = "checkorca-demo-1"
 DAYS: Final = 14
 # Simulated time between two runs of the parse hook and the evaluator.
 STEP: Final = timedelta(hours=3)
@@ -252,6 +260,13 @@ def _runtime(job: DemoJob, rng: random.Random) -> timedelta:
     return timedelta(minutes=rng.randint(8, 75), seconds=rng.randint(0, 59))
 
 
+def _rng(job: DemoJob, back: int, what: str) -> random.Random:
+    """The draws of one run, from DEMO_SEED, the job and how many runs before
+    the newest it is (0: the newest): never from a date, so every seed has
+    the same shape whenever it runs (D-10)."""
+    return random.Random(f"{DEMO_SEED}-{job.number}-{back}-{what}")
+
+
 def _outcomes(
     job: DemoJob, runs: Sequence[datetime], now: datetime
 ) -> list[Outcome | None]:
@@ -259,7 +274,7 @@ def _outcomes(
     found: list[Outcome | None] = []
     last = len(runs) - 1
     for index, moment in enumerate(runs):
-        rng = random.Random(f"{job.number}-{moment.isoformat()}-outcome")
+        rng = _rng(job, last - index, "outcome")
         outcome: Outcome | None = "success"
         if job.profile == "never":
             outcome = None
@@ -279,20 +294,34 @@ def _outcomes(
     return found
 
 
-def job_events(job: DemoJob, start: datetime, now: datetime) -> list[Event]:
-    """The mails or pings of the job's runs due from start that reported
-    before now."""
+def demo_runs(
+    job: DemoJob, start: datetime, now: datetime
+) -> list[tuple[datetime, datetime, Outcome | None]]:
+    """The job's runs due from start that finished before now: when each was
+    due, when it finished and its outcome (None: it never reported). Every
+    draw comes from DEMO_SEED and the run's place before now, so the same
+    job at the same time of day gives the same runs on any date."""
     spec = parse_spec(job.schedule_kind, job.schedule_expr, ZONE, start)
     reported: list[tuple[datetime, datetime]] = []
-    for moment in occurrences(spec, start, now):
-        rng = random.Random(f"{job.number}-{moment.isoformat()}-runtime")
+    due = list(occurrences(spec, start, now))
+    for index, moment in enumerate(due):
+        rng = _rng(job, len(due) - 1 - index, "runtime")
         finished = moment + timedelta(minutes=1) + _runtime(job, rng)
         if finished <= now:
             reported.append((moment, finished))
     outcomes = _outcomes(job, [moment for moment, _ in reported], now)
+    return [
+        (moment, finished, outcome)
+        for (moment, finished), outcome in zip(reported, outcomes, strict=True)
+    ]
+
+
+def job_events(job: DemoJob, start: datetime, now: datetime) -> list[Event]:
+    """The mails or pings of the job's runs due from start that reported
+    before now."""
     events: list[Event] = []
     pack_id = job.pack_id
-    for (moment, finished), outcome in zip(reported, outcomes, strict=True):
+    for moment, finished, outcome in demo_runs(job, start, now):
         if outcome is None:
             continue
         if pack_id is None:
@@ -385,10 +414,9 @@ async def _create(
     """The clients, jobs and inbox, in one transaction; None when demo
     clients exist already (an interrupted earlier seed)."""
     async with context.sessionmaker() as db:
+        if await _demo_clients(db, any_note=True):
+            return None
         clients = ClientRepository(db, context.policy)
-        for name, _ in CLIENTS:
-            if await clients.find_by_name(SYSTEM, name) is not None:
-                return None
         by_name: dict[str, Client] = {}
         for name, _ in CLIENTS:
             by_name[name] = await clients.create(
@@ -414,6 +442,8 @@ async def _create(
         inbox, _ = await InboxRepository(db, context.policy).create(
             SYSTEM, kind="smtp", label=INBOX_LABEL, now=created
         )
+        # The marker reset_demo goes by; the label is only for people.
+        inbox.seed_data = True
         await db.commit()
     return inbox, made
 
@@ -524,9 +554,8 @@ async def seed_demo(context: "WorkerContext", now: datetime) -> DemoReport:
     made = await _create(context, plan, created)
     if made is None:
         # An earlier seed stopped half way: its history is incomplete, so
-        # demo_seeded stays false. Deleting the demo clients seeds again.
+        # demo_seeded stays false. python -m app seed demo removes it.
         report.reason = "demo clients exist already"
-        logger.warning("demo seed: demo clients exist already; not seeded again")
         return report
     inbox, jobs = made
     report.clients = len(CLIENTS)
@@ -563,24 +592,111 @@ async def seed_demo(context: "WorkerContext", now: datetime) -> DemoReport:
     return report
 
 
+async def _demo_clients(db: AsyncSession, *, any_note: bool = False) -> list[Client]:
+    """The demo clients in the database: a CLIENTS name with the SEED_NOTE.
+    With any_note, every client with a CLIENTS name (the seed adds none
+    next to one); a reset deletes only those with the SEED_NOTE, never a
+    real client that happens to have such a name."""
+    names = [name_key(name) for name, _ in CLIENTS]
+    query = select(Client).where(Client.name_key.in_(names))
+    if not any_note:
+        query = query.where(Client.notes == SEED_NOTE)
+    return list((await db.scalars(query)).all())
+
+
+@dataclass
+class ResetReport:
+    """What reset_demo removed."""
+
+    clients: int = 0
+    messages: int = 0
+
+
+async def reset_demo(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    policy: AccessPolicy,
+    secret_box: SecretBox,
+    base_url: str,
+    now: datetime,
+) -> ResetReport:
+    """Remove the demo data, in one transaction, and clear demo_seeded, so
+    the worker (DEV_DEMO_DATA=1) seeds it again on its next tick, relative
+    to that moment (python -m app seed demo). Only the demo clients (the
+    SEED_NOTE) with every row of the client delete map, and the inbox the
+    seed marked (inbox.seed_data) with its messages and their results (the
+    Unmatched demo mails) go; nothing else is touched.
+    SeedError when the host is not a seed host."""
+    check_demo_host(base_url)
+    report = ResetReport()
+    async with sessionmaker() as db:
+        clients = ClientRepository(db, policy)
+        for client in await _demo_clients(db):
+            locked = await clients.find_by_name(SYSTEM, client.name, for_update=True)
+            if locked is not None and locked.notes == SEED_NOTE:
+                await clients.delete(SYSTEM, locked)
+                report.clients += 1
+        # The inbox the seed marked, locked; never one chosen by its label.
+        demo_inboxes = select(Inbox).where(Inbox.seed_data.is_(True))
+        for inbox in (await db.scalars(demo_inboxes.with_for_update())).all():
+            messages = RawMessageRepository(db, policy)
+            mail = (
+                select(RawMessage)
+                .where(RawMessage.inbox_id == inbox.id)
+                .options(defer(RawMessage.body_zlib))
+                .order_by(RawMessage.received_at, RawMessage.id)
+            )
+            # One at a time, as the admin delete does: a result that was
+            # bound to a real job meanwhile takes that job's
+            # last_success_at with it, re-derived from what remains.
+            for message in (await db.scalars(mail)).all():
+                await messages.delete_with_results(SYSTEM, message)
+                report.messages += 1
+            await InboxRepository(db, policy).delete(SYSTEM, inbox)
+        await SettingsRepository(db, policy, secret_box).clear_demo_seeded(SYSTEM)
+        await DatabaseAuditSink().record(
+            db,
+            AuditRecord(
+                at=now,
+                actor="system",
+                action="seed.demo_reset",
+                details={"clients": report.clients, "messages": report.messages},
+            ),
+        )
+        await db.commit()
+    return report
+
+
 class DemoSeedHook:
-    """The first tick hook: with DEV_DEMO_DATA=1, seed once per process
-    (settings.demo_seeded keeps it to once per database). A refused host or
-    a failure is logged; the worker goes on."""
+    """The first tick hook: with DEV_DEMO_DATA=1, seed whenever
+    settings.demo_seeded is false (once, and again after python -m app seed
+    demo). A refused host, demo clients left by an interrupted seed and a
+    failure are logged once; the worker goes on."""
 
     def __init__(self) -> None:
-        self.done = False
+        self.logged = ""
+
+    def _once(self, reason: str, level: int, text: str, *args: object) -> None:
+        if self.logged != reason:
+            self.logged = reason
+            logger.log(level, text, *args)
 
     async def __call__(self, context: "WorkerContext", now: datetime) -> None:
-        if not context.settings.dev_demo_data or self.done:
+        if not context.settings.dev_demo_data:
             return
-        self.done = True
         try:
             report = await seed_demo(context, now)
         except SeedError as error:
-            logger.error("demo seed refused: %s", error)
+            self._once("refused", logging.ERROR, "demo seed refused: %s", error)
             return
+        if report.reason == "demo clients exist already":
+            self._once(
+                report.reason,
+                logging.WARNING,
+                "demo seed: demo clients exist already; not seeded again "
+                "(python -m app seed demo removes them)",
+            )
         if report.seeded:
+            self.logged = ""
             logger.info(
                 "demo seed: %d clients, %d jobs, %d mails, %d pings in %d steps",
                 report.clients,

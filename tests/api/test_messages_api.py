@@ -581,3 +581,26 @@ async def test_a_message_delete_is_shown_as_activity(
     assert deleted[0]["summary"] == "Message deleted (2 results)"
     assert deleted[0]["ref_kind"] is None and deleted[0]["ref_id"] is None
     assert "Nightly" not in config.text and "backup@example.com" not in config.text
+
+
+async def test_a_message_shows_the_packs_its_claim_skipped(
+    client: httpx.AsyncClient,
+    csrf: str,
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    """parse_skipped is in the list and the detail: pack, reason and the
+    condition's JSON Pointer, nothing of the mail."""
+    inbox = await add_inbox(sessions, "Vendor mail")
+    first = (await add_messages(sessions, inbox, FakeClock()))[0]
+    skipped = {"pack_id": "slow-tool", "reason": "timeout", "path": "/match/all/0"}
+    async with sessions() as db:
+        row = await db.get(RawMessage, first)
+        assert row is not None
+        row.parse_skipped = [skipped]
+        await db.commit()
+    detail = (await client.get(f"/api/v1/messages/{first}")).json()
+    assert detail["parse_skipped"] == [skipped]
+    listed = (await client.get("/api/v1/messages")).json()["items"]
+    by_id = {item["id"]: item["parse_skipped"] for item in listed}
+    assert by_id[str(first)] == [skipped]
+    assert [] in by_id.values()

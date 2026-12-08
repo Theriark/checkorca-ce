@@ -470,6 +470,7 @@ function message(id: string, inboxId: string | null, extra: Partial<MessageDetai
     parse_pack_id: null,
     parse_reason: null,
     parse_path: null,
+    parse_skipped: [],
     subject: '[Success] Nightly server backup - Harbourside Dental (fictional)',
     sender: 'Veeam Backup <veeam@backup.example.test>',
     ...Object.fromEntries(Object.entries(extra).filter(([key]) => !['headers', 'text', 'text_truncated', 'results'].includes(key))),
@@ -550,8 +551,8 @@ function headerOf(raw: string, name: string): string | null {
 }
 
 function toMessageOut(item: MessageDetail): MessageOut {
-  const { id, inbox_id, client_id, received_at, message_id, size, parse_state, parsed_at, parse_pack_id, parse_reason, parse_path, subject, sender } = item;
-  return { id, inbox_id, client_id, received_at, message_id, size, parse_state, parsed_at, parse_pack_id, parse_reason, parse_path, subject, sender };
+  const { id, inbox_id, client_id, received_at, message_id, size, parse_state, parsed_at, parse_pack_id, parse_reason, parse_path, parse_skipped, subject, sender } = item;
+  return { id, inbox_id, client_id, received_at, message_id, size, parse_state, parsed_at, parse_pack_id, parse_reason, parse_path, parse_skipped, subject, sender };
 }
 
 /** Routes inboxes, messages and the .eml upload to an in-memory store. */

@@ -34,7 +34,7 @@ docker compose up -d --build --wait
 curl http://localhost:8080/readyz
 ```
 
-The web app and API answer on port 8080, the worker's SMTP listener (from phase C4) on port 2525. A complete quick start follows before the first release.
+The web app and API answer on port 8080, the worker's SMTP listener on port 2525. The complete walk-through is [docs/quick-start.md](docs/quick-start.md); getting alert mail in is [docs/receiving-mail.md](docs/receiving-mail.md), and writing a pack for a new tool [docs/pack-authoring.md](docs/pack-authoring.md).
 
 ## Stack
 
@@ -43,11 +43,11 @@ Python 3.12, FastAPI, SQLAlchemy 2 with asyncpg, Alembic and PostgreSQL 16 for t
 ## Development
 
 - `development` is the integration branch. Work happens on feature branches with pull requests into it; every commit is signed off (DCO 1.1). See [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
-- CI, the Stage promotion and the release are described in [docs/ci-cd.md](docs/ci-cd.md); dependency licences in [docs/licences.md](docs/licences.md); the backend spikes of phase C0 in [docs/spikes.md](docs/spikes.md). Backup and restore in [docs/backup-restore.md](docs/backup-restore.md); upgrading a self-hosted install in [docs/upgrade.md](docs/upgrade.md).
+- CI, the Stage promotion and the release are described in [docs/ci-cd.md](docs/ci-cd.md); dependency licences in [docs/licences.md](docs/licences.md); the backend spikes of phase C0 in [docs/spikes.md](docs/spikes.md). Backup and restore in [docs/backup-restore.md](docs/backup-restore.md); upgrading a self-hosted install in [docs/upgrade.md](docs/upgrade.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Security
 
-Report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
+Report vulnerabilities privately, see [SECURITY.md](SECURITY.md). What Checkorca-CE protects against and its known limits: [docs/security.md](docs/security.md); personal data and retention: [docs/data-protection.md](docs/data-protection.md).
 
 ## Licence
 

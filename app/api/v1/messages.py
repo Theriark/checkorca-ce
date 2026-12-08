@@ -30,6 +30,7 @@ from app.api.v1.ingest_schemas import (
     MessagePage,
     ParseState,
     ResultOut,
+    SkippedPackOut,
 )
 from app.db.models import RawMessage
 from app.ingest.mime import message_text
@@ -62,6 +63,7 @@ def message_out(message: RawMessage) -> MessageOut:
         parse_pack_id=message.parse_pack_id,
         parse_reason=message.parse_reason,
         parse_path=message.parse_path,
+        parse_skipped=[SkippedPackOut(**item) for item in message.parse_skipped],
         subject=first_header(message, "subject"),
         sender=first_header(message, "from"),
     )

@@ -1,6 +1,38 @@
 # Security notes
 
-How the server treats what it sends out and the credentials it stores. Reporting a vulnerability: `SECURITY.md`. Sign-in, sessions, CSRF and API tokens: `docs/auth.md`.
+What Checkorca-CE protects against and what it does not, how the server treats what it sends out and the credentials it stores. Reporting a vulnerability: `SECURITY.md`. Sign-in, sessions, CSRF and API tokens: `docs/auth.md`. Personal data and retention: [data-protection.md](data-protection.md).
+
+## Threat model (phase C11-B)
+
+Checkorca-CE is self-hosted by one MSP for its own staff. It reads alert mails and pings about the backups and jobs of the MSP's clients and tells the MSP which ones are verified, failed or silent. It never connects to a client's systems and never touches a backup.
+
+**What it holds that is worth protecting:** the alert mails as received (they can name client hosts, shares, users and error texts), the results read from them, the list of clients and jobs, user accounts (Argon2id password hashes), session and API token hashes, and the stored credentials (IMAP passwords, notification channel secrets and URLs, encrypted with `FERNET_KEY`).
+
+**Who it defends against, and how:**
+
+| Who | What they could try | What stands in the way |
+| --- | --- | --- |
+| Anyone on the internet | sign in, guess tokens, use the API | sign-in rate limits and lockout, Argon2id, 32-byte random sessions and tokens stored as SHA-256, CSRF tokens on every change, security headers ([auth.md](auth.md)) |
+| A sender of mail or pings | flood the inbox or the ping URLs, send huge or hostile messages, send a forged "success" | per-source and per-token rate limits, 5 MB and 256 KB header caps, bounded parsing (50 ms per pattern, 5 s per mail), sender rules per inbox, escaping everywhere mail text is shown; forged mail: see spoofing below |
+| A technician | change settings meant for admins, read secrets | roles checked on every route; secrets are write-only and never shown; audit events for changes |
+| An admin, or a stolen admin session | point a webhook at internal systems | the SSRF guard (below); cloud metadata and link-local addresses are never called |
+| Someone who reads the database or a backup | learn credentials | stored credentials are Fernet ciphertext; passwords, sessions and tokens are hashes; backups are written readable by their owner only ([backup-restore.md](backup-restore.md)) |
+| Someone who reads the logs | learn secrets or mail content | logs carry ids, classes and counts, never mail content or secrets; known secrets are redacted |
+
+**Out of scope, and the operator's job:** the security of the host, Docker and the database server; TLS in front of the web app (the session cookie needs HTTPS outside `localhost`); the firewall; keeping `SECRET_KEY`, `FERNET_KEY` and the backups safe; updates of the image. A person with shell access to the server or the database password can read everything; Checkorca-CE cannot protect against that.
+
+A security review by the project's own development process (phase C11-S) is planned before the first release. Checkorca-CE has had no independent audit or penetration test, and it makes no claim of conformity with any standard or regulation.
+
+## Spoofed alert mail (residual risk)
+
+E-mail can be forged. A forged mail that looks like a tool's success could make a failed or missing backup look verified, and a forged failure could raise a false alarm. Checkorca-CE limits this but cannot rule it out:
+
+- **The inbox address is the main secret.** An SMTP inbox address has 24 random characters; a mail to any other address is refused. Keep the addresses out of public places; replace an inbox whose address has leaked ([receiving-mail.md](receiving-mail.md)).
+- **Sender rules** (`sender_allowlist`) accept only listed `From` addresses or domains. The `From` header is chosen by the sender, so this stops mistakes and casual misuse, not a deliberate forger who knows the address and the tool.
+- **Require a DKIM pass** (`require_auth_results`) trusts the topmost `Authentication-Results` header. That header is written by the mail server that received the message, so it helps for an IMAP mailbox or a forwarder behind a server that checks DKIM. A sender that talks to Checkorca's own SMTP listener directly can write that header itself: on that path, the check proves nothing ([ingest.md](ingest.md), sender checks).
+- **Silence is still caught.** A forged success can hide one failure, but every expected run must report: a job that stops reporting turns missed whatever was forged before.
+
+For the strongest setup, receive through a mail system that checks SPF, DKIM and DMARC (way 2 or 3 of [receiving-mail.md](receiving-mail.md)), turn on the DKIM requirement there, and list the senders.
 
 ## Stored credentials (legal D-6)
 

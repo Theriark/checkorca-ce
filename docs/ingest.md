@@ -7,7 +7,7 @@ Phase C4-B built the store, the worker loop and the read API. Phase C4-I (Integr
 | Table | Holds | Client delete map |
 | --- | --- | --- |
 | `inbox` | kind (`smtp`, `imap`, `webhook`, `upload`), label, `code`, webhook `token_sha256`, IMAP settings with `imap_password_enc` (Fernet), `sender_allowlist`, `require_auth_results`, `last_message_at` | no (holds no client data) |
-| `raw_message` | `inbox_id` (NULL after the inbox is deleted), `client_id`, `received_at`, `message_id`, `sha256` (of the bytes), `body_sha256` (duplicate key), `size`, `headers` (JSONB `[[name, value], ...]`), `body_zlib`, `parse_state` (`pending`, `parsed`, `unmatched`, `error`), `purge_after`; from C5-B `parsed_at`, `parse_pack_id`, `parse_reason`, `parse_path` (see [docs/parsers.md](parsers.md)) | yes: rows with the client's `client_id` |
+| `raw_message` | `inbox_id` (NULL after the inbox is deleted), `client_id`, `received_at`, `message_id`, `sha256` (of the bytes), `body_sha256` (duplicate key), `size`, `headers` (JSONB `[[name, value], ...]`), `body_zlib`, `parse_state` (`pending`, `parsed`, `unmatched`, `error`), `purge_after`; from C5-B `parsed_at`, `parse_pack_id`, `parse_reason`, `parse_path`, from C11-B `parse_skipped` (see [docs/parsers.md](parsers.md)) | yes: rows with the client's `client_id` |
 | `job_result` | `job_id` (NULL while unmatched), `client_hint`, `job_name`, `status` (`success`, `warning`, `failed`, `started`, `unknown`), `started_at`, `finished_at`, `received_at`, `raw_message_id`, `run_id`, `details` (JSONB) | yes: results of the client's jobs and of the client's messages |
 | `worker_heartbeat` | one row (id 1): `beat_at`, `holder`, `started_at` | no |
 
