@@ -340,3 +340,35 @@ def test_relative_file_names_are_taken_from_the_callers_folder(
     done = run_script("restore.sh", "mine.dump", database=TARGET, cwd=tmp_path)
     assert done.returncode == 0, done.stderr
     assert clients(TARGET) == {(kept, "Dental practice")}
+
+
+@pytest.mark.usefixtures("scratch")
+def test_c11_ingest_marks_only_the_inbox_of_an_earlier_seed() -> None:
+    """The demo inbox an earlier seed made (Development, Stage) gets
+    seed_data when it shares the created_at of the seed's clients; a real
+    inbox with the same label and another created_at stays unmarked."""
+    migrate(SOURCE, "c9_notify")
+    seeded = "2026-11-22T08:00:00+00:00"
+    later = "2026-12-01T10:30:00+00:00"
+    demo_inbox, real_inbox = uuid.uuid4(), uuid.uuid4()
+    execute(
+        SOURCE,
+        "INSERT INTO client (id, name, name_key, notes, created_at) VALUES "
+        f"('{uuid.uuid4()}', 'Quillfern Dental Studio', 'quillfern dental studio', "
+        f"'Seed data', '{seeded}')",
+        *(
+            "INSERT INTO inbox (id, kind, label, code, created_at, updated_at) "
+            f"VALUES ('{inbox}', 'smtp', 'Demo alerts (seed data)', '{code}', "
+            f"'{at}', '{at}')"
+            for inbox, code, at in (
+                (demo_inbox, "a" * 24, seeded),
+                (real_inbox, "b" * 24, later),
+            )
+        ),
+    )
+    migrate(SOURCE, "c11_ingest")
+    marked = execute(SOURCE, "SELECT id, seed_data FROM inbox")[0]
+    assert {(str(inbox), flag) for inbox, flag in marked} == {
+        (str(demo_inbox), True),
+        (str(real_inbox), False),
+    }
