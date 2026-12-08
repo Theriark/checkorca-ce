@@ -15,11 +15,35 @@ Each inbox has its own address or URL. Use one inbox per source if you want to t
 
 Checkorca's worker runs its own SMTP listener on port 2525 inside the container. It accepts mail only for the addresses of its SMTP inboxes, never relays and sends no bounce ([ingest.md](ingest.md), SMTP listener).
 
-1. Choose a subdomain that only Checkorca uses, for example `alerts.example.com`, and set `MAIL_DOMAIN=alerts.example.com` (without it the host of `BASE_URL` is used). Inbox addresses are `<code>@alerts.example.com`, where the code is 24 random letters and digits.
+1. Choose a subdomain that only Checkorca uses, for example `alerts.example.com`, and set `MAIL_DOMAIN=alerts.example.com` for both the web and the worker container (below; without it the host of `BASE_URL` is used). Inbox addresses are `<code>@alerts.example.com`, where the code is 24 random letters and digits.
 2. Publish an MX record for the subdomain that points at the server: `alerts.example.com. MX 10 checkorca.example.com.` Leave the MX records of your main domain alone.
 3. Let port 25 reach the listener: map it in `docker-compose.yml` (`"0.0.0.0:25:2525"` instead of `"2525:2525"`) and open it in the firewall. Publish it on IPv4 or with host networking: the per-sender limits see the TCP peer address, and a proxy that hides it puts every sender into one shared limit.
-4. For TLS, mount a certificate and key into the worker and set `SMTP_TLS_CERT_FILE` and `SMTP_TLS_KEY_FILE`; the listener then offers STARTTLS. Without them it speaks plain SMTP, and the alert mails cross the internet unencrypted on the last hop.
+4. For TLS, mount a certificate and key into the worker and set `SMTP_TLS_CERT_FILE` and `SMTP_TLS_KEY_FILE`; the listener then offers STARTTLS. Without them it speaks plain SMTP, and the alert mails cross the internet unencrypted on the last hop. The worker runs as uid 10001, so that user must be able to read both files; the worker refuses to start when one is missing or unreadable.
 5. Create an SMTP inbox in the web app and point the backup tool's alert recipient at its address.
+
+The `docker-compose.yml` of this release does not pass these settings through from `.env`: add them under `environment:` of the services in `docker-compose.yml` itself (`MAIL_DOMAIN` for both web and worker, the TLS files for the worker), with the certificate folder mounted read-only and port 25 mapped:
+
+```yaml
+services:
+  web:
+    environment:
+      <<: *app-environment
+      ROLE: web
+      MAIL_DOMAIN: alerts.example.com
+  worker:
+    environment:
+      <<: *app-environment
+      ROLE: worker
+      MAIL_DOMAIN: alerts.example.com
+      SMTP_TLS_CERT_FILE: /certs/fullchain.pem
+      SMTP_TLS_KEY_FILE: /certs/privkey.pem
+    volumes:
+      - ./certs:/certs:ro
+    ports:
+      - "0.0.0.0:25:2525"
+```
+
+Keep the other keys of each service as they are, then run `docker compose up -d --wait`.
 
 Many home and business connections block port 25. If yours does, use way 2 or 3.
 

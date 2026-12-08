@@ -54,7 +54,7 @@ Two ways that need nothing else:
   curl -fsS http://localhost:8080/api/v1/ping/<the job's ping token>/fail   # a failed run
   ```
 
-- **A test mail.** Create an inbox of kind SMTP under Inboxes. Its address is `<code>@localhost` here (the host of `BASE_URL`, or `MAIL_DOMAIN` when set). `scripts/smoke.sh` shows a complete example that sends one synthetic message to port 2525; or upload a saved `.eml` file under Messages.
+- **A test mail.** Create an inbox of kind SMTP under Inboxes. Its address is `<code>@localhost` here (the host of `BASE_URL`, or `MAIL_DOMAIN` when set). `scripts/smoke.sh` shows a complete example that sends one synthetic message to port 2525; or upload a saved `.eml` file: Inboxes, then Messages, then Upload .eml.
 
 The mail goes through the parser packs ([parser-packs.md](parser-packs.md)). A result whose job Checkorca does not know waits under Unmatched, where you bind it to a job or create the job from it.
 

@@ -21,7 +21,7 @@ Checkorca-CE is self-hosted by one MSP for its own staff. It reads alert mails a
 
 **Out of scope, and the operator's job:** the security of the host, Docker and the database server; TLS in front of the web app (the session cookie needs HTTPS outside `localhost`); the firewall; keeping `SECRET_KEY`, `FERNET_KEY` and the backups safe; updates of the image. A person with shell access to the server or the database password can read everything; Checkorca-CE cannot protect against that.
 
-Checkorca-CE has had the security review of its own development process (phase C11-S); it has had no independent audit or penetration test, and it makes no claim of conformity with any standard or regulation.
+A security review by the project's own development process (phase C11-S) is planned before the first release. Checkorca-CE has had no independent audit or penetration test, and it makes no claim of conformity with any standard or regulation.
 
 ## Spoofed alert mail (residual risk)
 

@@ -4,7 +4,7 @@ heartbeat), C5 (parser packs), C7 (occurrences, job states, flips) and C9
 (notification channels, their rules, notifications).
 
 Revisions c1_auth, c3_jobs, c4_ingest, c5_packs, c7_eval and c9_notify create
-them (c11_parse_skipped adds raw_message.parse_skipped); later phases add
+them (c11_ingest adds raw_message.parse_skipped and inbox.seed_data); later phases add
 their tables here. Primary keys are UUIDs, timestamps UTC.
 No table stores a secret in clear text: sessions, API tokens and webhook
 inbox tokens keep a SHA-256 hash, passwords an Argon2id hash, and stored
@@ -296,6 +296,10 @@ class Inbox(Base):
     imap_poll_seconds: Mapped[int | None]
     imap_tls: Mapped[bool | None]
     # Addresses (alerts@example.com) or whole domains (@example.com), lower case.
+    # True only for the inbox the demo seed made (phase C11-B): python -m app
+    # seed demo removes that one, never a real inbox with the same label.
+    # Not settable through the API.
+    seed_data: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     sender_allowlist: Mapped[list[str]] = mapped_column(
         ARRAY(String(254)),
         default=list,

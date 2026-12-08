@@ -35,11 +35,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Final, Literal
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import defer
 
 from app.access import SYSTEM, AccessPolicy
-from app.db.models import Client, Inbox, Job, JobResult, RawMessage, name_key
+from app.db.models import Client, Inbox, Job, RawMessage, name_key
 from app.evaluator.tick import Evaluator
 from app.ext.audit import AuditRecord, DatabaseAuditSink
 from app.ingest.receive import accept_message
@@ -441,6 +442,8 @@ async def _create(
         inbox, _ = await InboxRepository(db, context.policy).create(
             SYSTEM, kind="smtp", label=INBOX_LABEL, now=created
         )
+        # The marker reset_demo goes by; the label is only for people.
+        inbox.seed_data = True
         await db.commit()
     return inbox, made
 
@@ -618,9 +621,10 @@ async def reset_demo(
 ) -> ResetReport:
     """Remove the demo data, in one transaction, and clear demo_seeded, so
     the worker (DEV_DEMO_DATA=1) seeds it again on its next tick, relative
-    to that moment (python -m app seed demo). Only the demo clients with
-    every row of the client delete map, the demo inbox with its messages and
-    their results (the Unmatched demo mails) go; nothing else is touched.
+    to that moment (python -m app seed demo). Only the demo clients (the
+    SEED_NOTE) with every row of the client delete map, and the inbox the
+    seed marked (inbox.seed_data) with its messages and their results (the
+    Unmatched demo mails) go; nothing else is touched.
     SeedError when the host is not a seed host."""
     check_demo_host(base_url)
     report = ResetReport()
@@ -631,20 +635,22 @@ async def reset_demo(
             if locked is not None and locked.notes == SEED_NOTE:
                 await clients.delete(SYSTEM, locked)
                 report.clients += 1
-        inboxes = (
-            await db.scalars(select(Inbox).where(Inbox.label == INBOX_LABEL))
-        ).all()
-        for inbox in inboxes:
-            mail = select(RawMessage.id).where(RawMessage.inbox_id == inbox.id)
-            await db.execute(
-                delete(JobResult).where(JobResult.raw_message_id.in_(mail))
-            )
-            gone = await db.execute(
-                delete(RawMessage)
+        # The inbox the seed marked, locked; never one chosen by its label.
+        demo_inboxes = select(Inbox).where(Inbox.seed_data.is_(True))
+        for inbox in (await db.scalars(demo_inboxes.with_for_update())).all():
+            messages = RawMessageRepository(db, policy)
+            mail = (
+                select(RawMessage)
                 .where(RawMessage.inbox_id == inbox.id)
-                .returning(RawMessage.id)
+                .options(defer(RawMessage.body_zlib))
+                .order_by(RawMessage.received_at, RawMessage.id)
             )
-            report.messages += len(gone.all())
+            # One at a time, as the admin delete does: a result that was
+            # bound to a real job meanwhile takes that job's
+            # last_success_at with it, re-derived from what remains.
+            for message in (await db.scalars(mail)).all():
+                await messages.delete_with_results(SYSTEM, message)
+                report.messages += 1
             await InboxRepository(db, policy).delete(SYSTEM, inbox)
         await SettingsRepository(db, policy, secret_box).clear_demo_seeded(SYSTEM)
         await DatabaseAuditSink().record(
