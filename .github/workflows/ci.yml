@@ -11,8 +11,10 @@ name: CI
 #
 # How CI is started: a push to a feature branch never runs this workflow. For pull
 # requests the ONLY trigger is the label event, and a run does anything only for the
-# label "ci-go", which the CI request broker sets. A push to development (a merge)
-# runs the gate and then the deploy-development job. workflow_dispatch with mode=ci
+# label "ci-go", which the pull request's author sets (and removes and sets again for
+# a new commit). A push to development (a merge) runs the gate, then the
+# deploy-development job, then deploy-development-ran, which fails the run when the
+# deployment was due and did not succeed. workflow_dispatch with mode=ci
 # runs the gate by hand; mode=lock runs ONLY the lock job. Release candidates are
 # tagged by Promote - Stage.
 # pull_request (not pull_request_target) has a read-only token and no secrets.
@@ -735,7 +737,9 @@ jobs:
   compose-smoke:
     name: 9 - compose smoke test
     needs: [detect, docker-build]
-    if: needs.detect.outputs.compose_smoke == 'true' && needs.docker-build.result == 'success'
+    if: >-
+      !cancelled() && needs.detect.outputs.compose_smoke == 'true' &&
+      needs.docker-build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -820,7 +824,9 @@ jobs:
     # The image is rebuilt from the same build cache as job 8; the plan keeps the
     # SBOM a job of its own.
     needs: [detect, docker-build]
-    if: needs.detect.outputs.docker == 'true' && needs.docker-build.result == 'success'
+    if: >-
+      !cancelled() && needs.detect.outputs.docker == 'true' &&
+      needs.docker-build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -972,8 +978,14 @@ jobs:
     # Also gated on the repository variable DEPLOY_DEVELOPMENT_ENABLED, which the
     # setup broker sets when it prepares the Development runtime (dokploy_prepare):
     # until then a merge deploys nothing and pushes no image.
+    # The status check is explicit: without one the implicit success() is false as
+    # soon as any job above the gate was skipped (previous-release, until the first
+    # stable tag), and the deployment was skipped on every merge from C10-P (325363b).
+    # The gate's own result is the only test of the checks: it fails on any failed,
+    # cancelled or (STRICT) skipped check.
     needs: gate
     if: >-
+      !cancelled() && needs.gate.result == 'success' &&
       github.event_name == 'push' && github.ref == 'refs/heads/development' &&
       vars.DEPLOY_DEVELOPMENT_ENABLED == 'true'
     runs-on: ubuntu-latest
@@ -1057,6 +1069,34 @@ jobs:
             echo "- Previous image (rollback target): \`${PREVIOUS:-none}\`"
             echo "- URL: https://${DEV_HOST}/"
           } >> "${GITHUB_STEP_SUMMARY}"
+
+  deploy-development-ran:
+    name: Development deploy ran
+    # The tripwire for deploy-development: on a push to development with
+    # DEPLOY_DEVELOPMENT_ENABLED 'true' the deployment is due, so anything other
+    # than success (failed, skipped, cancelled) fails the run instead of leaving a
+    # green run that deployed nothing. !cancelled(): it runs whatever the jobs above
+    # it did, except when the whole run was cancelled (that run is not green).
+    needs: [gate, deploy-development]
+    if: >-
+      !cancelled() &&
+      github.event_name == 'push' && github.ref == 'refs/heads/development' &&
+      vars.DEPLOY_DEVELOPMENT_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - shell: bash
+        env:
+          GATE: ${{ needs.gate.result }}
+          DEPLOY: ${{ needs.deploy-development.result }}
+        run: |
+          set -euo pipefail
+          echo "gate: ${GATE}, deploy-development: ${DEPLOY}"
+          if [[ "${DEPLOY}" != "success" ]]; then
+            echo "::error::Development was not deployed for this push (gate: ${GATE}, deploy-development: ${DEPLOY}) although DEPLOY_DEVELOPMENT_ENABLED is 'true'"
+            exit 1
+          fi
 
   lock:
     name: Lock - compile and commit hashed requirements and the npm lock
@@ -1145,5 +1185,5 @@ jobs:
             echo "## Lock files committed to \`${BRANCH}\`"
             echo
             echo "- New head: \`$(git rev-parse HEAD)\`"
-            echo "- CI was NOT started. Request one run for this head with the CI request broker (label \`ci-go\`)."
+            echo "- CI was NOT started. Start one run for this head: add the label \`ci-go\` to the pull request (remove it first if it is already there)."
           } >> "${GITHUB_STEP_SUMMARY}"
