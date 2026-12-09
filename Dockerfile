@@ -46,12 +46,14 @@ COPY --from=builder /opt/venv /opt/venv
 # once Dependabot's base digest ships its fixed version: the OpenSSL packages
 # 3.5.10-1~deb13u1 (CVE-2026-124709 and the other DSA fixes), passwd and
 # login.defs 1:4.17.4-2+deb13u1 (CVE-2026-135901), libzstd1
-# 1.5.7+dfsg-1+deb13u1 (CVE-2026-124851). On 2026-12-07 the newest
-# python:3.12-slim (the pinned digest, 2026-11-24) still had the older ones.
+# 1.5.7+dfsg-1+deb13u1 (CVE-2026-124851), libc6 and libc-bin 2.41-12+deb13u6
+# (CVE-2026-84243, CVE-2026-136270). On 2026-12-07 the newest
+# python:3.12-slim (the pinned digest, 2026-11-24) still had the older ones;
+# on 2026-12-09 it still had glibc 2.41-12+deb13u5.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
         libssl3t64 openssl openssl-provider-legacy \
-        passwd login.defs libzstd1 \
+        passwd login.defs libzstd1 libc6 libc-bin \
     && rm -rf /var/lib/apt/lists/* \
     && /usr/local/bin/python -m pip uninstall -y pip
 WORKDIR /srv/checkorca
