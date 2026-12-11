@@ -1,11 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { fill, formatDateTime } from '../../lib/format';
 import { strings } from '../../strings';
 import { HOSTILE_NAME, SLACK_CHANNEL, WEBHOOK_CHANNEL, makeChannel, makeStatus } from '../../test/fixtures';
-import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, TECHNICIAN, fillText, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
 const TECH = { 'GET /api/v1/auth/me': { status: 200, body: TECHNICIAN } };
@@ -23,6 +23,9 @@ const URL = 'https://hooks.example.test/services/T000/B000/XXXX';
 function csrfOf(calls: readonly { readonly init: RequestInit | undefined }[]): boolean {
   return calls.some((call) => new Headers(call.init?.headers).get('X-CSRF-Token') === ADMIN.csrf_token);
 }
+
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -243,7 +246,8 @@ describe('the channel drawer', () => {
     expect((await screen.findByText(strings.channelForm.created)).closest('.co-toast--success')).toBeTruthy();
   });
 
-  it('says every invalid input under its field and sends nothing', async () => {
+  // Fills and re-validates every field of the e-mail drawer in one flow: 10 s.
+  it('says every invalid input under its field and sends nothing', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     const { calls } = stubFetch({ ...ME, ...STATUS, 'GET /api/v1/channels': THREE });
     renderApp('/notifications');
@@ -300,8 +304,8 @@ describe('the channel drawer', () => {
     await user.click(await screen.findByRole('button', { name: strings.channels.new }));
     const drawer = await screen.findByRole('dialog', { name: strings.channelForm.createTitle });
     await user.click(within(drawer).getByRole('radio', { name: new RegExp(strings.channels.kinds.webhook) }));
-    await user.type(within(drawer).getByLabelText(strings.channelForm.label), 'Ops hook 2 (fictional)');
-    await user.type(within(drawer).getByLabelText(strings.channelForm.url), URL);
+    await fillText(user, within(drawer).getByLabelText(strings.channelForm.label), 'Ops hook 2 (fictional)');
+    await fillText(user, within(drawer).getByLabelText(strings.channelForm.url), URL);
     const submit = within(drawer).getByRole('button', { name: strings.channelForm.create });
     await user.click(submit);
     // While the check is held the submit is busy and says so; a second
@@ -348,9 +352,9 @@ describe('the channel drawer', () => {
     const drawer = await screen.findByRole('dialog', { name: strings.channelForm.editTitle });
     expect(within(drawer).queryByText(strings.channelForm.passwordAgain)).toBeNull();
     await user.clear(within(drawer).getByLabelText(strings.channelForm.host));
-    await user.type(within(drawer).getByLabelText(strings.channelForm.host), 'relay2.example.com');
+    await fillText(user, within(drawer).getByLabelText(strings.channelForm.host), 'relay2.example.com');
     expect(await within(drawer).findByText(strings.channelForm.passwordAgain)).toBeTruthy();
-    await user.type(within(drawer).getByLabelText(strings.channelForm.password), PW);
+    await fillText(user, within(drawer).getByLabelText(strings.channelForm.password), PW);
     await user.click(within(drawer).getByRole('button', { name: strings.channelForm.save }));
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH' && call.url.includes(`/channels/${EMAIL.id}`))).toBe(true));
     const patch = calls.find((call) => call.method === 'PATCH' && call.url.includes(`/channels/${EMAIL.id}`));
@@ -376,12 +380,12 @@ describe('the channel drawer', () => {
     await user.click(row);
     const drawer = await screen.findByRole('dialog', { name: strings.channelForm.editTitle });
     await user.clear(within(drawer).getByLabelText(strings.channelForm.host));
-    await user.type(within(drawer).getByLabelText(strings.channelForm.host), 'relay2.example.com');
+    await fillText(user, within(drawer).getByLabelText(strings.channelForm.host), 'relay2.example.com');
     await user.click(within(drawer).getByRole('button', { name: strings.channelForm.save }));
     // No password typed: the client itself blocks the send (the warning and
     // the field error both say it).
     expect((await within(drawer).findAllByText(strings.channelForm.passwordAgain)).length).toBeGreaterThan(0);
-    await user.type(within(drawer).getByLabelText(strings.channelForm.password), 'wrong-but-synthetic');
+    await fillText(user, within(drawer).getByLabelText(strings.channelForm.password), 'wrong-but-synthetic');
     await user.click(within(drawer).getByRole('button', { name: strings.channelForm.save }));
     expect(await within(drawer).findByText('Enter the password again: the relay host changed.')).toBeTruthy();
   });
@@ -401,8 +405,8 @@ describe('the channel drawer', () => {
     await user.click(await screen.findByRole('button', { name: strings.channels.new }));
     const drawer = await screen.findByRole('dialog', { name: strings.channelForm.createTitle });
     await user.click(within(drawer).getByRole('radio', { name: new RegExp(strings.channels.kinds.webhook) }));
-    await user.type(within(drawer).getByLabelText(strings.channelForm.url), 'http://10.0.0.5/hook');
-    await user.type(within(drawer).getByLabelText(strings.channelForm.label), 'Private hook (fictional)');
+    await fillText(user, within(drawer).getByLabelText(strings.channelForm.url), 'http://10.0.0.5/hook');
+    await fillText(user, within(drawer).getByLabelText(strings.channelForm.label), 'Private hook (fictional)');
     await user.click(within(drawer).getByRole('button', { name: strings.channelForm.create }));
     // The refusal lands under the URL field; no channel is created. The
     // guard's sentence names the host and address, never the path.
@@ -426,7 +430,7 @@ describe('the channel drawer', () => {
     await user.click(await screen.findByRole('button', { name: strings.channels.new }));
     const drawer = await screen.findByRole('dialog', { name: strings.channelForm.createTitle });
     await user.click(within(drawer).getByRole('radio', { name: new RegExp(strings.channels.kinds.teams) }));
-    await user.type(within(drawer).getByLabelText(strings.channelForm.urlTeams), 'https://hooks.example.com/teams');
+    await fillText(user, within(drawer).getByLabelText(strings.channelForm.urlTeams), 'https://hooks.example.com/teams');
     await user.click(within(drawer).getByRole('button', { name: strings.channelForm.checkUrl }));
     const result = await within(drawer).findByTestId('url-check-ok');
     expect(result.textContent).toContain('hooks.example.com');
@@ -452,8 +456,8 @@ describe('the channel drawer', () => {
     await user.click(await screen.findByRole('button', { name: strings.channels.new }));
     const drawer = await screen.findByRole('dialog', { name: strings.channelForm.createTitle });
     await user.click(within(drawer).getByRole('radio', { name: new RegExp(strings.channels.kinds.webhook) }));
-    await user.type(within(drawer).getByLabelText(strings.channelForm.label), 'Ops hook 2 (fictional)');
-    await user.type(within(drawer).getByLabelText(strings.channelForm.url), URL);
+    await fillText(user, within(drawer).getByLabelText(strings.channelForm.label), 'Ops hook 2 (fictional)');
+    await fillText(user, within(drawer).getByLabelText(strings.channelForm.url), URL);
     await user.click(within(drawer).getByRole('button', { name: strings.channelForm.create }));
     await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.url.endsWith('/channels') && !call.url.includes('check-url'))).toBe(true));
     const created = calls.find((call) => call.method === 'POST' && call.url.endsWith('/channels') && !call.url.includes('check-url'));

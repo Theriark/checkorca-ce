@@ -2,7 +2,8 @@
  * /settings, admin only: the daily digest (digest_time_local,
  * digest_timezone, reminder_24h) and retention (RetentionCard). The digest
  * time is a 24-hour local time, the zone an IANA name behind a searchable
- * select; each card saves only what changed in it. Users and API tokens, the
+ * select; each card saves only what changed in it. Users and API tokens
+ * have their own sub-pages behind the Settings sub-navigation (C11-F); the
  * Edition and the Licences arrive in a later phase and the last card lists
  * them.
  */
@@ -22,6 +23,7 @@ import { PageHeader } from '../shared/PageHeader';
 import { errorSentence } from '../shared/errors';
 import { digestServerErrors, initialDigestState, toDigestPatch, validateDigest, type DigestFormErrors, type DigestFormState } from './digestForm';
 import { RetentionCard } from './RetentionCard';
+import { SettingsNav } from './SettingsNav';
 import { ZoneSelect } from './ZoneSelect';
 import { useDigestSettings, useUpdateDigestSettings } from '../notifications/queries';
 import '../features.css';
@@ -80,6 +82,7 @@ export function SettingsPage() {
   return (
     <div className="co-page">
       <PageHeader icon={Settings} title={copy.title} lead={copy.lead} />
+      <SettingsNav />
       {settings.isPending ? (
         <SkeletonGroup className="co-stack">
           <Skeleton height={280} radius="md" />

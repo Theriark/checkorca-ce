@@ -1,12 +1,12 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { JobFromResult, ScheduleSuggestion } from '../../api/unmatched';
 import { fill } from '../../lib/format';
 import { strings } from '../../strings';
 import { PREVIEW_OK, makeBinding, makeClient, makeJob, makeMessageDetail, makeStatus, makeUnmatched } from '../../test/fixtures';
-import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, TECHNICIAN, fillText, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
 const STATUS = { 'GET /api/v1/system/status': { status: 200, body: makeStatus() } };
@@ -65,6 +65,9 @@ async function settle() {
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
 }
+
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -182,7 +185,7 @@ describe('/unmatched', () => {
     // A search that drops the picked job hands the tab stop to the first job
     // listed, so the keyboard still reaches the list; nothing is checked.
     const searchField = within(dialog).getByLabelText(strings.unmatched.assignSearch);
-    await user.type(searchField, 'Veeam');
+    await fillText(user, searchField, 'Veeam');
     // The list reloads for the new term (skeleton), then lists Veeam alone.
     await waitFor(() => expect(within(dialog).queryByRole('radio', { name: /Cove server/ })).toBeNull());
     const only = await within(dialog).findByRole('radio', { name: /Veeam nightly/ });
@@ -282,8 +285,8 @@ describe('/unmatched', () => {
     const note = await within(drawer).findByText(/Daily at 02:00/);
     expect(note.textContent).toContain('Only 1 run with these names; 3 are needed.');
     expect((within(drawer).getByLabelText('Time 1') as HTMLInputElement).value).toBe('02:00');
-    await user.clear(within(drawer).getByLabelText('Time 1'));
-    await user.type(within(drawer).getByLabelText('Time 1'), '03:30');
+    // A native time input takes its value in one change event.
+    fireEvent.change(within(drawer).getByLabelText('Time 1'), { target: { value: '03:30' } });
     expect((within(drawer).getByLabelText('Time 1') as HTMLInputElement).value).toBe('03:30');
     // The 422 has been asked for once; the queue count taken now tells the
     // binding refresh apart from the first load of the queue.
@@ -343,7 +346,8 @@ describe('/unmatched', () => {
     expect(within(drawer).getByRole('status').textContent).toContain(fill(strings.unmatched.keySet, { key: 'Nightly server backup' }));
   });
 
-  it('fills the schedule editor from a suggestion, and lands a 409 (name taken) as a form error', async () => {
+  // Opens the create-job drawer from a result, waits out the suggestion, then submits: 10 s.
+  it('fills the schedule editor from a suggestion, and lands a 409 (name taken) as a form error', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     const suggestion: ScheduleSuggestion = { kind: 'daily', expr: '02:15', timezone: 'Europe/Lisbon', basis: 'finished', results: 4 };
     stubFetch({

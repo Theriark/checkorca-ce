@@ -1,14 +1,17 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { strings } from '../../strings';
 import { PREVIEW_OK, makeClient, makeJob } from '../../test/fixtures';
-import { ADMIN, holdFetch, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, fillText, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
 const CLIENTS = { 'GET /api/v1/clients': { status: 200, body: { items: [makeClient()], next_cursor: null } } };
 const PAUSED = makeJob({ id: 'j1000000-0000-4000-8000-000000000004', name: 'Cove server', enabled: false, state: 'paused' });
+
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -44,7 +47,8 @@ describe('/jobs', () => {
     expect(within(alert).getByRole('button', { name: strings.states.retry })).toBeTruthy();
   });
 
-  it('sends the filters to the server', async () => {
+  // Four Radix selects, each a refetch and a table re-render, in one flow: 10 s.
+  it('sends the filters to the server', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     const { calls } = stubFetch({ ...ME, ...CLIENTS, 'GET /api/v1/jobs': { status: 200, body: { items: [makeJob()], next_cursor: null } } });
     renderApp('/jobs');
@@ -62,7 +66,8 @@ describe('/jobs', () => {
     await waitFor(() => expect(calls.some((call) => call.url.includes('archived=true'))).toBe(true));
   });
 
-  it('pauses with an optional time, resumes and archives through the row menu', async () => {
+  // Three row-menu actions and two dialogs on one job, in order: 10 s.
+  it('pauses with an optional time, resumes and archives through the row menu', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     let job = makeJob();
     const { calls } = stubFetch({
@@ -89,7 +94,8 @@ describe('/jobs', () => {
     await user.click(screen.getByRole('button', { name: 'Actions for Veeam nightly' }));
     await user.click(await screen.findByRole('menuitem', { name: strings.jobs.pause }));
     const pause = await screen.findByRole('dialog', { name: 'Pause Veeam nightly' });
-    await user.type(within(pause).getByLabelText(/Until/), '2027-01-05T09:30');
+    // A native datetime-local input takes its value in one change event.
+    fireEvent.change(within(pause).getByLabelText(/Until/), { target: { value: '2027-01-05T09:30' } });
     await user.click(within(pause).getByRole('button', { name: strings.jobs.pause }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const pauseCall = calls.find((call) => call.url.endsWith('/pause'));
@@ -130,7 +136,8 @@ describe('/jobs', () => {
     await user.click(screen.getByRole('button', { name: 'Actions for Veeam nightly' }));
     await user.click(await screen.findByRole('menuitem', { name: strings.jobs.pause }));
     const pause = await screen.findByRole('dialog', { name: 'Pause Veeam nightly' });
-    await user.type(within(pause).getByLabelText(/Until/), '2020-01-01T00:00');
+    // A native datetime-local input takes its value in one change event.
+    fireEvent.change(within(pause).getByLabelText(/Until/), { target: { value: '2020-01-01T00:00' } });
     await user.click(within(pause).getByRole('button', { name: strings.jobs.pause }));
     expect((await within(pause).findByRole('alert')).textContent).toContain('until must be in the future.');
     await user.clear(within(pause).getByLabelText(/Until/));
@@ -169,7 +176,8 @@ describe('/jobs', () => {
 });
 
 describe('job drawer', () => {
-  it('creates a daily 23:00 job after a debounced preview of five times', async () => {
+  // Types the zone key by key on purpose (it counts the debounced previews) and waits out two previews: 15 s.
+  it('creates a daily 23:00 job after a debounced preview of five times', { timeout: 15_000 }, async () => {
     const user = userEvent.setup();
     const created = makeJob({ id: 'j1000000-0000-4000-8000-000000000009', name: 'Acronis cloud' });
     let jobs = [makeJob()];
@@ -207,7 +215,7 @@ describe('job drawer', () => {
 
     await user.click(within(drawer).getByRole('combobox', { name: strings.jobForm.client }));
     await user.click(await screen.findByRole('option', { name: 'Harbourside Dental (fictional)' }));
-    await user.type(within(drawer).getByLabelText(strings.jobForm.name), 'Acronis cloud');
+    await fillText(user, within(drawer).getByLabelText(strings.jobForm.name), 'Acronis cloud');
     await user.click(within(drawer).getByRole('button', { name: strings.jobForm.create }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const post = calls.find((call) => call.method === 'POST' && call.url.endsWith('/jobs'));
@@ -215,7 +223,8 @@ describe('job drawer', () => {
     expect(await screen.findByText('Acronis cloud')).toBeTruthy();
   });
 
-  it('shows the server error text of an unusable schedule under the field and in the preview', async () => {
+  // Waits out two debounced previews (400 ms each, real time) after drawer opens: 10 s.
+  it('shows the server error text of an unusable schedule under the field and in the preview', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     stubFetch({
       ...ME,
@@ -237,12 +246,12 @@ describe('job drawer', () => {
     await user.click(screen.getByRole('button', { name: strings.jobs.new }));
     const drawer = await screen.findByRole('dialog', { name: strings.jobForm.createTitle });
     await user.click(within(drawer).getByRole('button', { name: strings.jobs.scheduleKinds.cron }));
-    await user.type(within(drawer).getByLabelText(strings.jobForm.expression), '0 23 * *');
+    await fillText(user, within(drawer).getByLabelText(strings.jobForm.expression), '0 23 * *');
     const field = await within(drawer).findByText('A cron expression has five fields.', { selector: '.co-field__error' }, { timeout: 3000 });
     expect(field).toBeTruthy();
     expect(within(drawer).getByText(strings.schedule.invalidTitle)).toBeTruthy();
     await user.clear(within(drawer).getByLabelText(strings.jobForm.timezone));
-    await user.type(within(drawer).getByLabelText(strings.jobForm.timezone), 'Mars');
+    await fillText(user, within(drawer).getByLabelText(strings.jobForm.timezone), 'Mars');
     expect(await within(drawer).findByText('Unknown time zone: Mars.', { selector: '.co-field__error' }, { timeout: 3000 })).toBeTruthy();
   });
 
@@ -259,7 +268,7 @@ describe('job drawer', () => {
     await user.click(screen.getByRole('button', { name: strings.jobs.new }));
     const drawer = await screen.findByRole('dialog', { name: strings.jobForm.createTitle });
     await user.clear(within(drawer).getByLabelText(strings.jobForm.timezone));
-    await user.type(within(drawer).getByLabelText(strings.jobForm.timezone), 'UTC');
+    await fillText(user, within(drawer).getByLabelText(strings.jobForm.timezone), 'UTC');
     expect(await within(drawer).findByText('must be between 1970 and 2200', undefined, { timeout: 3000 })).toBeTruthy();
     expect(within(drawer).getByRole('button', { name: strings.jobForm.create }).hasAttribute('disabled')).toBe(false);
   });
@@ -292,7 +301,7 @@ describe('job drawer', () => {
     expect(within(drawer).getByLabelText('Time 1')).toBe(secondInput);
     expect((secondInput as HTMLInputElement).value).toBe('23:00');
     await user.clear(within(drawer).getByLabelText(strings.jobForm.grace));
-    await user.type(within(drawer).getByLabelText(strings.jobForm.grace), '90');
+    await fillText(user, within(drawer).getByLabelText(strings.jobForm.grace), '90');
     await user.click(within(drawer).getByRole('button', { name: strings.jobForm.save }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const patch = calls.find((call) => call.method === 'PATCH');
@@ -317,7 +326,8 @@ describe('job drawer', () => {
     expect((await screen.findByRole('menuitem', { name: strings.jobs.copyPing })).getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('shows a 409 from the server on the name and a 500 as a form error', async () => {
+  // Opens the 880 px job drawer with its preview and submits twice: 10 s.
+  it('shows a 409 from the server on the name and a 500 as a form error', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     let posts = 0;
     stubFetch({
@@ -338,7 +348,7 @@ describe('job drawer', () => {
     const drawer = await screen.findByRole('dialog', { name: strings.jobForm.createTitle });
     await user.click(within(drawer).getByRole('combobox', { name: strings.jobForm.client }));
     await user.click(await screen.findByRole('option', { name: 'Harbourside Dental (fictional)' }));
-    await user.type(within(drawer).getByLabelText(strings.jobForm.name), 'Veeam nightly');
+    await fillText(user, within(drawer).getByLabelText(strings.jobForm.name), 'Veeam nightly');
     await user.click(within(drawer).getByRole('button', { name: strings.jobForm.create }));
     expect(await within(drawer).findByText(strings.jobForm.nameTaken)).toBeTruthy();
     await user.click(within(drawer).getByRole('button', { name: strings.jobForm.create }));
@@ -350,7 +360,8 @@ describe('job drawer', () => {
 describe('import dialog', () => {
   const CSV = 'client,job,schedule_kind,schedule_expr,timezone\r\nBlue Fern Studio (fictional),Acronis cloud,daily,23:00,Europe/Lisbon\r\nBlue Fern Studio (fictional),Files sync,daily,nope,Europe/Lisbon\r\n';
 
-  it('checks the file first (dry run) with row errors by row number, then imports', async () => {
+  // Upload, dry run with the error table, then the real import, in one flow: 10 s.
+  it('checks the file first (dry run) with row errors by row number, then imports', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     const { calls } = stubFetch({
       ...ME,

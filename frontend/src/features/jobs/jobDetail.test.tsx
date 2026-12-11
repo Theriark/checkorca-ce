@@ -1,11 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { fill, formatDateTime } from '../../lib/format';
 import { strings } from '../../strings';
 import { HOSTILE_JOB, HOSTILE_NAME, OCCURRENCES, makeClient, makeFlip, makeJob, makeMessageDetail, makeOccurrence, makeStatus } from '../../test/fixtures';
-import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
 import { expectStaleNote } from '../../test/staleNote';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
@@ -65,6 +65,9 @@ async function settle(ms = 50) {
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
 }
+
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
 
 afterEach(() => {
   vi.unstubAllGlobals();

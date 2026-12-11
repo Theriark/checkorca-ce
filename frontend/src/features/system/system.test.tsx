@@ -1,12 +1,15 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { strings } from '../../strings';
 import { STALE_STATUS, makeStatus } from '../../test/fixtures';
-import { ADMIN, TECHNICIAN, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, TECHNICIAN, renderApp, stubFetch, warmUpApp } from '../../test/render';
 import { expectStaleNote } from '../../test/staleNote';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
+
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
 
 afterEach(() => {
   vi.unstubAllGlobals();
