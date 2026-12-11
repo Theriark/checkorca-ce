@@ -83,7 +83,7 @@ def normalise(expr: str) -> str:
     line = " ".join(_single_ranges(field) for field in fields)
     try:
         _CRONITER(line, _CHECK_START, max_years_between_matches=1)
-    except (ArithmeticError, LookupError, TypeError, ValueError):
+    except ArithmeticError, LookupError, TypeError, ValueError:
         raise CronSyntaxError(
             "Not a valid cron expression: check each of the five fields."
         ) from None

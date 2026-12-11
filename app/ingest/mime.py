@@ -69,7 +69,7 @@ def header_value(value: object) -> str:
     text = _FOLD.sub(" ", str(value))[:MAX_DECODED_INPUT]
     try:
         text = str(make_header(decode_header(text)))
-    except (HeaderParseError, LookupError, UnicodeError, ValueError):
+    except HeaderParseError, LookupError, UnicodeError, ValueError:
         pass
     return clean_text(_LINE_BREAK.sub(" ", text))
 

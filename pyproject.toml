@@ -7,7 +7,7 @@ name = "checkorca-ce"
 version = "27.0.0"
 description = "Self-hosted backup and job-status monitor for small MSPs (Community Edition)."
 readme = "README.md"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.14,<3.15"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE"]
 # Runtime dependencies live in requirements.in (one source, compiled into the
@@ -39,18 +39,26 @@ exclude_also = ["if __name__ == .__main__.:"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py312"
+target-version = "py314"
 extend-exclude = ["frontend"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+# Python 3.14 evaluates annotations lazily (PEP 649), so UP037 drops the quotes
+# of forward references. C11-P0 applied that rewrite everywhere except the
+# three core packages, which keep their quoted annotations unchanged.
+[tool.ruff.lint.per-file-ignores]
+"app/schedule/**" = ["UP037"]
+"app/evaluator/**" = ["UP037"]
+"app/parsers/**" = ["UP037"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "evaluator_runner", "helpers", "reference", "tools"]
 known-third-party = ["alembic"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.14"
 files = ["app"]
 warn_unused_configs = true
 warn_return_any = true

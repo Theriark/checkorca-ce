@@ -189,7 +189,7 @@ class ImapPoller:
 
     def __init__(
         self,
-        context: "WorkerContext",
+        context: WorkerContext,
         *,
         connector: MailboxConnector | None = None,
         scan_seconds: float = SCAN_SECONDS,
@@ -201,7 +201,7 @@ class ImapPoller:
         self._due: dict[uuid.UUID, float] = {}
         self._task: asyncio.Task[None] | None = None
 
-    async def start(self, context: "WorkerContext") -> None:
+    async def start(self, context: WorkerContext) -> None:
         self._task = asyncio.create_task(self._run(), name="imap poller")
 
     async def stop(self) -> None:
@@ -289,7 +289,7 @@ class ImapPoller:
                         received_at=self.context.clock.now(),
                     )
                     await db.commit()
-            except (MessageRefused, MessageTooLarge):
+            except MessageRefused, MessageTooLarge:
                 counts["refused"] += 1
             except Exception as error:
                 # Left unseen: the next poll fetches it again.

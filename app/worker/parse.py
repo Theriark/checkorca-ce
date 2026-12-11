@@ -103,7 +103,7 @@ class ParseHook:
         self.batch = batch
         self.budget = budget
 
-    async def __call__(self, context: "WorkerContext", now: datetime) -> None:
+    async def __call__(self, context: WorkerContext, now: datetime) -> None:
         stop_at = context.clock.monotonic() + self.budget
         async with context.sessionmaker() as db:
             await PackRepository(db, context.policy).sync_builtin(
@@ -122,7 +122,7 @@ class ParseHook:
 
     async def parse_next(
         self,
-        context: "WorkerContext",
+        context: WorkerContext,
         packs: Sequence[Pack],
         matcher: Matcher,
         now: datetime,
@@ -157,7 +157,7 @@ class ParseHook:
 
 async def store_outcome(
     db: AsyncSession,
-    context: "WorkerContext",
+    context: WorkerContext,
     message: RawMessage,
     outcome: Outcome,
     matcher: Matcher,

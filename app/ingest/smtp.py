@@ -86,7 +86,7 @@ class InboxHandler:
     """The aiosmtpd hooks: the rate limit at MAIL, inbox codes at RCPT, the
     store at DATA."""
 
-    def __init__(self, context: "WorkerContext", limiter: RateLimiter) -> None:
+    def __init__(self, context: WorkerContext, limiter: RateLimiter) -> None:
         self.context = context
         self.limiter = limiter
         self.domain = context.settings.inbox_domain.lower()
@@ -193,7 +193,7 @@ class _Session(SMTP):
         self,
         handler: InboxHandler,
         *,
-        sessions: set["_Session"],
+        sessions: set[_Session],
         max_sessions: int,
         max_per_source: int,
         **options: Any,
@@ -263,7 +263,7 @@ class SmtpReceiver:
 
     def __init__(
         self,
-        context: "WorkerContext",
+        context: WorkerContext,
         *,
         host: str = "0.0.0.0",
         port: int | None = None,
@@ -281,7 +281,7 @@ class SmtpReceiver:
         self._server: asyncio.Server | None = None
         self._sessions: set[_Session] = set()
 
-    async def start(self, context: "WorkerContext") -> None:
+    async def start(self, context: WorkerContext) -> None:
         tls = tls_context(context.settings)
         loop = asyncio.get_running_loop()
 

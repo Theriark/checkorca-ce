@@ -233,7 +233,7 @@ class RetentionPurge:
         self.policy = policy or RetainBySettings()
         self.last_day: date | None = None
 
-    async def __call__(self, context: "WorkerContext", now: datetime) -> None:
+    async def __call__(self, context: WorkerContext, now: datetime) -> None:
         day = now.date()
         if self.last_day == day:
             return

@@ -49,11 +49,11 @@ class Principal:
     scope: TokenScope | None = None
 
     @classmethod
-    def for_user(cls, user_id: UUID, role: Role) -> "Principal":
+    def for_user(cls, user_id: UUID, role: Role) -> Principal:
         return cls(kind="user", id=user_id, role=role)
 
     @classmethod
-    def for_token(cls, token_id: UUID, scope: TokenScope) -> "Principal":
+    def for_token(cls, token_id: UUID, scope: TokenScope) -> Principal:
         return cls(kind="token", id=token_id, scope=scope)
 
     @property

@@ -1,5 +1,5 @@
 # Tools of the CI lock job (pip-compile), installed with --require-hashes on
-# Python 3.12. Wheels only; hashes from PyPI. Dependabot updates this file.
+# Python 3.14. Wheels only; hashes from PyPI. Dependabot updates this file.
 build==1.6.1 \
     --hash=sha256:ecd351a4be9d35a9eaaba244a7687143c9c7d4aea6ac964e7e7ddab20cbcf4e7
 click==8.5.1 \

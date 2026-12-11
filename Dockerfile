@@ -11,7 +11,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # 2. Python packages from the hashed runtime lock, and THIRD_PARTY_NOTICES.
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
+FROM python:3.14-slim@sha256:38252129834048ebaf378a26f982717f92dc6328708291e8638eb3d9c5940e58 AS builder
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
 RUN python -m venv /opt/venv
@@ -27,12 +27,12 @@ RUN /opt/venv/bin/pip install --require-hashes --no-deps -r /tmp/requirements.tx
 RUN --mount=type=bind,source=tools/third_party_notices.py,target=/mnt/third_party_notices.py \
     --mount=type=bind,from=frontend,source=/build,target=/mnt/frontend \
     /opt/venv/bin/python /mnt/third_party_notices.py \
-        --site-packages /opt/venv/lib/python3.12/site-packages \
+        --site-packages /opt/venv/lib/python3.14/site-packages \
         --frontend /mnt/frontend \
         --output /THIRD_PARTY_NOTICES
 
 # 3. Runtime: no build tools, uid 10001.
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.14-slim@sha256:38252129834048ebaf378a26f982717f92dc6328708291e8638eb3d9c5940e58
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -43,17 +43,14 @@ RUN groupadd --system --gid 10001 checkorca \
 COPY --from=builder /opt/venv /opt/venv
 # Debian security fixes the pinned base image does not carry yet (found by the
 # grype scan of ci.yml), and no pip in the runtime image. Drop each package
-# once Dependabot's base digest ships its fixed version: the OpenSSL packages
-# 3.5.10-1~deb13u1 (CVE-2026-124709 and the other DSA fixes), passwd and
-# login.defs 1:4.17.4-2+deb13u1 (CVE-2026-135901), libzstd1
-# 1.5.7+dfsg-1+deb13u1 (CVE-2026-124851), libc6 and libc-bin 2.41-12+deb13u6
-# (CVE-2026-84243, CVE-2026-136270). On 2026-12-07 the newest
-# python:3.12-slim (the pinned digest, 2026-11-24) still had the older ones;
-# on 2026-12-09 it still had glibc 2.41-12+deb13u5.
+# once Dependabot's base digest ships its fixed version: passwd and login.defs
+# 1:4.17.4-2+deb13u1 (CVE-2026-135901). The pinned python:3.14-slim
+# (CPython 3.14.11, 2026-12-08) already carries the OpenSSL, libzstd1 and
+# glibc fixes this line used to upgrade; on 2026-12-11 it still had passwd
+# and login.defs 1:4.17.4-2.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
-        libssl3t64 openssl openssl-provider-legacy \
-        passwd login.defs libzstd1 libc6 libc-bin \
+        passwd login.defs \
     && rm -rf /var/lib/apt/lists/* \
     && /usr/local/bin/python -m pip uninstall -y pip
 WORKDIR /srv/checkorca

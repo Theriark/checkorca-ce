@@ -95,7 +95,7 @@ class Settings(BaseSettings):
         for key in keys:
             try:
                 raw = base64.urlsafe_b64decode(key.encode())
-            except (binascii.Error, ValueError):
+            except binascii.Error, ValueError:
                 raw = b""
             if len(raw) != 32:
                 raise ValueError(
@@ -179,7 +179,7 @@ def known_secrets(settings: Settings) -> list[str]:
             values.append(secret.get_secret_value())
     try:
         password = make_url(settings.database_url.get_secret_value()).password
-    except (ArgumentError, ValueError):
+    except ArgumentError, ValueError:
         password = None
     if password:
         values.append(str(password))

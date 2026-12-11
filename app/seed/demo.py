@@ -391,7 +391,7 @@ class DemoReport:
     reason: str = ""
 
 
-async def _keep_alive(context: "WorkerContext") -> None:
+async def _keep_alive(context: WorkerContext) -> None:
     """Write the heartbeat again (real time): the seed runs inside one tick
     and /readyz wants a heartbeat younger than 3 minutes."""
     async with context.sessionmaker() as db:
@@ -409,7 +409,7 @@ async def _keep_alive(context: "WorkerContext") -> None:
 
 
 async def _create(
-    context: "WorkerContext", plan: Sequence[DemoJob], created: datetime
+    context: WorkerContext, plan: Sequence[DemoJob], created: datetime
 ) -> tuple[Inbox, dict[int, Job]] | None:
     """The clients, jobs and inbox, in one transaction; None when demo
     clients exist already (an interrupted earlier seed)."""
@@ -449,7 +449,7 @@ async def _create(
 
 
 async def _deliver(
-    context: "WorkerContext",
+    context: WorkerContext,
     inbox: Inbox,
     jobs: dict[int, Job],
     events: Sequence[Event],
@@ -484,7 +484,7 @@ async def _deliver(
 
 
 async def _replay(
-    context: "WorkerContext",
+    context: WorkerContext,
     inbox: Inbox,
     jobs: dict[int, Job],
     events: Sequence[Event],
@@ -537,7 +537,7 @@ def check_demo_host(base_url: str) -> None:
         ) from None
 
 
-async def seed_demo(context: "WorkerContext", now: datetime) -> DemoReport:
+async def seed_demo(context: WorkerContext, now: datetime) -> DemoReport:
     """Seed the demo data once (see the module text). SeedError when the
     host is not a seed host."""
     check_demo_host(context.settings.base_url)
@@ -680,7 +680,7 @@ class DemoSeedHook:
             self.logged = reason
             logger.log(level, text, *args)
 
-    async def __call__(self, context: "WorkerContext", now: datetime) -> None:
+    async def __call__(self, context: WorkerContext, now: datetime) -> None:
         if not context.settings.dev_demo_data:
             return
         try:

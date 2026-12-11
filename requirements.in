@@ -1,5 +1,5 @@
 # Direct runtime dependencies (dev-work-plan C0-P1, rnd-report-2 5.1). The lock
-# job (ci.yml, mode=lock) compiles them on Python 3.12 into the hashed
+# job (ci.yml, mode=lock) compiles them on Python 3.14 into the hashed
 # requirements.txt. Lower bounds only where the plan pins nothing: the lock pins
 # exact versions and hashes. Licences: docs/licences.md.
 fastapi
