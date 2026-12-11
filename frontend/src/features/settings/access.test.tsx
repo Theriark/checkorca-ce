@@ -8,7 +8,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TokenOut, UserOut } from '../../api/users';
 import { strings } from '../../strings';
 import { makeStatus } from '../../test/fixtures';
-import { ADMIN, TECHNICIAN, fillText, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
+import { ADMIN, TECHNICIAN, fillText, holdFetch, renderApp, renderWithProviders, stubFetch, warmUpApp } from '../../test/render';
+import { TokenDialog } from './TokenDialog';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
 const STATUS = { 'GET /api/v1/system/status': { status: 200, body: makeStatus() } };
@@ -46,6 +47,29 @@ beforeAll(warmUpApp);
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+/** Holds every request whose method and URL match until the returned
+ *  function is called (holdFetch holds by URL only). */
+function holdRequest(method: string, fragment: string): () => void {
+  const inner = globalThis.fetch;
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if ((init?.method ?? 'GET').toUpperCase() === method && url.includes(fragment)) {
+      await gate;
+    }
+    return inner(input, init);
+  });
+  return release;
+}
+
+/** Everything the mutation cache holds, as one string. */
+function mutationCacheText(queryClient: QueryClient): string {
+  return JSON.stringify(queryClient.getMutationCache().getAll().map((mutation) => ({ state: mutation.state, variables: mutation.state.variables })));
+}
 
 async function openMenu(user: ReturnType<typeof userEvent.setup>, email: string) {
   await user.click(await screen.findByRole('button', { name: `Actions for ${email}` }));
@@ -85,6 +109,10 @@ describe('/settings/users', () => {
     expect(screen.getByText('4 users')).toBeTruthy();
     const row = (email: string) => within(table).getByText(email).closest('tr') as HTMLElement;
     expect(within(row(SELF.email)).getByText(strings.users.you)).toBeTruthy();
+    // Long addresses are cut by CSS only: the text node and the title keep the whole address.
+    const email = within(row(TECH.email)).getByText(TECH.email);
+    expect(email.getAttribute('title')).toBe(TECH.email);
+    expect(email.className).toContain('co-user-cell__email');
     expect(within(row(SELF.email)).getByText(strings.users.roles.admin)).toBeTruthy();
     expect(within(row(TECH.email)).getByText(strings.users.roles.technician)).toBeTruthy();
     expect(within(row(TECH.email)).getByText(strings.users.states.active)).toBeTruthy();
@@ -279,6 +307,57 @@ describe('/settings/users', () => {
   });
 });
 
+describe('/settings/users secrets', () => {
+  it('keeps the initial password out of the mutation cache after Add user closes', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const created = makeUser({ id: 'u1000000-0000-4000-8000-000000000010', email: 'new.tech@example.com' });
+    stubFetch({ ...ME, ...STATUS, 'GET /api/v1/users': { status: 200, body: USERS }, 'POST /api/v1/users': { status: 201, body: created } });
+    renderApp('/settings/users', undefined, queryClient);
+    await screen.findByText(TECH.email);
+    await user.click(screen.getAllByRole('button', { name: strings.users.add })[0] as HTMLElement);
+    const dialog = await screen.findByRole('dialog', { name: strings.users.addTitle });
+    await fillText(user, within(dialog).getByLabelText(strings.users.email), created.email);
+    await fillText(user, within(dialog).getByLabelText(strings.users.initialPassword), PW_INITIAL);
+    await user.click(within(dialog).getByRole('button', { name: strings.users.create }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(mutationCacheText(queryClient)).not.toContain(PW_INITIAL);
+    expect(JSON.stringify(queryClient.getQueryCache().getAll().map((query) => query.state.data))).not.toContain(PW_INITIAL);
+  });
+
+  it('keeps a new password out of the mutation cache after Set a new password closes', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    stubFetch({ ...ME, ...STATUS, 'GET /api/v1/users': { status: 200, body: USERS }, [`PATCH /api/v1/users/${TECH.id}`]: { status: 200, body: TECH } });
+    renderApp('/settings/users', undefined, queryClient);
+    await user.click(within(await openMenu(user, TECH.email)).getByRole('menuitem', { name: strings.users.setPassword }));
+    const dialog = await screen.findByRole('dialog', { name: `Set a new password for ${TECH.email}` });
+    await fillText(user, within(dialog).getByLabelText(strings.users.newPassword), PW_INITIAL);
+    await user.click(within(dialog).getByRole('button', { name: strings.users.passwordSave }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(mutationCacheText(queryClient)).not.toContain(PW_INITIAL);
+    expect(JSON.stringify(queryClient.getQueryCache().getAll().map((query) => query.state.data))).not.toContain(PW_INITIAL);
+  });
+
+  it('cannot be closed while Add user is in flight', async () => {
+    const user = userEvent.setup();
+    stubFetch({ ...ME, ...STATUS, 'GET /api/v1/users': { status: 200, body: USERS }, 'POST /api/v1/users': { status: 201, body: makeUser({ id: 'u1000000-0000-4000-8000-000000000011', email: 'held@example.com' }) } });
+    const release = holdRequest('POST', '/api/v1/users');
+    renderApp('/settings/users');
+    await screen.findByText(TECH.email);
+    await user.click(screen.getAllByRole('button', { name: strings.users.add })[0] as HTMLElement);
+    const dialog = await screen.findByRole('dialog', { name: strings.users.addTitle });
+    await fillText(user, within(dialog).getByLabelText(strings.users.email), 'held@example.com');
+    await fillText(user, within(dialog).getByLabelText(strings.users.initialPassword), PW_INITIAL);
+    await user.click(within(dialog).getByRole('button', { name: strings.users.create }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: strings.users.addTitle })).toBeTruthy();
+    expect((within(dialog).getByRole('button', { name: strings.dialog.close }) as HTMLButtonElement).disabled).toBe(true);
+    release();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
 describe('/settings/tokens', () => {
   const ROUTES = { ...ME, ...STATUS, 'GET /api/v1/tokens': { status: 200, body: TOKENS }, 'GET /api/v1/users': { status: 200, body: USERS } };
 
@@ -395,6 +474,86 @@ describe('/settings/tokens', () => {
     const table = screen.getByRole('table', { name: strings.tokens.tableCaption });
     expect(await within(table).findByText('Nightly read')).toBeTruthy();
     log.mockRestore();
+  });
+
+  it('cannot be closed while a create is in flight, and drops an answer that arrives after a forced close', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const row = makeToken({ id: 't1000000-0000-4000-8000-000000000010', label: 'Held token', scope: 'read', last_used_at: null });
+    let answered = false;
+    stubFetch({
+      ...ROUTES,
+      'POST /api/v1/tokens': () => {
+        answered = true;
+        return { status: 201, body: { ...row, token: FAKE_VALUE } };
+      },
+    });
+    const release = holdRequest('POST', '/api/v1/tokens');
+    const { router } = renderApp('/settings/tokens', undefined, queryClient);
+    await screen.findByText(ACTIVE_TOKEN.label);
+    await user.click(screen.getAllByRole('button', { name: strings.tokens.new })[0] as HTMLElement);
+    const dialog = await screen.findByRole('dialog', { name: strings.tokens.newTitle });
+    await fillText(user, within(dialog).getByLabelText(strings.tokens.label), 'Held token');
+    await user.click(within(dialog).getByRole('button', { name: strings.tokens.create }));
+    // In flight: Escape, the X and the overlay leave it open; the X is disabled.
+    await waitFor(() => expect(dialog.getAttribute('aria-busy')).toBe('true'));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: strings.tokens.newTitle })).toBeTruthy();
+    const closeButton = within(dialog).getByRole('button', { name: strings.dialog.close }) as HTMLButtonElement;
+    expect(closeButton.disabled).toBe(true);
+    await user.click(closeButton);
+    expect(screen.getByRole('dialog', { name: strings.tokens.newTitle })).toBeTruthy();
+    await user.click(document.querySelector('.co-dialog__overlay') as HTMLElement);
+    expect(screen.getByRole('dialog', { name: strings.tokens.newTitle })).toBeTruthy();
+
+    // A forced close (the page is left) while the POST is still out.
+    await router.navigate({ to: '/settings/users' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await router.navigate({ to: '/settings/tokens' });
+    await screen.findByText(ACTIVE_TOKEN.label);
+    await user.click(screen.getAllByRole('button', { name: strings.tokens.new })[0] as HTMLElement);
+    const reopened = await screen.findByRole('dialog', { name: strings.tokens.newTitle });
+    expect((within(reopened).getByLabelText(strings.tokens.label) as HTMLInputElement).value).toBe('');
+    // The late answer arrives: it is dropped, the form stays empty, no value anywhere.
+    release();
+    await waitFor(() => expect(answered).toBe(true));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.getByRole('dialog', { name: strings.tokens.newTitle })).toBeTruthy();
+    expect(screen.queryByTestId('token-reveal')).toBeNull();
+    expect(document.body.innerHTML).not.toContain(FAKE_VALUE);
+    expect(JSON.stringify(queryClient.getQueryCache().getAll().map((query) => query.state.data))).not.toContain(FAKE_VALUE);
+    expect(mutationCacheText(queryClient)).not.toContain(FAKE_VALUE);
+    expect(JSON.stringify([{ ...window.localStorage }, { ...window.sessionStorage }])).not.toContain(FAKE_VALUE);
+  });
+
+  it('drops a create answer that arrives after the dialog was closed from outside, so a reopen shows the empty form', async () => {
+    // The page cannot close it while busy; this closes it through its open prop, the one way left.
+    const user = userEvent.setup();
+    let answered = false;
+    stubFetch({
+      'POST /api/v1/tokens': () => {
+        answered = true;
+        return { status: 201, body: { ...makeToken({ label: 'Late token' }), token: FAKE_VALUE } };
+      },
+    });
+    const release = holdRequest('POST', '/api/v1/tokens');
+    const onOpenChange = vi.fn();
+    const view = renderWithProviders(<TokenDialog open onOpenChange={onOpenChange} />);
+    const dialog = await screen.findByRole('dialog', { name: strings.tokens.newTitle });
+    await fillText(user, within(dialog).getByLabelText(strings.tokens.label), 'Late token');
+    await user.click(within(dialog).getByRole('button', { name: strings.tokens.create }));
+    view.rerender(<TokenDialog open={false} onOpenChange={onOpenChange} />);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    release();
+    await waitFor(() => expect(answered).toBe(true));
+    // The check is for an absence (no reveal), which has no state to wait on: give the answered
+    // request a moment to run its continuation, then reopen.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    view.rerender(<TokenDialog open onOpenChange={onOpenChange} />);
+    const reopened = await screen.findByRole('dialog', { name: strings.tokens.newTitle });
+    expect((within(reopened).getByLabelText(strings.tokens.label) as HTMLInputElement).value).toBe('');
+    expect(screen.queryByTestId('token-reveal')).toBeNull();
+    expect(document.body.innerHTML).not.toContain(FAKE_VALUE);
   });
 
   it('revokes after a danger confirm and shows a refusal as its sentence', async () => {

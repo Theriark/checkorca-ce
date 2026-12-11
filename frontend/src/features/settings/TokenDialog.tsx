@@ -24,6 +24,7 @@ import { SCOPE_ICONS } from './access';
 import { ChoicePicker } from './ChoicePicker';
 import { MAX_LABEL, labelProblem, serverRefusal } from './accessForm';
 import { useCreateToken } from './accessQueries';
+import { useInFlight } from './useInFlight';
 import '../features.css';
 
 const SCOPE_CHOICES = TOKEN_SCOPES.map((scope) => ({ value: scope, label: strings.tokens.scopes[scope], lead: strings.tokens.scopeLead[scope], icon: SCOPE_ICONS[scope] }));
@@ -34,14 +35,22 @@ interface Revealed {
   readonly value: string;
 }
 
-function TokenForm({ labelRef, onCreated, onCancel }: { readonly labelRef: React.RefObject<HTMLInputElement | null>; readonly onCreated: (revealed: Revealed) => void; readonly onCancel: () => void }) {
+interface TokenFormProps {
+  readonly labelRef: React.RefObject<HTMLInputElement | null>;
+  readonly onCreated: (revealed: Revealed) => void;
+  readonly onCancel: () => void;
+  /** Tells the dialog a create is in flight, so it cannot be closed. */
+  readonly onBusyChange: (busy: boolean) => void;
+}
+
+function TokenForm({ labelRef, onCreated, onCancel, onBusyChange }: TokenFormProps) {
   const { toast } = useToast();
   const createToken = useCreateToken();
   const [label, setLabel] = useState('');
   const [scope, setScope] = useState<TokenScope>('ingest');
   const [error, setError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, setBusy, alive } = useInFlight(onBusyChange);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -54,9 +63,16 @@ function TokenForm({ labelRef, onCreated, onCancel }: { readonly labelRef: React
     setBusy(true);
     try {
       const { row, value } = await createToken({ label: label.trim(), scope });
+      if (!alive()) {
+        return;
+      }
+      setBusy(false);
       toast({ tone: 'success', title: strings.tokens.created, description: row.label });
       onCreated({ label: row.label, scope: row.scope, value });
     } catch (caught) {
+      if (!alive()) {
+        return;
+      }
       const refusal = serverRefusal<'label'>(caught, ['label']);
       setError(refusal.fields.label);
       setFormError(refusal.form);
@@ -119,7 +135,11 @@ function RevealPanel({ revealed, onClose }: { readonly revealed: Revealed; reado
 export function TokenDialog({ open, onOpenChange }: { readonly open: boolean; readonly onOpenChange: (open: boolean) => void }) {
   const labelRef = useRef<HTMLInputElement>(null);
   const [revealed, setRevealed] = useState<Revealed | null>(null);
+  const [busy, setBusy] = useState(false);
   const close = () => {
+    if (busy) {
+      return;
+    }
     setRevealed(null);
     onOpenChange(false);
   };
@@ -134,8 +154,9 @@ export function TokenDialog({ open, onOpenChange }: { readonly open: boolean; re
       title={revealed ? strings.tokens.revealTitle : strings.tokens.newTitle}
       description={revealed ? strings.tokens.revealLead : strings.tokens.newLead}
       initialFocusRef={revealed ? undefined : labelRef}
+      busy={busy}
     >
-      {open && (revealed ? <RevealPanel revealed={revealed} onClose={close} /> : <TokenForm labelRef={labelRef} onCreated={setRevealed} onCancel={close} />)}
+      {open && (revealed ? <RevealPanel revealed={revealed} onClose={close} /> : <TokenForm labelRef={labelRef} onCreated={setRevealed} onCancel={close} onBusyChange={setBusy} />)}
     </Dialog>
   );
 }

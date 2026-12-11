@@ -1,7 +1,9 @@
 /** The dialogs of the Users page that take input: Add user (e-mail, role,
  *  initial password) and Set a new password. The form is mounted only while
- *  the dialog is open, so a closed dialog keeps no password in memory. The
- *  API's refusals land under the field they name, or above the form. */
+ *  the dialog is open, so a closed dialog keeps no password in memory; the
+ *  request is a plain call (no mutation cache), and the dialog cannot be
+ *  closed while it is in flight. The API's refusals land under the field
+ *  they name, or above the form. */
 import { KeyRound, UserPlus } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 
@@ -17,21 +19,22 @@ import { ROLE_ICONS } from './access';
 import { ChoicePicker } from './ChoicePicker';
 import { PasswordInput } from './PasswordInput';
 import { emailProblem, passwordProblem, serverRefusal } from './accessForm';
-import { useCreateUser, useUpdateUser } from './accessQueries';
+import { useCreateUser, useSetPassword } from './accessQueries';
+import { useInFlight } from './useInFlight';
 
 const ROLE_CHOICES = USER_ROLES.map((role) => ({ value: role, label: strings.users.roles[role], lead: strings.users.roleLead[role], icon: ROLE_ICONS[role] }));
 
 type AddField = 'email' | 'password';
 
-function AddUserForm({ onDone, emailRef }: { readonly onDone: () => void; readonly emailRef: React.RefObject<HTMLInputElement | null> }) {
+function AddUserForm({ onDone, emailRef, onBusyChange }: { readonly onDone: () => void; readonly emailRef: React.RefObject<HTMLInputElement | null>; readonly onBusyChange: (busy: boolean) => void }) {
   const { toast } = useToast();
-  const create = useCreateUser();
+  const createUser = useCreateUser();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<UserRole>('technician');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Partial<Record<AddField, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const busy = create.isPending;
+  const { busy, setBusy, alive } = useInFlight(onBusyChange);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -49,11 +52,20 @@ function AddUserForm({ onDone, emailRef }: { readonly onDone: () => void; readon
     if (Object.keys(found).length > 0) {
       return;
     }
+    setBusy(true);
     try {
-      const created = await create.mutateAsync({ email: email.trim(), role, password });
+      const created = await createUser({ email: email.trim(), role, password });
+      if (!alive()) {
+        return;
+      }
+      setBusy(false);
       toast({ tone: 'success', title: strings.users.created, description: created.email });
       onDone();
     } catch (caught) {
+      if (!alive()) {
+        return;
+      }
+      setBusy(false);
       const refusal = serverRefusal<AddField>(caught, ['email', 'password']);
       setErrors(refusal.fields);
       setFormError(refusal.form);
@@ -100,20 +112,21 @@ function AddUserForm({ onDone, emailRef }: { readonly onDone: () => void; readon
 
 export function AddUserDialog({ open, onOpenChange }: { readonly open: boolean; readonly onOpenChange: (open: boolean) => void }) {
   const emailRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={strings.users.addTitle} description={strings.users.addLead} initialFocusRef={emailRef}>
-      {open && <AddUserForm emailRef={emailRef} onDone={() => onOpenChange(false)} />}
+    <Dialog open={open} onOpenChange={onOpenChange} title={strings.users.addTitle} description={strings.users.addLead} initialFocusRef={emailRef} busy={busy}>
+      {open && <AddUserForm emailRef={emailRef} onDone={() => onOpenChange(false)} onBusyChange={setBusy} />}
     </Dialog>
   );
 }
 
-function PasswordForm({ target, onDone }: { readonly target: UserOut; readonly onDone: () => void }) {
+function PasswordForm({ target, onDone, onBusyChange }: { readonly target: UserOut; readonly onDone: () => void; readonly onBusyChange: (busy: boolean) => void }) {
   const { toast } = useToast();
-  const update = useUpdateUser();
+  const setPasswordOf = useSetPassword();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
-  const busy = update.isPending;
+  const { busy, setBusy, alive } = useInFlight(onBusyChange);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -123,11 +136,20 @@ function PasswordForm({ target, onDone }: { readonly target: UserOut; readonly o
     if (problem) {
       return;
     }
+    setBusy(true);
     try {
-      await update.mutateAsync({ userId: target.id, body: { password } });
+      await setPasswordOf(target.id, password);
+      if (!alive()) {
+        return;
+      }
+      setBusy(false);
       toast({ tone: 'success', title: strings.users.passwordSaved, description: target.email });
       onDone();
     } catch (caught) {
+      if (!alive()) {
+        return;
+      }
+      setBusy(false);
       const refusal = serverRefusal<'password'>(caught, ['password']);
       setError(refusal.fields.password);
       setFormError(refusal.form);
@@ -159,6 +181,7 @@ function PasswordForm({ target, onDone }: { readonly target: UserOut; readonly o
 }
 
 export function PasswordDialog({ target, onClose }: { readonly target: UserOut | null; readonly onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
   return (
     <Dialog
       open={target !== null}
@@ -170,8 +193,9 @@ export function PasswordDialog({ target, onClose }: { readonly target: UserOut |
       title={fill(strings.users.passwordTitle, { name: target?.email ?? '' })}
       description={strings.users.passwordLead}
       size="sm"
+      busy={busy}
     >
-      {target && <PasswordForm target={target} onDone={onClose} />}
+      {target && <PasswordForm target={target} onDone={onClose} onBusyChange={setBusy} />}
     </Dialog>
   );
 }

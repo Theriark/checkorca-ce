@@ -1,7 +1,9 @@
-/** Users and API tokens on TanStack Query. The created token's value never
- *  enters the cache: creation is a plain call (createToken), not a mutation,
- *  so neither the query cache nor the mutation cache ever holds the answer;
- *  the list is refetched and the value lives only in the reveal panel. */
+/** Users and API tokens on TanStack Query. Secrets never enter a cache:
+ *  creating a token (its value is in the answer), creating a user and setting
+ *  a password (the password is in the request) are plain calls, not
+ *  mutations, so neither the query cache nor the mutation cache ever holds
+ *  them; the list is refetched, and a token's value lives only in the reveal
+ *  panel. */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { tokensApi, usersApi, type CreatedToken, type NewToken, type NewUser, type TokenOut, type UserOut, type UserPatch } from '../../api/users';
@@ -53,11 +55,28 @@ function useAfter(key: readonly string[]) {
   return () => void queryClient.invalidateQueries({ queryKey: key });
 }
 
+/** Create a user. A plain call, not a mutation: the initial password is in
+ *  the request only and never in the mutation cache. */
 export function useCreateUser() {
   const after = useAfter(USERS_KEY);
-  return useMutation({ mutationFn: (body: NewUser) => usersApi.create(body), onSuccess: after });
+  return async (body: NewUser) => {
+    const created = await usersApi.create(body);
+    after();
+    return created;
+  };
 }
 
+/** Set a new password. A plain call for the same reason as useCreateUser. */
+export function useSetPassword() {
+  const after = useAfter(USERS_KEY);
+  return async (userId: string, password: string) => {
+    const saved = await usersApi.update(userId, { password });
+    after();
+    return saved;
+  };
+}
+
+/** Role and disabled changes; these variables carry no secret. */
 export function useUpdateUser() {
   const after = useAfter(USERS_KEY);
   return useMutation({

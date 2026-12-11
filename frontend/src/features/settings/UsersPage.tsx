@@ -133,7 +133,9 @@ function UsersScreen({ me }: { readonly me: Me }) {
             {row.email.slice(0, 1).toUpperCase()}
           </span>
           <span className="co-cell-title">
-            <span className="co-cell-title__name co-user-cell__email">{row.email}</span>
+            <span className="co-cell-title__name co-user-cell__email" title={row.email}>
+              {row.email}
+            </span>
             {row.id === me.id && (
               <span className="co-cell-title__sub" title={strings.users.selfLocked}>
                 <span className="co-chip co-user-cell__you">{strings.users.you}</span>
@@ -145,7 +147,7 @@ function UsersScreen({ me }: { readonly me: Me }) {
     },
     { id: 'role', header: strings.users.columns.role, sortValue: (row) => row.role, cell: (row) => <RoleBadge role={row.role} /> },
     { id: 'state', header: strings.users.columns.state, sortValue: (row) => userState(row), cell: (row) => <UserStateBadge user={row} /> },
-    { id: 'created', header: strings.users.columns.created, sortValue: (row) => row.created_at, numeric: true, cell: (row) => formatDate(row.created_at) },
+    { id: 'created', header: strings.users.columns.created, sortValue: (row) => row.created_at, numeric: true, cell: (row) => <span className="co-nowrap">{formatDate(row.created_at)}</span> },
     {
       id: 'actions',
       header: <span className="sr-only">{strings.users.columns.actions}</span>,

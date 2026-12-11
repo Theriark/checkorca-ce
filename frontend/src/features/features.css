@@ -2025,8 +2025,17 @@
   height: 24px;
 }
 
+/* One line with an ellipsis; the text node keeps the whole address (screen
+   readers read it, the title shows it on hover), only CSS shortens it. The
+   cap is what makes a table cell truncate instead of growing; the floor
+   keeps a hidden-overflow cell from being squeezed to a few letters. */
 .co-user-cell__email {
-  overflow-wrap: anywhere;
+  display: block;
+  min-width: clamp(140px, 26vw, 240px);
+  max-width: clamp(160px, 30vw, 360px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .co-user-cell__you {
