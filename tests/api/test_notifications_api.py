@@ -322,6 +322,8 @@ async def test_check_url_refuses_private_targets_readably(
         ("http://169.254.169.254/latest", "a cloud metadata address"),
         ("http://[::1]/", "::1 is a loopback address"),
         ("ftp://93.184.215.14/", "Only http:// and https:// URLs"),
+        # getaddrinfo would resolve the name cut at the NUL (CVE-2026-116566).
+        ("http://localhost\x00.example.com/", "spaces or control characters"),
     ):
         refused = await client.post(
             "/api/v1/channels/check-url", json={"url": url}, headers=headers(csrf)
