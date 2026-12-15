@@ -4,12 +4,12 @@
    hostile text in the breakdown, the activity and the digest subject. */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { DashboardToday, DigestPreview } from '../../api/dashboard';
 import { strings } from '../../strings';
 import { ACTIVITY_ITEMS, BREAKDOWN_CLIENT, BREAKDOWN_VENDOR, DIGEST, HOSTILE_ACTIVITY, HOSTILE_LINK, HOSTILE_NAME, makeRibbon, makeStatus, makeToday, makeTrend } from '../../test/fixtures';
-import { ADMIN, holdFetch, renderApp, stubFetch, type FetchAnswer } from '../../test/render';
+import { ADMIN, holdFetch, renderApp, stubFetch, type FetchAnswer, warmUpApp } from '../../test/render';
 import { expectStaleNote } from '../../test/staleNote';
 
 /** Anything that would run if a hostile string became markup. */
@@ -81,13 +81,17 @@ const SECTIONS: readonly SectionCase[] = [
   },
 ];
 
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('/ (morning check) card states', () => {
-  it('shows a loading skeleton in the ribbon, trend, breakdown and activity cards until each answers', async () => {
+  // The file's first test pays the cold first render of the whole morning check (about 3x a warm one), so it gets 10 s.
+  it('shows a loading skeleton in the ribbon, trend, breakdown and activity cards until each answers', { timeout: 10_000 }, async () => {
     stubFetch(routes());
     const releases = SECTIONS.map((item) => holdFetch(item.fragment));
     renderApp('/');

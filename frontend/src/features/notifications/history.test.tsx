@@ -1,11 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { fill, formatDateTime } from '../../lib/format';
 import { strings } from '../../strings';
 import { SLACK_CHANNEL, WEBHOOK_CHANNEL, makeChannel, makeNotification, makeStatus } from '../../test/fixtures';
-import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
 const STATUS = { 'GET /api/v1/system/status': { status: 200, body: makeStatus() } };
@@ -87,6 +87,9 @@ function routes(extra: Record<string, unknown> = {}) {
   };
 }
 
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -154,17 +157,18 @@ describe('/notifications history tab', () => {
     expect(within(table).getByText(strings.history.events.reminder)).toBeTruthy();
   });
 
-  it('filters by status on the server, and the failed filter answers the System page link', async () => {
+  it('filters by status on the server', async () => {
     const user = userEvent.setup();
     const { calls } = stubFetch(routes());
-    const opened = await openHistoryTab();
-    const tab = opened.tab;
-    const view = opened.view;
+    const { tab } = await openHistoryTab();
     await within(tab).findByText(fillTime(strings.history.sentAt, SENT.sent_at));
     await user.click(within(tab).getByRole('combobox', { name: strings.history.status }));
     await user.click(await screen.findByRole('option', { name: strings.history.statuses.failed }));
     await waitFor(() => expect(calls.some((call) => call.url.includes('status=failed'))).toBe(true));
-    view.unmount();
+  });
+
+  // Its own test: two whole-app renders in one test shared one 5 s budget.
+  it('starts filtered on failed from the System page link', async () => {
     // The deep link from the System page starts filtered the same way.
     stubFetch(routes());
     renderApp('/notifications?tab=history&status=failed');

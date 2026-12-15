@@ -20,6 +20,9 @@ export interface DialogProps {
   readonly tone?: 'default' | 'danger';
   /** Where focus goes on open (defaults to the first focusable element). */
   readonly initialFocusRef?: React.RefObject<HTMLElement | null>;
+  /** Work in flight: Escape, the overlay and the close button cannot close
+   *  the dialog, and the close button is disabled (announced as such). */
+  readonly busy?: boolean;
 }
 
 const CONTROL_SELECTOR =
@@ -44,13 +47,33 @@ export function Dialog({
   size = 'md',
   tone = 'default',
   initialFocusRef,
+  busy = false,
 }: DialogProps) {
   return (
-    <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
+    <RadixDialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && busy) {
+          return;
+        }
+        onOpenChange(next);
+      }}
+    >
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="co-dialog__overlay" />
         <RadixDialog.Content
           className={`co-dialog co-dialog--${size} co-dialog--${tone}`}
+          aria-busy={busy || undefined}
+          onEscapeKeyDown={(event) => {
+            if (busy) {
+              event.preventDefault();
+            }
+          }}
+          onInteractOutside={(event) => {
+            if (busy) {
+              event.preventDefault();
+            }
+          }}
           onOpenAutoFocus={(event) => {
             const target = initialFocusRef?.current ?? firstControl(event.currentTarget as HTMLElement);
             if (target) {
@@ -62,7 +85,7 @@ export function Dialog({
           <div className="co-dialog__header">
             <RadixDialog.Title className="co-dialog__title">{title}</RadixDialog.Title>
             <RadixDialog.Close asChild>
-              <Button variant="ghost" size="sm" iconOnly iconStart={<X size={18} />}>
+              <Button variant="ghost" size="sm" iconOnly iconStart={<X size={18} />} disabled={busy}>
                 {strings.dialog.close}
               </Button>
             </RadixDialog.Close>

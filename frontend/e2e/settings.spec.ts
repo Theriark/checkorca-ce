@@ -20,9 +20,12 @@ for (const scheme of SCHEMES) {
       await expect(retention.getByLabel('Audit log')).toHaveValue('365');
       await expect(retention).toContainText('23 to 3650');
       const later = page.locator('section', { has: page.getByRole('heading', { level: 2, name: 'Arrives in a later phase' }) });
-      await expect(later.getByRole('listitem')).toHaveCount(3);
+      // Users and API tokens have their own pages now (C11-F).
+      await expect(later.getByRole('listitem')).toHaveCount(2);
       await expect(later).toContainText('Edition');
       await expect(later).toContainText('Licences');
+      await expect(later).not.toContainText('Users and API tokens');
+      await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page');
       await expect(later).not.toContainText('What it will hold');
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);

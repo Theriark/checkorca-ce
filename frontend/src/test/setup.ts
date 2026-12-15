@@ -1,6 +1,11 @@
 // Vitest setup: the browser APIs jsdom lacks and the UI libraries expect.
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+
+// findBy and waitFor give a state up to 3 s instead of 1 s: under host load
+// the first render of the whole app (session probe, then the route) alone
+// took over 1 s. Each wait still ends as soon as the awaited state is there.
+configure({ asyncUtilTimeout: 3000 });
 
 afterEach(() => {
   cleanup();

@@ -1512,3 +1512,165 @@ export async function installNotificationsApi(page: Page, seed: Partial<Notifica
 
   return store;
 }
+
+// ---------- Users and API tokens (C11-F) ----------
+
+type UserOut = components['schemas']['UserOut'];
+type TokenOut = components['schemas']['TokenOut'];
+type CreatedToken = components['schemas']['CreatedToken'];
+
+function user(id: string, email: string, extra: Partial<UserOut> = {}): UserOut {
+  return { id, email, role: 'technician', disabled: false, locked_until: null, created_at: '2026-11-10T09:00:00Z', ...extra };
+}
+
+function token(id: string, label: string, extra: Partial<TokenOut> = {}): TokenOut {
+  return { id, label, scope: 'ingest', created_by: null, created_at: '2026-11-12T10:00:00Z', last_used_at: null, revoked_at: null, ...extra };
+}
+
+/** The signed-in admin of helpers.ts (same id and address). */
+export const ADMIN_USER = user('11111111-1111-4111-8111-111111111111', 'checkorca.admin@example.com', { role: 'admin', created_at: '2026-11-01T08:00:00Z' });
+export const SEED_USERS: readonly UserOut[] = [
+  ADMIN_USER,
+  user('22222222-2222-4222-8222-222222222222', 'checkorca.technician@example.com', { created_at: '2026-11-03T09:30:00Z' }),
+  user('u1000000-0000-4000-8000-000000000003', 'night.shift@example.com', { role: 'admin', created_at: '2026-11-05T18:10:00Z' }),
+  user('u1000000-0000-4000-8000-000000000004', 'former.tech@example.com', { disabled: true, created_at: '2026-11-06T11:00:00Z' }),
+  user('u1000000-0000-4000-8000-000000000005', 'locked.out@example.com', { locked_until: '2099-01-01T10:05:00Z', created_at: '2026-11-08T07:45:00Z' }),
+];
+export const SEED_TOKENS: readonly TokenOut[] = [
+  token('t1000000-0000-4000-8000-000000000001', 'Veeam post-job script on HV-02', { created_by: ADMIN_USER.id, last_used_at: '2026-11-19T23:04:00Z' }),
+  token('t1000000-0000-4000-8000-000000000002', 'Grafana morning board', { scope: 'read', created_by: 'u1000000-0000-4000-8000-000000000003', created_at: '2026-11-14T08:20:00Z', last_used_at: '2026-11-20T07:00:00Z' }),
+  token('t1000000-0000-4000-8000-000000000003', 'Old laptop script', { created_by: null, created_at: '2026-11-02T16:00:00Z', revoked_at: '2026-11-18T08:00:00Z', last_used_at: '2026-11-17T22:30:00Z' }),
+];
+
+/** A synthetic token value, built at run time so no literal looks like a
+ *  credential to the gitleaks scan; FAKE in the middle says what it is. */
+export const FAKE_TOKEN_VALUE = ['chk', 'FAKE', 'e2e', 'shown', 'once', 'Zx81Qp'].join('_');
+
+export interface AccessStore {
+  users: UserOut[];
+  tokens: TokenOut[];
+  readonly calls: { readonly method: string; readonly url: string; readonly body: string | null }[];
+}
+
+/** Routes /users and /tokens to an in-memory store with the API's rules:
+ *  admin only (a technician session gets 403), a taken address 409, a short
+ *  password 422, the last enabled admin and the own account protected (409),
+ *  the token value in the create answer only, revoke keeps the row. */
+export async function installAccessApi(
+  page: Page,
+  seed: { readonly role?: 'admin' | 'technician'; readonly users?: readonly UserOut[]; readonly tokens?: readonly TokenOut[] } = {},
+): Promise<AccessStore> {
+  const store: AccessStore = {
+    users: structuredClone([...(seed.users ?? SEED_USERS)]),
+    tokens: structuredClone([...(seed.tokens ?? SEED_TOKENS)]),
+    calls: [],
+  };
+  const role = seed.role ?? 'admin';
+  let next = 1;
+  const id = (prefix: string): string => `${prefix}e2e000-0000-4000-8000-${String(next++).padStart(12, '0')}`;
+  const remember = (route: Route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    store.calls.push({ method: request.method(), url: url.pathname + url.search, body: request.postData() });
+  };
+  const forbidden = (route: Route) => problem(route, 403, 'Forbidden', 'This action needs the admin role.');
+  const enabledAdmins = () => store.users.filter((item) => item.role === 'admin' && !item.disabled);
+  const passwordRefusal = (route: Route, value: unknown) =>
+    typeof value === 'string' && value.length < 12
+      ? problem(route, 422, 'Invalid request', 'One or more fields are invalid.', [{ field: 'body.password', message: 'String should have at least 12 characters' }])
+      : null;
+
+  await page.route(/\/api\/v1\/users(\/[^?]*)?(\?.*)?$/, async (route) => {
+    remember(route);
+    if (role !== 'admin') {
+      return forbidden(route);
+    }
+    const method = route.request().method();
+    const userId = new URL(route.request().url()).pathname.split('/').filter(Boolean)[3];
+    const found = userId ? store.users.find((item) => item.id === userId) : undefined;
+    if (userId && !found) {
+      return problem(route, 404, 'User not found');
+    }
+    if (method === 'GET' && !userId) {
+      return ok(route, { items: [...store.users].sort((a, b) => a.email.localeCompare(b.email)), next_cursor: null });
+    }
+    if (method === 'POST' && !userId) {
+      const body = jsonBody(route);
+      const email = String(body.email ?? '').trim().toLowerCase();
+      if (store.users.some((item) => item.email === email)) {
+        return problem(route, 409, 'E-mail address taken');
+      }
+      const refused = passwordRefusal(route, body.password);
+      if (refused) {
+        return refused;
+      }
+      const created = user(id('u'), email, { role: body.role === 'admin' ? 'admin' : 'technician', created_at: NOW });
+      store.users.push(created);
+      return ok(route, created, 201);
+    }
+    if (method === 'PATCH' && found) {
+      const body = jsonBody(route);
+      const demoted = (body.role === 'technician' && found.role === 'admin') || (body.disabled === true && !found.disabled);
+      if (demoted && found.role === 'admin' && enabledAdmins().every((item) => item.id === found.id)) {
+        return problem(route, 409, 'Last admin', 'At least one enabled admin account must remain.');
+      }
+      const refused = passwordRefusal(route, body.password);
+      if (refused) {
+        return refused;
+      }
+      if (body.role === 'admin' || body.role === 'technician') {
+        found.role = body.role;
+      }
+      if (typeof body.disabled === 'boolean') {
+        found.disabled = body.disabled;
+      }
+      if (typeof body.password === 'string') {
+        found.locked_until = null;
+      }
+      return ok(route, found);
+    }
+    if (method === 'DELETE' && found) {
+      if (found.id === ADMIN_USER.id) {
+        return problem(route, 409, 'Own account', 'An admin cannot delete themselves.');
+      }
+      store.users = store.users.filter((item) => item.id !== found.id);
+      store.tokens = store.tokens.map((item) => (item.created_by === found.id ? { ...item, created_by: null } : item));
+      return route.fulfill({ status: 204 });
+    }
+    return problem(route, 405, 'Method Not Allowed');
+  });
+
+  await page.route(/\/api\/v1\/tokens(\/[^?]*)?(\?.*)?$/, async (route) => {
+    remember(route);
+    if (role !== 'admin') {
+      return forbidden(route);
+    }
+    const method = route.request().method();
+    const tokenId = new URL(route.request().url()).pathname.split('/').filter(Boolean)[3];
+    const found = tokenId ? store.tokens.find((item) => item.id === tokenId) : undefined;
+    if (tokenId && !found) {
+      return problem(route, 404, 'Token not found');
+    }
+    if (method === 'GET' && !tokenId) {
+      return ok(route, { items: [...store.tokens].sort((a, b) => a.created_at.localeCompare(b.created_at)), next_cursor: null });
+    }
+    if (method === 'POST' && !tokenId) {
+      const body = jsonBody(route);
+      const label = String(body.label ?? '').trim();
+      if (!label || label.length > 100) {
+        return problem(route, 422, 'Invalid request', 'One or more fields are invalid.', [{ field: 'body.label', message: 'String should have 1 to 100 characters' }]);
+      }
+      const row = token(id('t'), label, { scope: body.scope === 'read' ? 'read' : 'ingest', created_by: ADMIN_USER.id, created_at: NOW });
+      store.tokens.push(row);
+      const answer: CreatedToken = { ...row, token: FAKE_TOKEN_VALUE };
+      return ok(route, answer, 201);
+    }
+    if (method === 'DELETE' && found) {
+      found.revoked_at ??= NOW;
+      return route.fulfill({ status: 204 });
+    }
+    return problem(route, 405, 'Method Not Allowed');
+  });
+
+  return store;
+}

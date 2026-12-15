@@ -1,0 +1,289 @@
+/* Users and API tokens (C11-F): the four flows of the amendment, axe on
+   every state, and screenshots of both pages at 1440, 768 and 390 px in
+   light and dark. Synthetic data only; the token value is FAKE. */
+import { expect, test, type Page } from '@playwright/test';
+
+import { ADMIN_USER, FAKE_TOKEN_VALUE, installAccessApi, installFakeApi } from './fakeApi';
+import { installDashboardApi } from './fakeDashboard';
+import { ADMIN, PW_AGAIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
+
+const USERS_TABLE = 'Users with their role, state and creation date';
+const TOKENS_TABLE = 'API tokens with their scope, creator, use and state';
+
+async function expectValueGone(page: Page) {
+  expect(await page.content()).not.toContain(FAKE_TOKEN_VALUE);
+  expect(page.url()).not.toContain(FAKE_TOKEN_VALUE);
+  const stored = await page.evaluate(() => JSON.stringify([{ ...window.localStorage }, { ...window.sessionStorage }]));
+  expect(stored).not.toContain(FAKE_TOKEN_VALUE);
+}
+
+for (const scheme of SCHEMES) {
+  for (const width of WIDTHS) {
+    test(`settings users and tokens with data, add-user dialog and token reveal at ${width} px, ${scheme}`, async ({ page }) => {
+      const errors = watchConsole(page);
+      await stubApi(page, { me: ADMIN });
+      await installAccessApi(page);
+      await setView(page, width, scheme);
+
+      await page.goto('/settings/users');
+      await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
+      const subnav = page.getByRole('navigation', { name: 'Settings sections' });
+      await expect(subnav.getByRole('link', { name: 'Users' })).toHaveAttribute('aria-current', 'page');
+      const users = page.getByRole('table', { name: USERS_TABLE });
+      await expect(users.locator('tbody tr')).toHaveCount(5);
+      await expect(page.getByText('5 users')).toBeVisible();
+      await expect(users.locator('tbody tr').filter({ hasText: ADMIN_USER.email })).toContainText('You');
+      await expect(users.locator('tbody tr').filter({ hasText: 'former.tech@example.com' })).toContainText('Disabled');
+      await expect(users.locator('tbody tr').filter({ hasText: 'locked.out@example.com' })).toContainText('Locked until');
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('settings-users', width, scheme), fullPage: width > 390 });
+
+      await page.getByRole('button', { name: 'Add user' }).first().click();
+      const add = page.getByRole('dialog', { name: 'Add user' });
+      await expect(add.getByLabel('E-mail address')).toBeFocused();
+      await add.getByLabel('E-mail address').fill('new.tech@example.com');
+      await add.getByLabel('Initial password').fill('short');
+      await add.getByRole('button', { name: 'Add user' }).click();
+      await expect(add.getByText('Use at least 12 characters.')).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('settings-users-add', width, scheme) });
+      await page.keyboard.press('Escape');
+      await expect(add).toBeHidden();
+
+      await subnav.getByRole('link', { name: 'API tokens' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'API tokens' })).toBeVisible();
+      const tokens = page.getByRole('table', { name: TOKENS_TABLE });
+      await expect(tokens.locator('tbody tr')).toHaveCount(3);
+      await expect(page.getByText('3 tokens, 2 active')).toBeVisible();
+      await expect(tokens.locator('tbody tr').filter({ hasText: 'Old laptop script' })).toContainText('Revoked');
+      await expect(tokens.locator('tbody tr').filter({ hasText: 'Grafana morning board' })).toContainText('night.shift@example.com');
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('settings-tokens', width, scheme), fullPage: width > 390 });
+
+      await page.getByRole('button', { name: 'New token' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'New API token' });
+      await dialog.getByLabel('Label').fill('Nightly report export');
+      await dialog.getByRole('radio', { name: /Read/ }).click();
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('settings-tokens-new', width, scheme) });
+      await dialog.getByRole('button', { name: 'Create token' }).click();
+      const reveal = page.getByRole('dialog', { name: 'Copy your new token' });
+      await expect(reveal.getByText('This is the only time the token is shown')).toBeVisible();
+      await expect(reveal.getByLabel('Token', { exact: true })).toHaveValue(FAKE_TOKEN_VALUE);
+      // Wait for the toast to settle so the shot is stable.
+      await expect(page.locator('.co-toast--success')).toContainText('Token created');
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('settings-tokens-reveal', width, scheme) });
+      await reveal.getByRole('button', { name: 'I have copied it, close' }).click();
+      await expect(reveal).toBeHidden();
+      await expectValueGone(page);
+      expect(errors()).toEqual([]);
+    });
+
+    test(`settings users and tokens: empty, error and the technician's Admins only at ${width} px, ${scheme}`, async ({ page }) => {
+      const errors = watchConsole(page, [500]);
+      await stubApi(page, { me: ADMIN });
+      await installAccessApi(page, { users: [], tokens: [] });
+      await setView(page, width, scheme);
+
+      await page.goto('/settings/users');
+      await expect(page.getByRole('heading', { level: 3, name: 'No users yet' })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('settings-users-empty', width, scheme) });
+      await page.goto('/settings/tokens');
+      await expect(page.getByRole('heading', { level: 3, name: 'No API tokens yet' })).toBeVisible();
+      await expect(page.locator('.co-empty').getByRole('button', { name: 'New token' })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('settings-tokens-empty', width, scheme) });
+
+      const failure = (requestId: string) => ({
+        status: 500,
+        headers: { 'content-type': 'application/problem+json' },
+        body: JSON.stringify({ title: 'Internal Server Error', status: 500, detail: 'The database did not answer in time.', request_id: requestId }),
+      });
+      await page.route('**/api/v1/users?**', (route) => route.fulfill(failure('req-e2e-users-500')));
+      await page.route('**/api/v1/tokens?**', (route) => route.fulfill(failure('req-e2e-tokens-500')));
+      await page.goto('/settings/users');
+      await expect(page.getByRole('alert')).toContainText('req-e2e-users-500');
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('settings-users-error', width, scheme) });
+      await page.goto('/settings/tokens');
+      await expect(page.getByRole('alert')).toContainText('req-e2e-tokens-500');
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('settings-tokens-error', width, scheme) });
+      expect(errors()).toEqual([]);
+    });
+
+    test(`settings users and tokens: a technician sees Admins only at ${width} px, ${scheme}`, async ({ page }) => {
+      const errors = watchConsole(page);
+      await stubApi(page, { me: TECHNICIAN });
+      await installAccessApi(page, { role: 'technician' });
+      await setView(page, width, scheme);
+      for (const [path, name] of [
+        ['/settings/users', 'users'],
+        ['/settings/tokens', 'tokens'],
+      ] as const) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 3, name: 'Admins only' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Go to the morning check' })).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+        await expectAccessible(page);
+        await page.screenshot({ path: shot(`settings-${name}-admins-only`, width, scheme) });
+      }
+      expect(errors()).toEqual([]);
+    });
+  }
+}
+
+test('admin adds a technician, then disables and re-enables it', async ({ page }) => {
+  const errors = watchConsole(page);
+  await stubApi(page, { me: ADMIN });
+  const store = await installAccessApi(page);
+  await setView(page, 1440, 'light');
+  await page.goto('/settings/users');
+  const table = page.getByRole('table', { name: USERS_TABLE });
+  await expect(table.locator('tbody tr')).toHaveCount(5);
+
+  await page.getByRole('button', { name: 'Add user' }).first().click();
+  const add = page.getByRole('dialog', { name: 'Add user' });
+  await add.getByLabel('E-mail address').fill('new.tech@example.com');
+  await expect(add.getByRole('radio', { name: /Technician/ })).toHaveAttribute('aria-checked', 'true');
+  await add.getByLabel('Initial password').fill(PW_AGAIN);
+  await add.getByRole('button', { name: 'Add user' }).click();
+  await expect(add).toBeHidden();
+  await expect(page.locator('.co-toast--success')).toContainText('User added');
+  const row = table.locator('tbody tr').filter({ hasText: 'new.tech@example.com' });
+  await expect(row).toContainText('Technician');
+  await expect(row).toContainText('Active');
+  const created = store.calls.find((call) => call.method === 'POST');
+  expect(JSON.parse(created?.body ?? '{}')).toMatchObject({ email: 'new.tech@example.com', role: 'technician' });
+
+  await row.getByRole('button', { name: 'Actions for new.tech@example.com' }).click();
+  await page.getByRole('menuitem', { name: 'Disable' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Disable new.tech@example.com?' });
+  await expectAccessible(page);
+  await confirm.getByRole('button', { name: 'Disable account' }).click();
+  await expect(confirm).toBeHidden();
+  await expect(row).toContainText('Disabled');
+
+  await row.getByRole('button', { name: 'Actions for new.tech@example.com' }).click();
+  await page.getByRole('menuitem', { name: 'Enable' }).click();
+  await expect(row).toContainText('Active');
+  await expect(page.locator('.co-toast--success').last()).toContainText('Account enabled');
+  const patches = store.calls.filter((call) => call.method === 'PATCH').map((call) => JSON.parse(call.body ?? '{}'));
+  expect(patches).toEqual([{ disabled: true }, { disabled: false }]);
+
+  // The signed-in admin's own row offers no demote, disable or delete.
+  await table.locator('tbody tr').filter({ hasText: ADMIN_USER.email }).getByRole('button', { name: `Actions for ${ADMIN_USER.email}` }).click();
+  await expect(page.getByRole('menuitem', { name: 'Make technician' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('menuitem', { name: 'Disable' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('menuitem', { name: 'Delete' })).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  expect(errors()).toEqual([]);
+});
+
+test('admin creates a read token: shown once, copy works, gone after close and reload', async ({ page }) => {
+  const errors = watchConsole(page);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await stubApi(page, { me: ADMIN });
+  const store = await installAccessApi(page);
+  await setView(page, 1440, 'light');
+  await page.goto('/settings/tokens');
+  await expect(page.getByRole('table', { name: TOKENS_TABLE }).locator('tbody tr')).toHaveCount(3);
+
+  await page.getByRole('button', { name: 'New token' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New API token' });
+  await dialog.getByLabel('Label').fill('Nightly report export');
+  await dialog.getByRole('radio', { name: /Read/ }).click();
+  await dialog.getByRole('button', { name: 'Create token' }).click();
+  const reveal = page.getByRole('dialog', { name: 'Copy your new token' });
+  await expect(reveal.getByText('This is the only time the token is shown')).toBeVisible();
+  const value = reveal.getByLabel('Token', { exact: true });
+  await expect(value).toHaveValue(FAKE_TOKEN_VALUE);
+  // JetBrains Mono for the value.
+  expect(await value.evaluate((element) => getComputedStyle(element).fontFamily)).toMatch(/JetBrains Mono/);
+  expect(JSON.parse(store.calls.find((call) => call.method === 'POST')?.body ?? '{}')).toEqual({ label: 'Nightly report export', scope: 'read' });
+
+  await reveal.getByRole('button', { name: 'Copy' }).click();
+  await expect(page.locator('.co-toast--success').filter({ hasText: 'Copied to the clipboard' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(FAKE_TOKEN_VALUE);
+  // Leave nothing behind on the shared clipboard of the test browser.
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+
+  await reveal.getByRole('button', { name: 'I have copied it, close' }).click();
+  await expect(reveal).toBeHidden();
+  const row = page.getByRole('table', { name: TOKENS_TABLE }).locator('tbody tr').filter({ hasText: 'Nightly report export' });
+  await expect(row).toContainText('Read');
+  await expect(row).toContainText('Active');
+  await expectValueGone(page);
+
+  await page.reload();
+  await expect(page.getByRole('table', { name: TOKENS_TABLE }).locator('tbody tr')).toHaveCount(4);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expectValueGone(page);
+  expect(errors()).toEqual([]);
+});
+
+test('admin revokes a token and it stays listed as revoked', async ({ page }) => {
+  const errors = watchConsole(page);
+  await stubApi(page, { me: ADMIN });
+  const store = await installAccessApi(page);
+  await setView(page, 1440, 'dark');
+  await page.goto('/settings/tokens');
+  const table = page.getByRole('table', { name: TOKENS_TABLE });
+  const row = table.locator('tbody tr').filter({ hasText: 'Veeam post-job script on HV-02' });
+  await expect(row).toContainText('Active');
+  await row.getByRole('button', { name: 'Revoke Veeam post-job script on HV-02' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Revoke Veeam post-job script on HV-02?' });
+  await expect(confirm).toContainText('stops working at once');
+  await expectAccessible(page);
+  await page.screenshot({ path: shot('settings-tokens-revoke', 1440, 'dark') });
+  await confirm.getByRole('button', { name: 'Revoke token' }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page.locator('.co-toast--success')).toContainText('Token revoked');
+  await expect(row).toContainText('Revoked');
+  await expect(row.getByRole('button', { name: /Revoke/ })).toHaveCount(0);
+  await expect(table.locator('tbody tr')).toHaveCount(3);
+  await expect(page.getByText('3 tokens, 1 active')).toBeVisible();
+  expect(store.calls.filter((call) => call.method === 'DELETE').map((call) => call.url)).toEqual(['/api/v1/tokens/t1000000-0000-4000-8000-000000000001']);
+  expect(errors()).toEqual([]);
+});
+
+test('a technician has no Users or Tokens entry, sees Admins only by address, and the API answers 403', async ({ page }) => {
+  const errors = watchConsole(page, [403]);
+  await stubApi(page, { me: TECHNICIAN });
+  const store = await installAccessApi(page, { role: 'technician' });
+  // The morning check behind "/" reads the dashboard routes.
+  await installDashboardApi(page, { fake: await installFakeApi(page) });
+  await setView(page, 1440, 'light');
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(nav.getByRole('link', { name: 'Clients' })).toBeVisible();
+  for (const name of ['Settings', 'Users', 'API tokens']) {
+    await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByRole('navigation', { name: 'Settings sections' })).toHaveCount(0);
+
+  for (const path of ['/settings/users', '/settings/tokens']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 3, name: 'Admins only' })).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Settings sections' })).toHaveCount(0);
+    await expectAccessible(page);
+  }
+  // The page never asked; the API refuses a technician anyway.
+  expect(store.calls).toEqual([]);
+  const statuses = await page.evaluate(async () => [(await fetch('/api/v1/users')).status, (await fetch('/api/v1/tokens')).status]);
+  expect(statuses).toEqual([403, 403]);
+  await page.getByRole('link', { name: 'Go to the morning check' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  expect(errors()).toEqual([]);
+});

@@ -1,12 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { DashboardToday } from '../../api/dashboard';
 import { fill, formatShortDateTime } from '../../lib/format';
 import { strings } from '../../strings';
 import { ACTIVITY_ITEMS, BREAKDOWN_CLIENT, BREAKDOWN_VENDOR, DIGEST, EMPTY_RIBBON, EMPTY_TODAY, HOSTILE_JOB, HOSTILE_NAME, makeJob, makeRibbon, makeStatus, makeToday, makeTrend } from '../../test/fixtures';
-import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
 const STATUS = { 'GET /api/v1/system/status': { status: 200, body: makeStatus() } };
@@ -34,6 +34,9 @@ function routes(today: DashboardToday = makeToday()) {
     'GET /api/v1/digest/preview': { status: 200, body: DIGEST },
   };
 }
+
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -148,7 +151,8 @@ describe('/ (morning check)', () => {
     await waitFor(() => expect(screen.getByTestId('night-ribbon').querySelectorAll('.co-nr__row-svg').length).toBe(1));
   });
 
-  it('shows the 30-day trend, the breakdown by vendor then by client, and the activity with a kind filter', async () => {
+  // Renders the full morning check with its charts, switches the breakdown and filters the activity: 10 s.
+  it('shows the 30-day trend, the breakdown by vendor then by client, and the activity with a kind filter', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     const { calls } = stubFetch(routes());
     renderApp('/');

@@ -1,11 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { fill } from '../../lib/format';
 import { strings } from '../../strings';
 import { SLACK_CHANNEL, WEBHOOK_CHANNEL, makeChannel, makeClient, makeJob, makeRule, makeStatus } from '../../test/fixtures';
-import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
 const TECH = { 'GET /api/v1/auth/me': { status: 200, body: TECHNICIAN } };
@@ -45,6 +45,9 @@ function routes(extra: Record<string, unknown> = {}) {
   };
 }
 
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -53,10 +56,14 @@ function csrfHeader(call: { readonly init: RequestInit | undefined } | undefined
   return new Headers(call?.init?.headers).get('X-CSRF-Token');
 }
 
-async function openRulesTab(user: ReturnType<typeof userEvent.setup>) {
-  renderApp('/notifications');
+/** Opens the Rules tab by its address, as the history tests do, so the
+ *  Channels tab is never rendered first; one test still clicks the tab. */
+async function openRulesTab(user: ReturnType<typeof userEvent.setup>, { viaTabClick = false } = {}) {
+  renderApp(viaTabClick ? '/notifications' : '/notifications?tab=rules');
   await screen.findByRole('heading', { level: 1, name: strings.notifications.title });
-  await user.click(screen.getByRole('tab', { name: strings.notifications.rulesTab }));
+  if (viaTabClick) {
+    await user.click(screen.getByRole('tab', { name: strings.notifications.rulesTab }));
+  }
   return screen.findByTestId('rules-tab');
 }
 
@@ -77,7 +84,8 @@ describe('/notifications rules tab', () => {
   it('lists the rules: channel with its kind, the scope in words, the events as chips', async () => {
     stubFetch(routes());
     const user = userEvent.setup();
-    const tab = await openRulesTab(user);
+    // Reached by clicking the tab, as a person does.
+    const tab = await openRulesTab(user, { viaTabClick: true });
     const table = within(tab).getByRole('table', { name: strings.rules.tableCaption });
     await within(table).findByText('Night crew (fictional)');
     expect(screen.getByText(fill(strings.rules.count, { count: 3 }))).toBeTruthy();
@@ -161,7 +169,8 @@ describe('/notifications rules tab', () => {
 });
 
 describe('the rule drawer', () => {
-  it('creates a rule with the CSRF header: channel, scope, pickers and events', async () => {
+  // Drawer, three Radix pickers, the events and a save in one flow: 10 s.
+  it('creates a rule with the CSRF header: channel, scope, pickers and events', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     const { calls } = stubFetch(
       routes({
@@ -190,7 +199,8 @@ describe('the rule drawer', () => {
     expect(calls.some((call) => new Headers(call.init?.headers).get('X-CSRF-Token') === ADMIN.csrf_token)).toBe(true);
   });
 
-  it('picks one job through the client, and the digest checkbox follows the scope', async () => {
+  // Client picker, then job picker reloading, then the scope switch, in one flow: 10 s.
+  it('picks one job through the client, and the digest checkbox follows the scope', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     stubFetch(routes());
     const tab = await openRulesTab(user);
@@ -208,7 +218,8 @@ describe('the rule drawer', () => {
     expect((within(drawer).getByRole('checkbox', { name: new RegExp(strings.history.events.digest) }) as HTMLInputElement).disabled).toBe(true);
   });
 
-  it('validates before sending: channel, client, job and at least one event', async () => {
+  // Three submit-and-check rounds of the drawer, by design, in one flow: 10 s.
+  it('validates before sending: channel, client, job and at least one event', { timeout: 10_000 }, async () => {
     const user = userEvent.setup();
     const { calls } = stubFetch(routes());
     const tab = await openRulesTab(user);

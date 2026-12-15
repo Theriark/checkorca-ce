@@ -1,14 +1,17 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { strings } from '../../strings';
 import { makeClient, makeJob } from '../../test/fixtures';
-import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch } from '../../test/render';
+import { ADMIN, TECHNICIAN, fillText, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
 const NORTHWIND = makeClient({ id: 'c1000000-0000-4000-8000-000000000002', name: 'Northwind Legal (fictional)', aliases: [], notes: '', job_count: 1, status_counts: { paused: 1 }, worst_state: 'paused' });
 const ORCHARD = makeClient({ id: 'c1000000-0000-4000-8000-000000000003', name: 'Orchard Clinic (fictional)', archived: true, job_count: 0, status_counts: {}, worst_state: null });
+
+// The cold first render of the shell happens here, not in the first test.
+beforeAll(warmUpApp);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -55,9 +58,9 @@ describe('/clients', () => {
     expect(await screen.findByText('Harbourside Dental (fictional)')).toBeTruthy();
   });
 
-  it('searches on the server (debounced), filters the worst state locally and lists the archived on request', async () => {
-    const user = userEvent.setup();
-    const { calls } = stubFetch({
+  // Three behaviours of the list toolbar, one test each: together they shared one 5 s budget.
+  function searchRoutes() {
+    return stubFetch({
       ...ME,
       'GET /api/v1/clients': (url) => {
         const query = new URL(url, 'http://localhost').searchParams;
@@ -69,6 +72,11 @@ describe('/clients', () => {
         return { status: 200, body: { items, next_cursor: null } };
       },
     });
+  }
+
+  it('searches on the server, debounced', async () => {
+    const user = userEvent.setup();
+    const { calls } = searchRoutes();
     renderApp('/clients');
     await screen.findByText('Northwind Legal (fictional)');
     await user.type(screen.getByRole('searchbox', { name: strings.clients.search }), 'north');
@@ -79,14 +87,24 @@ describe('/clients', () => {
     expect(searches[0]?.url).toContain('q=north');
     await user.clear(screen.getByRole('searchbox', { name: strings.clients.search }));
     await screen.findByText('Harbourside Dental (fictional)');
+  });
 
+  it('filters the worst state locally', async () => {
+    const user = userEvent.setup();
+    searchRoutes();
+    renderApp('/clients');
+    await screen.findByText('Harbourside Dental (fictional)');
     await user.click(screen.getByRole('combobox', { name: strings.clients.status }));
     await user.click(await screen.findByRole('option', { name: strings.jobs.states.paused }));
     await waitFor(() => expect(screen.queryByText('Harbourside Dental (fictional)')).toBeNull());
     expect(screen.getByText('Northwind Legal (fictional)')).toBeTruthy();
+  });
 
-    await user.click(screen.getByRole('combobox', { name: strings.clients.status }));
-    await user.click(await screen.findByRole('option', { name: strings.clients.anyStatus }));
+  it('lists the archived on request', async () => {
+    const user = userEvent.setup();
+    searchRoutes();
+    renderApp('/clients');
+    await screen.findByText('Harbourside Dental (fictional)');
     await user.click(screen.getByRole('switch', { name: strings.clients.showArchived }));
     expect(await screen.findByText('Orchard Clinic (fictional)')).toBeTruthy();
     expect(screen.getByText(strings.clients.archived)).toBeTruthy();
@@ -114,12 +132,12 @@ describe('/clients', () => {
     await user.click(within(dialog).getByRole('button', { name: strings.common.create }));
     expect(within(dialog).getByRole('alert').textContent).toContain(strings.clients.form.nameRequired);
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0);
-    await user.type(within(dialog).getByLabelText(strings.clients.form.name), 'Harbourside Dental (fictional)');
+    await fillText(user, within(dialog).getByLabelText(strings.clients.form.name), 'Harbourside Dental (fictional)');
     await user.click(within(dialog).getByRole('button', { name: strings.common.create }));
     expect((await within(dialog).findByRole('alert')).textContent).toContain(strings.clients.form.nameTaken);
     await user.clear(within(dialog).getByLabelText(strings.clients.form.name));
-    await user.type(within(dialog).getByLabelText(strings.clients.form.name), 'Blue Fern Studio (fictional)');
-    await user.type(within(dialog).getByLabelText(/Aliases/), 'BFS');
+    await fillText(user, within(dialog).getByLabelText(strings.clients.form.name), 'Blue Fern Studio (fictional)');
+    await fillText(user, within(dialog).getByLabelText(/Aliases/), 'BFS');
     await user.click(within(dialog).getByRole('button', { name: strings.common.create }));
     await waitFor(() => expect(history.location.pathname).toBe(`/clients/${created.id}`));
     const body = JSON.parse(String(calls.filter((call) => call.method === 'POST')[1]?.init?.body)) as Record<string, unknown>;
@@ -245,13 +263,13 @@ describe('/clients/:id', () => {
     const field = within(dialog).getByLabelText(strings.clients.detail.deleteConfirmLabel);
     expect(field).toBe(document.activeElement);
     // A name that does not match never reaches the server.
-    await user.type(field, 'Harbourside');
+    await fillText(user, field, 'Harbourside');
     await user.click(within(dialog).getByRole('button', { name: strings.common.delete }));
     expect(within(dialog).getByRole('alert').textContent).toContain(strings.clients.detail.deleteMismatch);
     expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(0);
     // The server's own 409 is shown as well (a renamed client meanwhile).
     await user.clear(field);
-    await user.type(field, 'Harbourside Dental  (fictional)');
+    await fillText(user, field, 'Harbourside Dental  (fictional)');
     await user.click(within(dialog).getByRole('button', { name: strings.common.delete }));
     await waitFor(() => expect(history.location.pathname).toBe('/clients'));
     const call = calls.find((item) => item.method === 'DELETE');

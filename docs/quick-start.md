@@ -41,7 +41,7 @@ curl http://localhost:8080/readyz
 
 ## 3. Create the first admin
 
-Open `http://localhost:8080`. With no user yet, the app shows the first-run page: enter your e-mail address and a password of 12 to 128 characters. You are signed in as the admin. An admin adds further users (admin or technician) with `POST /api/v1/users` ([auth.md](auth.md)); the Users screen of the web app is being built (phase C11-F) and this line changes when it lands.
+Open `http://localhost:8080`. With no user yet, the app shows the first-run page: enter your e-mail address and a password of 12 to 128 characters. You are signed in as the admin. An admin adds further users (admin or technician) under **Settings > Users**, and creates API tokens for scripts under **Settings > API tokens**; a token's value is shown once, when it is created ([auth.md](auth.md)).
 
 ## 4. Send a first result
 

@@ -11,10 +11,10 @@ function testQueryClient(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
 }
 
-export function Providers({ children, plugins }: { readonly children: ReactNode; readonly plugins?: readonly FrontendPlugin[] }) {
+export function Providers({ children, plugins, queryClient }: { readonly children: ReactNode; readonly plugins?: readonly FrontendPlugin[]; readonly queryClient?: QueryClient }) {
   return (
     <ThemeProvider>
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider client={queryClient ?? testQueryClient()}>
         <ToastProvider>
           <AuthProvider>
             <PluginHost plugins={plugins ?? []}>{children}</PluginHost>

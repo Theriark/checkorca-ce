@@ -8,6 +8,7 @@
  *   /messages, /messages/:id   the messages of the inboxes, under the shell
  *   /parsers/packs/:id   a parser pack with its YAML editor and bench
  *   /parsers/bench       the test bench on its own
+ *   /settings/users, /settings/tokens   admin-only Settings sub-pages
  *   /_gallery            test build only (VITE_GALLERY=1)
  *   anything else        404
  *
@@ -29,6 +30,8 @@ import { BenchPage } from './features/parsers/BenchPage';
 import { PackDetailPage } from './features/parsers/PackDetailPage';
 import { ParsersPage } from './features/parsers/ParsersPage';
 import { SettingsPage } from './features/settings/SettingsPage';
+import { TokensPage } from './features/settings/TokensPage';
+import { UsersPage } from './features/settings/UsersPage';
 import { SystemPage } from './features/system/SystemPage';
 import { UnmatchedPage } from './features/unmatched/UnmatchedPage';
 import { FirstRunPage } from './routes/FirstRunPage';
@@ -39,7 +42,7 @@ import { PluginRouteOutlet } from './routes/PluginRouteOutlet';
 import { SectionPage } from './routes/SectionPage';
 import { ShellGate } from './routes/ShellGate';
 import { sanitiseRedirect } from './routes/redirect';
-import { BENCH_PATH, CLIENT_DETAIL_PATH, JOB_DETAIL_PATH, MESSAGE_DETAIL_PATH, MESSAGES_PATH, NOTIFICATIONS_PATH, PACK_DETAIL_PATH, SECTIONS } from './routes/sections';
+import { BENCH_PATH, CLIENT_DETAIL_PATH, JOB_DETAIL_PATH, MESSAGE_DETAIL_PATH, MESSAGES_PATH, NOTIFICATIONS_PATH, PACK_DETAIL_PATH, SECTIONS, SETTINGS_TOKENS_PATH, SETTINGS_USERS_PATH } from './routes/sections';
 import type { SectionKey } from './shell/navigation';
 
 export const GALLERY_PATH = '/_gallery';
@@ -139,6 +142,18 @@ const benchRoute = createRoute({
   component: BenchPage,
 });
 
+const usersRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: SETTINGS_USERS_PATH,
+  component: UsersPage,
+});
+
+const tokensRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: SETTINGS_TOKENS_PATH,
+  component: TokensPage,
+});
+
 // Plugin routes: one catch-all under the shell that resolves the exact path
 // against the slot at render time, so the route tree stays static.
 const pluginRoute = createRoute({
@@ -157,7 +172,7 @@ const galleryRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   firstRunRoute,
-  shellRoute.addChildren([...sectionRoutes, clientDetailRoute, jobDetailRoute, messagesRoute, notificationsRoute, messageDetailRoute, packDetailRoute, benchRoute, pluginRoute]),
+  shellRoute.addChildren([...sectionRoutes, clientDetailRoute, jobDetailRoute, messagesRoute, notificationsRoute, messageDetailRoute, packDetailRoute, benchRoute, usersRoute, tokensRoute, pluginRoute]),
   ...(GALLERY_ENABLED ? [galleryRoute] : []),
 ]);
 
