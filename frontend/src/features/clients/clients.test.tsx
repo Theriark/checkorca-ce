@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +14,7 @@ const ORCHARD = makeClient({ id: 'c1000000-0000-4000-8000-000000000003', name: '
 beforeAll(warmUpApp);
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -59,11 +60,12 @@ describe('/clients', () => {
   });
 
   // Three behaviours of the list toolbar, one test each: together they shared one 5 s budget.
-  function searchRoutes() {
+  function searchRoutes(onRequest?: (query: URLSearchParams) => void) {
     return stubFetch({
       ...ME,
       'GET /api/v1/clients': (url) => {
         const query = new URL(url, 'http://localhost').searchParams;
+        onRequest?.(query);
         if (query.get('archived') === 'true') {
           return { status: 200, body: { items: [ORCHARD], next_cursor: null } };
         }
@@ -75,17 +77,33 @@ describe('/clients', () => {
   }
 
   it('searches on the server, debounced', async () => {
-    const user = userEvent.setup();
-    const { calls } = searchRoutes();
+    // The 300 ms debounce elapses when the test advances the clock, not when a
+    // busy runner gets round to it (CI once saw no search inside the wait).
+    // shouldAdvanceTime keeps the queries and findBy moving in between.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime, delay: null });
+    // Resolves on the first request with each search text: the debounced call itself.
+    const waiters = new Map<string, () => void>();
+    const requested = (q: string) => new Promise<void>((resolve) => waiters.set(q, resolve));
+    const { calls } = searchRoutes((query) => waiters.get(query.get('q') ?? '')?.());
     renderApp('/clients');
     await screen.findByText('Northwind Legal (fictional)');
-    await user.type(screen.getByRole('searchbox', { name: strings.clients.search }), 'north');
+    const box = screen.getByRole('searchbox', { name: strings.clients.search });
+    // delay: null types the five keys without yielding to a timer, so the
+    // clock cannot pass the debounce between two of them.
+    const searched = requested('north');
+    await user.type(box, 'north');
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    await searched;
     await waitFor(() => expect(screen.queryByText('Harbourside Dental (fictional)')).toBeNull());
     // Five keystrokes, one search request (plus the first load).
     const searches = calls.filter((call) => call.url.includes('/clients?') && call.url.includes('q='));
     expect(searches).toHaveLength(1);
     expect(searches[0]?.url).toContain('q=north');
-    await user.clear(screen.getByRole('searchbox', { name: strings.clients.search }));
+    const cleared = requested('');
+    await user.clear(box);
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    await cleared;
     await screen.findByText('Harbourside Dental (fictional)');
   });
 

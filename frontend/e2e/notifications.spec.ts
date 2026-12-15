@@ -21,16 +21,16 @@ for (const scheme of SCHEMES) {
       const channels = page.getByRole('table', { name: 'Channels with their kind, state and last delivery' });
       await expect(channels.locator('tbody tr')).toHaveCount(3);
       await expect(page.getByText('3 channels')).toBeVisible();
-      const emailRow = channels.locator('tbody tr').filter({ hasText: 'Night crew (fictional)' });
+      const emailRow = channels.locator('tbody tr').filter({ hasText: 'Night crew' });
       await expect(emailRow.locator('.co-kind svg')).toHaveCount(1);
       await expect(emailRow).toContainText('E-mail');
-      await expect(emailRow).toContainText('Relay relay.example.test:587');
+      await expect(emailRow).toContainText('Relay relay.example.com:587');
       await expect(emailRow).toContainText('1 recipient');
       await expect(emailRow).toContainText('Sent');
-      const hookRow = channels.locator('tbody tr').filter({ hasText: 'Ops hook (fictional)' });
+      const hookRow = channels.locator('tbody tr').filter({ hasText: 'Ops hook' });
       await expect(hookRow).toContainText('URL set');
-      await expect(hookRow).toContainText('Host hooks.example.test');
-      const slackRow = channels.locator('tbody tr').filter({ hasText: 'MSP Slack (fictional)' });
+      await expect(hookRow).toContainText('Host hooks.example.com');
+      const slackRow = channels.locator('tbody tr').filter({ hasText: 'MSP Slack' });
       await expect(slackRow).toContainText('Failed');
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
@@ -41,7 +41,7 @@ for (const scheme of SCHEMES) {
       const rules = page.getByRole('table', { name: 'Rules with their channel, scope and events' });
       await expect(rules.locator('tbody tr')).toHaveCount(2);
       await expect(rules.locator('tbody tr').filter({ hasText: 'Every job of every client' })).toHaveCount(1);
-      await expect(rules.locator('tbody tr').filter({ hasText: 'Night crew (fictional)' })).toContainText('Failed');
+      await expect(rules.locator('tbody tr').filter({ hasText: 'Night crew' })).toContainText('Failed');
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       await page.screenshot({ path: shot('notifications-rules', width, scheme), fullPage: width > 390 });
@@ -79,10 +79,10 @@ test('notifications: create an e-mail channel, warn about a clear-text login, ke
   await page.getByRole('button', { name: 'New channel' }).first().click();
   const drawer = page.getByRole('dialog', { name: 'New channel' });
   await expect(drawer.getByRole('radio', { name: /E-mail/ })).toHaveAttribute('aria-checked', 'true');
-  await drawer.getByLabel('Label').fill('On-call (fictional)');
-  await drawer.getByLabel('To').fill('crew@example.test');
-  await drawer.getByLabel('From address').fill('checkorca@example.test');
-  await drawer.getByLabel('Relay host').fill('relay2.example.test');
+  await drawer.getByLabel('Label').fill('On-call');
+  await drawer.getByLabel('To').fill('crew@example.com');
+  await drawer.getByLabel('From address').fill('checkorca@example.com');
+  await drawer.getByLabel('Relay host').fill('relay2.example.com');
   // A login without STARTTLS crosses the network in clear text.
   await drawer.getByRole('switch', { name: 'Use STARTTLS' }).click();
   await drawer.getByLabel('User name').fill('alerts');
@@ -96,9 +96,9 @@ test('notifications: create an e-mail channel, warn about a clear-text login, ke
   expect(created?.body).toContain('"secret":"synthetic-relay-password"');
   // The CSRF header rides on every state change.
   expect(created?.headers['x-csrf-token']).toBe(ADMIN.csrf_token);
-  expect(store.channels.some((item) => item.label === 'On-call (fictional)')).toBe(true);
+  expect(store.channels.some((item) => item.label === 'On-call')).toBe(true);
   // The edit drawer never shows the password again: the masked hint only.
-  const row = page.getByRole('table', { name: 'Channels with their kind, state and last delivery' }).locator('tbody tr').filter({ hasText: 'On-call (fictional)' });
+  const row = page.getByRole('table', { name: 'Channels with their kind, state and last delivery' }).locator('tbody tr').filter({ hasText: 'On-call' });
   await row.click();
   const edit = page.getByRole('dialog', { name: 'Edit channel' });
   await expect(edit.getByText(/Stored password: \*/)).toBeVisible();
@@ -120,7 +120,7 @@ test('notifications: a webhook URL is checked first, refused targets stay inline
   await expect(drawer).toContainText('MessageCard');
   expect((await drawer.textContent()) ?? '').not.toMatch(/recommend/i);
   await drawer.getByRole('radio', { name: /Webhook/ }).click();
-  await drawer.getByLabel('Label').fill('Ops hook 2 (fictional)');
+  await drawer.getByLabel('Label').fill('Ops hook 2');
   // A private target is refused before the save; the sentence names the
   // address, never the path, and no channel is created.
   await drawer.getByLabel('Webhook URL').fill('http://10.0.0.5/services/T000');
@@ -128,11 +128,11 @@ test('notifications: a webhook URL is checked first, refused targets stay inline
   await expect(drawer.getByText(/10\.0\.0\.5 is a private address/)).toBeVisible();
   expect(store.calls.filter((call) => call.method === 'POST' && call.url === '/api/v1/channels')).toHaveLength(0);
   // A public URL passes the check and is never shown back: only the host.
-  await drawer.getByLabel('Webhook URL').fill('https://hooks.example.test/services/T000/B000/XXXX');
+  await drawer.getByLabel('Webhook URL').fill('https://hooks.example.com/services/T000/B000/XXXX');
   await drawer.getByRole('button', { name: 'Create channel' }).click();
   await expect(page.locator('.co-toast--success')).toContainText('Channel created');
-  const row = page.getByRole('table', { name: 'Channels with their kind, state and last delivery' }).locator('tbody tr').filter({ hasText: 'Ops hook 2 (fictional)' });
-  await expect(row).toContainText('Host hooks.example.test');
+  const row = page.getByRole('table', { name: 'Channels with their kind, state and last delivery' }).locator('tbody tr').filter({ hasText: 'Ops hook 2' });
+  await expect(row).toContainText('Host hooks.example.com');
   await expect(page.locator('body')).not.toContainText('/services/T000');
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
@@ -146,14 +146,14 @@ test('notifications: a test answers inline, and the failed answer never changes 
   await setView(page, 1440, 'light');
   await page.goto('/notifications');
   const table = page.getByRole('table', { name: 'Channels with their kind, state and last delivery' });
-  const email = table.locator('tbody tr').filter({ hasText: 'Night crew (fictional)' });
+  const email = table.locator('tbody tr').filter({ hasText: 'Night crew' });
   await email.getByRole('button', { name: 'Send a test' }).click();
   const note = email.getByTestId('test-result');
   await expect(note).toContainText('Test delivered');
   await expect(note).toContainText('The relay accepted the test message.');
   // The badge keeps the stored delivery; a test writes nothing.
   await expect(email).toContainText('Sent');
-  const slack = table.locator('tbody tr').filter({ hasText: 'MSP Slack (fictional)' });
+  const slack = table.locator('tbody tr').filter({ hasText: 'MSP Slack' });
   await slack.getByRole('button', { name: 'Send a test' }).click();
   const failedNote = slack.getByTestId('test-result');
   await expect(failedNote).toContainText('Test failed');
@@ -174,10 +174,10 @@ test('notifications: a rule is created with pickers, and the digest event needs 
   await page.getByRole('button', { name: 'New rule' }).first().click();
   const drawer = page.getByRole('dialog', { name: 'New rule' });
   await drawer.getByRole('combobox', { name: 'Channel' }).click();
-  await page.getByRole('option', { name: 'Ops hook (fictional)' }).click();
+  await page.getByRole('option', { name: 'Ops hook' }).click();
   await drawer.getByRole('button', { name: 'One client' }).click();
   await drawer.getByRole('combobox', { name: 'Client' }).click();
-  await page.getByRole('option', { name: 'Harbourside Dental (fictional)' }).click();
+  await page.getByRole('option', { name: 'Harbourside Dental' }).click();
   await expect(drawer.getByRole('checkbox', { name: /Digest/ })).toBeDisabled();
   await drawer.getByRole('checkbox', { name: /Missed/ }).click();
   await drawer.getByRole('button', { name: 'Create rule' }).click();
@@ -187,7 +187,7 @@ test('notifications: a rule is created with pickers, and the digest event needs 
   expect(store.rules.some((item) => item.channel_id === 'ch100000-0000-4000-8000-000000000002' && item.scope === 'client')).toBe(true);
   // The new rule is in the table with its channel and events.
   const rules = page.getByRole('table', { name: 'Rules with their channel, scope and events' });
-  await expect(rules.locator('tbody tr').filter({ hasText: 'Ops hook (fictional)' }).filter({ hasText: 'Harbourside Dental (fictional)' })).toHaveCount(1);
+  await expect(rules.locator('tbody tr').filter({ hasText: 'Ops hook' }).filter({ hasText: 'Harbourside Dental' })).toHaveCount(1);
   await expectAccessible(page);
   expect(errors()).toEqual([]);
 });

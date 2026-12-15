@@ -4,7 +4,9 @@ import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import manifest from '../package.json';
+import * as copy from './strings';
 import { APP_VERSION, PRODUCT_NAME } from './strings';
+import { readsLikeTestContent } from './test/neutralWords';
 
 const SRC = resolve(__dirname);
 
@@ -51,5 +53,29 @@ describe('strings', () => {
     const stringsSource = readFileSync(join(SRC, 'strings.ts'), 'utf8');
     expect(stringsSource).not.toContain('gallery');
     expect(readFileSync(join(SRC, 'routes', 'routes.css'), 'utf8')).not.toContain('co-gallery');
+  });
+
+  it('says nothing that reads like test, demo or staging content (operator rule, 15 Dec 2026)', () => {
+    const hits: string[] = [];
+    const walk = (value: unknown, path: string): void => {
+      if (typeof value === 'string') {
+        if (readsLikeTestContent(value)) {
+          hits.push(`${path}: ${value}`);
+        }
+      } else if (typeof value === 'function') {
+        // A template function: check what it returns for placeholder arguments.
+        walk((value as (...args: string[]) => unknown)('x', 'x', 'x'), path);
+      } else if (value && typeof value === 'object') {
+        for (const [key, item] of Object.entries(value)) {
+          walk(item, `${path}.${key}`);
+        }
+      }
+    };
+    // The check bites: the old seed note and a test-looking name are caught.
+    expect(readsLikeTestContent('Seed data')).toBe(true);
+    expect(readsLikeTestContent('Test client, synthetic.')).toBe(true);
+    expect(readsLikeTestContent('Send a test')).toBe(false);
+    walk(copy, 'strings');
+    expect(hits).toEqual([]);
   });
 });

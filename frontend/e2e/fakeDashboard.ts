@@ -1,16 +1,17 @@
 /* An in-memory Morning check API for the Playwright run (C8): today, the
    ribbon, the trend, the breakdown, the activity, the digest, the exports,
    acknowledge, occurrences, results and flips. Typed against the generated
-   schema. Data is synthetic: fictional companies; one client and one job
-   carry a script tag and an img onerror, and an activity entry, the client's
-   notes, a flip and the digest carry more (javascript: links included), so
-   every page proves it escapes them.
+   schema. By default the data reads like production (screenshots use it).
+   With hostile: true one client and one job carry a script tag and an img
+   onerror, and an activity entry, the client's notes, a flip and the digest
+   carry more (javascript: links included), so a page proves it escapes them;
+   a screenshot of that data says hostile in its name.
    Install after installFakeApi: Playwright tries the newest route first, so
    the acknowledge, occurrences and results routes win over the jobs route. */
 import type { Page, Route } from '@playwright/test';
 
 import type { components } from '../src/api/schema';
-import { HARBOURSIDE, NORTHWIND, SEED_JOBS, type FakeStore } from './fakeApi';
+import { HARBOURSIDE, WHITMORE, SEED_JOBS, type FakeStore } from './fakeApi';
 
 type ClientOut = components['schemas']['ClientOut'];
 type DashboardToday = components['schemas']['DashboardToday'];
@@ -27,7 +28,7 @@ type FlipOut = components['schemas']['FlipOut'];
 type MessageDetail = components['schemas']['MessageDetail'];
 type Problem = components['schemas']['Problem'];
 
-const PROBLEM_HEADERS = { 'content-type': 'application/problem+json', 'x-request-id': 'req-e2e' };
+const PROBLEM_HEADERS = { 'content-type': 'application/problem+json', 'x-request-id': 'req-7c41d2' };
 const CSV_HEADERS = { 'content-type': 'text/csv; charset=utf-8' };
 /** The exports start with a byte-order mark so Excel reads UTF-8. */
 const BOM = String.fromCharCode(0xfeff);
@@ -42,6 +43,9 @@ export const HOSTILE_LINK = '<a href="javascript:window.__pwned = 9">open</a>';
 /** An img onerror as text: an alias of the hostile client and a flip reason carry it. */
 export const HOSTILE_IMG = '<img src=x onerror="window.__pwned = 10">';
 export const HOSTILE_FLIP_REASON = `No result by the deadline ${HOSTILE_IMG}`;
+/** The same client and job (same ids) with production-looking names. */
+export const CLEAN_CLIENT_NAME = 'Lakeside Architects';
+export const CLEAN_JOB_NAME = 'Nightly file copy';
 
 /** The hostile client as the clients API answers it, for a spec that seeds
  *  installFakeApi with it (with hostileJob(null) as its job). */
@@ -75,7 +79,7 @@ function ok(route: Route, body: unknown, status = 200) {
 }
 
 function problem(route: Route, status: number, title: string, detail?: string) {
-  const body: Problem = { type: 'about:blank', title, status, detail: detail ?? null, request_id: 'req-e2e', errors: null };
+  const body: Problem = { type: 'about:blank', title, status, detail: detail ?? null, request_id: 'req-7c41d2', errors: null };
   return route.fulfill({ status, headers: PROBLEM_HEADERS, body: JSON.stringify(body) });
 }
 
@@ -105,13 +109,15 @@ export interface DashboardOptions {
   readonly broken?: boolean;
   /** The jobs store of installFakeApi, so an acknowledge is seen there too. */
   readonly fake?: FakeStore;
+  /** The script-carrying names, links and digest (never for a plain screenshot). */
+  readonly hostile?: boolean;
 }
 
 function nightOf(start: Date) {
   return { from: iso(start), to: at(start, 18), morning: at(start, 13.5) };
 }
 
-export function buildRibbon(start: Date, problemsOnly: boolean): Ribbon {
+export function buildRibbon(start: Date, problemsOnly: boolean, names: DashboardNames = CLEAN): Ribbon {
   const night = nightOf(start);
   const run = (hours: number, state: RibbonOccurrence['state'], deadlineHours: number, resultHours: number | null): RibbonOccurrence => ({
     scheduled_for: at(start, hours),
@@ -122,8 +128,8 @@ export function buildRibbon(start: Date, problemsOnly: boolean): Ribbon {
   const clients = [
     {
       id: HOSTILE_CLIENT_ID,
-      name: HOSTILE_CLIENT_NAME,
-      jobs: [{ id: HOSTILE_JOB_ID, name: HOSTILE_JOB_NAME, occurrences: [run(5, 'missed', 10.5, null)] }],
+      name: names.client,
+      jobs: [{ id: HOSTILE_JOB_ID, name: names.job, occurrences: [run(5, 'missed', 10.5, null)] }],
     },
     {
       id: HARBOURSIDE.id,
@@ -134,8 +140,8 @@ export function buildRibbon(start: Date, problemsOnly: boolean): Ribbon {
       ],
     },
     {
-      id: NORTHWIND.id,
-      name: NORTHWIND.name,
+      id: WHITMORE.id,
+      name: WHITMORE.name,
       jobs: [
         { id: SYNOLOGY?.id ?? '', name: SYNOLOGY?.name ?? '', occurrences: [run(6, 'failed', 9, 6.7)] },
         { id: COVE?.id ?? '', name: COVE?.name ?? '', occurrences: [run(6, 'warning', 8, 6.3), run(12, 'verified', 14, 12.1)] },
@@ -150,13 +156,13 @@ export function buildRibbon(start: Date, problemsOnly: boolean): Ribbon {
   return { window: { from: night.from, to: night.to }, morning_line_at: night.morning, clients: kept };
 }
 
-export function buildToday(start: Date): DashboardToday {
+export function buildToday(start: Date, names: DashboardNames = CLEAN): DashboardToday {
   const spark = (last: number) => [3, 4, 4, 5, 3, 4, 6, 5, 4, 4, 5, 6, 5, last];
   const attention: AttentionItem[] = [
-    { client_id: HOSTILE_CLIENT_ID, client_name: HOSTILE_CLIENT_NAME, job_id: HOSTILE_JOB_ID, job_name: HOSTILE_JOB_NAME, state: 'missed', expected_by: at(start, 10.5), last_success_at: at(start, -40), raw_message_id: null, acknowledged_at: null },
+    { client_id: HOSTILE_CLIENT_ID, client_name: names.client, job_id: HOSTILE_JOB_ID, job_name: names.job, state: 'missed', expected_by: at(start, 10.5), last_success_at: at(start, -40), raw_message_id: null, acknowledged_at: null },
     { client_id: HARBOURSIDE.id, client_name: HARBOURSIDE.name, job_id: SQL?.id ?? '', job_name: SQL?.name ?? '', state: 'overdue', expected_by: at(start, 9), last_success_at: at(start, 3.2), raw_message_id: null, acknowledged_at: null },
-    { client_id: NORTHWIND.id, client_name: NORTHWIND.name, job_id: SYNOLOGY?.id ?? '', job_name: SYNOLOGY?.name ?? '', state: 'failed', expected_by: at(start, 9), last_success_at: at(start, -18), raw_message_id: HOSTILE_MESSAGE_ID, acknowledged_at: at(start, 14) },
-    { client_id: NORTHWIND.id, client_name: NORTHWIND.name, job_id: COVE?.id ?? '', job_name: COVE?.name ?? '', state: 'warning', expected_by: at(start, 8), last_success_at: null, raw_message_id: HOSTILE_MESSAGE_ID, acknowledged_at: null },
+    { client_id: WHITMORE.id, client_name: WHITMORE.name, job_id: SYNOLOGY?.id ?? '', job_name: SYNOLOGY?.name ?? '', state: 'failed', expected_by: at(start, 9), last_success_at: at(start, -18), raw_message_id: HOSTILE_MESSAGE_ID, acknowledged_at: at(start, 14) },
+    { client_id: WHITMORE.id, client_name: WHITMORE.name, job_id: COVE?.id ?? '', job_name: COVE?.name ?? '', state: 'warning', expected_by: at(start, 8), last_success_at: null, raw_message_id: HOSTILE_MESSAGE_ID, acknowledged_at: null },
   ];
   return {
     generated_at: iso(new Date()),
@@ -196,14 +202,14 @@ export function buildTrend(days: number, empty: boolean): TrendDay[] {
   return items;
 }
 
-function buildBreakdown(by: 'vendor' | 'client'): Breakdown {
+function buildBreakdown(by: 'vendor' | 'client', names: DashboardNames): Breakdown {
   if (by === 'client') {
     return {
       by,
       items: [
         { key: HARBOURSIDE.id, label: HARBOURSIDE.name, verified: 120, failed: 4, silent: 6 },
-        { key: NORTHWIND.id, label: NORTHWIND.name, verified: 80, failed: 9, silent: 3 },
-        { key: HOSTILE_CLIENT_ID, label: HOSTILE_CLIENT_NAME, verified: 20, failed: 0, silent: 9 },
+        { key: WHITMORE.id, label: WHITMORE.name, verified: 80, failed: 9, silent: 3 },
+        { key: HOSTILE_CLIENT_ID, label: names.client, verified: 20, failed: 0, silent: 9 },
       ],
     };
   }
@@ -217,11 +223,11 @@ function buildBreakdown(by: 'vendor' | 'client'): Breakdown {
   };
 }
 
-function buildActivity(start: Date): ActivityItem[] {
+function buildActivity(start: Date, names: DashboardNames): ActivityItem[] {
   return [
-    { id: 'a1', at: at(start, 14), kind: 'flip', summary: `${HOSTILE_JOB_NAME} (${HOSTILE_CLIENT_NAME}): ok to missed`, ref_kind: 'job', ref_id: HOSTILE_JOB_ID },
-    { id: 'a2', at: at(start, 6.7), kind: 'ingest', summary: `Message received in Veeam reports: parsed ${HOSTILE_LINK}`, ref_kind: 'message', ref_id: HOSTILE_MESSAGE_ID },
-    { id: 'a3', at: at(start, 6.3), kind: 'flip', summary: `${COVE?.name ?? ''} (${NORTHWIND.name}): ok to warning`, ref_kind: 'job', ref_id: COVE?.id ?? '' },
+    { id: 'a1', at: at(start, 14), kind: 'flip', summary: `${names.job} (${names.client}): ok to missed`, ref_kind: 'job', ref_id: HOSTILE_JOB_ID },
+    { id: 'a2', at: at(start, 6.7), kind: 'ingest', summary: `Message received in Veeam reports: parsed${names.activityTail}`, ref_kind: 'message', ref_id: HOSTILE_MESSAGE_ID },
+    { id: 'a3', at: at(start, 6.3), kind: 'flip', summary: `${COVE?.name ?? ''} (${WHITMORE.name}): ok to warning`, ref_kind: 'job', ref_id: COVE?.id ?? '' },
     { id: 'a4', at: at(start, -2), kind: 'config', summary: 'Job pause', ref_kind: 'job', ref_id: SYNOLOGY?.id ?? '' },
     { id: 'a5', at: at(start, -5), kind: 'config', summary: 'Client create', ref_kind: 'client', ref_id: HARBOURSIDE.id },
   ];
@@ -234,13 +240,34 @@ export const DIGEST: DigestPreview = {
   text: `Morning check, ${dateKey(new Date())}\n9 verified, 1 failed, 2 silent, 1 warning.\n<script>alert(1)</script>\n`,
 };
 
-function hostileMessage(start: Date): MessageDetail {
+/** The digest as a production install sends it. */
+export const CLEAN_DIGEST: DigestPreview = {
+  date: dateKey(new Date()),
+  subject: `Morning check ${dateKey(new Date())}: 1 failed, 2 silent, 1 warning, 9 verified`,
+  html: `<!doctype html><html><body style="margin:0;padding:24px;font-family:sans-serif;background:#f4f6f9"><h1 style="font-size:22px;margin:0 0 8px">Morning check, ${dateKey(new Date())}</h1><p style="margin:0 0 16px">9 verified, 1 failed, 2 silent, 1 warning.</p><p style="margin:0 0 16px"><a href="https://checkorca.example.com/">Open the dashboard</a></p><table role="presentation" style="border-collapse:collapse"><tr><td style="padding:6px 12px;border:1px solid #ddd">${CLEAN_JOB_NAME} (${CLEAN_CLIENT_NAME})</td><td style="padding:6px 12px;border:1px solid #ddd">Missed</td></tr></table></body></html>`,
+  text: `Morning check, ${dateKey(new Date())}\n9 verified, 1 failed, 2 silent, 1 warning.\n${CLEAN_JOB_NAME} (${CLEAN_CLIENT_NAME}): missed\n`,
+};
+
+interface DashboardNames {
+  readonly client: string;
+  readonly job: string;
+  /** Appended to the ingest activity summary. */
+  readonly activityTail: string;
+  readonly flipReason: string;
+  readonly digest: DigestPreview;
+}
+
+const CLEAN: DashboardNames = { client: CLEAN_CLIENT_NAME, job: CLEAN_JOB_NAME, activityTail: '', flipReason: 'No result by the deadline', digest: CLEAN_DIGEST };
+const HOSTILE: DashboardNames = { client: HOSTILE_CLIENT_NAME, job: HOSTILE_JOB_NAME, activityTail: ` ${HOSTILE_LINK}`, flipReason: HOSTILE_FLIP_REASON, digest: DIGEST };
+
+function rawMessage(start: Date, hostile: boolean): MessageDetail {
+  const subject = hostile ? '[Failed] <script>window.__pwned = 5</script> Synology ABB' : `[Failed] ${CLEAN_JOB_NAME} - ${CLEAN_CLIENT_NAME}`;
   return {
     id: HOSTILE_MESSAGE_ID,
     inbox_id: 'i1000000-0000-4000-8000-000000000001',
-    client_id: NORTHWIND.id,
+    client_id: WHITMORE.id,
     received_at: at(start, 6.7),
-    message_id: '<synology-failed@backup.example.test>',
+    message_id: '<synology-failed@backup.example.com>',
     size: 2_048,
     parse_state: 'parsed',
     parsed_at: at(start, 6.8),
@@ -248,10 +275,12 @@ function hostileMessage(start: Date): MessageDetail {
     parse_reason: null,
     parse_path: null,
     parse_skipped: [],
-    subject: `[Failed] <script>window.__pwned = 5</script> Synology ABB`,
-    sender: 'Synology <abb@backup.example.test>',
-    headers: [{ name: 'Subject', value: '[Failed] <script>window.__pwned = 5</script> Synology ABB' }],
-    text: 'Task: Synology ABB\nStatus: Failed\n<script>window.__pwned = 6</script>\n<img src=x onerror="window.__pwned = 7">\n<a href="javascript:window.__pwned = 8">open</a>\n',
+    subject,
+    sender: hostile ? 'Synology <abb@backup.example.com>' : 'File backup <backup@backup.example.com>',
+    headers: [{ name: 'Subject', value: subject }],
+    text: hostile
+      ? 'Task: Synology ABB\nStatus: Failed\n<script>window.__pwned = 6</script>\n<img src=x onerror="window.__pwned = 7">\n<a href="javascript:window.__pwned = 8">open</a>\n'
+      : `Job: ${CLEAN_JOB_NAME}\nClient: ${CLEAN_CLIENT_NAME}\nStatus: Failed\nError: disk full on the copy target\n`,
     text_truncated: false,
     results: [],
   };
@@ -263,11 +292,12 @@ export async function installDashboardApi(page: Page, options: DashboardOptions 
     return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 18, 0, 0);
   })();
   const empty = options.empty ?? false;
+  const names = options.hostile ? HOSTILE : CLEAN;
   const store: DashboardStore = {
-    today: empty ? emptyToday() : buildToday(start),
-    ribbon: empty ? { ...buildRibbon(start, false), clients: [] } : buildRibbon(start, false),
+    today: empty ? emptyToday() : buildToday(start, names),
+    ribbon: empty ? { ...buildRibbon(start, false, names), clients: [] } : buildRibbon(start, false, names),
     trend: buildTrend(30, empty),
-    activity: empty ? [] : buildActivity(start),
+    activity: empty ? [] : buildActivity(start, names),
     occurrences: [],
     flips: [],
     calls: [],
@@ -280,7 +310,7 @@ export async function installDashboardApi(page: Page, options: DashboardOptions 
     store.occurrences.push({ job_id: HOSTILE_JOB_ID, scheduled_for: at(day, 5), deadline: at(day, 10.5), state, result_id: state === 'missed' ? null : `r-${back}`, note: state === 'failed' ? 'disk full' : null });
   }
   store.flips.push(
-    { id: 'f1', job_id: HOSTILE_JOB_ID, client_id: HOSTILE_CLIENT_ID, from_state: 'ok', to_state: 'missed', reason: HOSTILE_FLIP_REASON, at: at(start, 10.5) },
+    { id: 'f1', job_id: HOSTILE_JOB_ID, client_id: HOSTILE_CLIENT_ID, from_state: 'ok', to_state: 'missed', reason: names.flipReason, at: at(start, 10.5) },
     { id: 'f2', job_id: HOSTILE_JOB_ID, client_id: HOSTILE_CLIENT_ID, from_state: 'unknown', to_state: 'ok', reason: 'First verified run', at: at(start, -29 * 24 + 6) },
     { id: 'f3', job_id: SQL?.id ?? '', client_id: HARBOURSIDE.id, from_state: 'ok', to_state: 'warning', reason: 'Finished with warnings', at: at(start, 4) },
   );
@@ -299,7 +329,7 @@ export async function installDashboardApi(page: Page, options: DashboardOptions 
   await page.route('**/api/v1/dashboard/ribbon**', (route) => {
     const url = record(route);
     const problemsOnly = url.searchParams.get('problems_only') === 'true';
-    return broken(route) ?? ok(route, empty ? store.ribbon : buildRibbon(start, problemsOnly));
+    return broken(route) ?? ok(route, empty ? store.ribbon : buildRibbon(start, problemsOnly, names));
   });
   await page.route('**/api/v1/dashboard/trend**', (route) => {
     record(route);
@@ -308,7 +338,7 @@ export async function installDashboardApi(page: Page, options: DashboardOptions 
   await page.route('**/api/v1/dashboard/breakdown**', (route) => {
     const url = record(route);
     const by = url.searchParams.get('by') === 'client' ? 'client' : 'vendor';
-    return broken(route) ?? ok(route, empty ? { by, items: [] } : buildBreakdown(by));
+    return broken(route) ?? ok(route, empty ? { by, items: [] } : buildBreakdown(by, names));
   });
   await page.route('**/api/v1/activity**', (route) => {
     const url = record(route);
@@ -322,7 +352,7 @@ export async function installDashboardApi(page: Page, options: DashboardOptions 
   });
   await page.route('**/api/v1/digest/preview**', (route) => {
     record(route);
-    return broken(route) ?? ok(route, DIGEST);
+    return broken(route) ?? ok(route, names.digest);
   });
   await page.route('**/api/v1/exports/day.csv**', (route) => {
     const url = record(route);
@@ -352,7 +382,7 @@ export async function installDashboardApi(page: Page, options: DashboardOptions 
       return ok(route, stored);
     }
     if (id === HOSTILE_JOB_ID) {
-      return ok(route, hostileJob(now));
+      return ok(route, hostileJob(now, names));
     }
     return problem(route, 404, 'Job not found');
   });
@@ -366,13 +396,13 @@ export async function installDashboardApi(page: Page, options: DashboardOptions 
     const id = url.pathname.split('/')[4] ?? '';
     const results: ResultOut[] =
       id === HOSTILE_JOB_ID
-        ? [{ id: 'r-1', job_id: id, client_hint: HOSTILE_CLIENT_NAME, job_name: HOSTILE_JOB_NAME, status: 'failed', started_at: at(start, -19), finished_at: at(start, -18.5), received_at: at(start, -18.4), raw_message_id: HOSTILE_MESSAGE_ID, run_id: 'run-7', details: { error: 'disk full' } }]
+        ? [{ id: 'r-1', job_id: id, client_hint: names.client, job_name: names.job, status: 'failed', started_at: at(start, -19), finished_at: at(start, -18.5), received_at: at(start, -18.4), raw_message_id: HOSTILE_MESSAGE_ID, run_id: 'run-7', details: { error: 'disk full' } }]
         : [];
     return ok(route, { items: results, next_cursor: null });
   });
   await page.route(`**/api/v1/jobs/${HOSTILE_JOB_ID}`, (route) => {
     record(route);
-    return ok(route, hostileJob(store.today.attention.find((item) => item.job_id === HOSTILE_JOB_ID)?.acknowledged_at ?? null));
+    return ok(route, hostileJob(store.today.attention.find((item) => item.job_id === HOSTILE_JOB_ID)?.acknowledged_at ?? null, names));
   });
   await page.route('**/api/v1/flips**', (route) => {
     const url = record(route);
@@ -383,17 +413,17 @@ export async function installDashboardApi(page: Page, options: DashboardOptions 
   });
   await page.route(`**/api/v1/messages/${HOSTILE_MESSAGE_ID}`, (route) => {
     record(route);
-    return ok(route, hostileMessage(start));
+    return ok(route, rawMessage(start, options.hostile ?? false));
   });
   return store;
 }
 
-export function hostileJob(acknowledgedAt: string | null): components['schemas']['JobOut'] {
+export function hostileJob(acknowledgedAt: string | null, names: DashboardNames = HOSTILE): components['schemas']['JobOut'] {
   return {
     id: HOSTILE_JOB_ID,
     client_id: HOSTILE_CLIENT_ID,
-    client_name: HOSTILE_CLIENT_NAME,
-    name: HOSTILE_JOB_NAME,
+    client_name: names.client,
+    name: names.job,
     kind: 'backup',
     parser_pack_id: 'veeam-br',
     match_key: 'Nightly copy',
@@ -406,7 +436,7 @@ export function hostileJob(acknowledgedAt: string | null): components['schemas']
     attribution_basis: 'finished',
     warning_policy: 'warning_is_attention',
     consecutive_failures_to_alert: 1,
-    ping_url: 'https://ce-dev.example.com/api/v1/ping/tokenc0de',
+    ping_url: 'https://checkorca.example.com/api/v1/ping/tokenc0de',
     enabled: true,
     paused_until: null,
     archived: false,

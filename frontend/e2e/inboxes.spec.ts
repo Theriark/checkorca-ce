@@ -20,7 +20,7 @@ for (const scheme of SCHEMES) {
       const smtp = table.locator('tbody tr').filter({ hasText: 'Veeam reports' });
       await expect(smtp.locator('.co-kind svg')).toHaveCount(1);
       await expect(smtp).toContainText('SMTP');
-      await expect(smtp).toContainText('@ce-dev.example.com');
+      await expect(smtp).toContainText('@checkorca.example.com');
       await expect(table.locator('tbody tr').filter({ hasText: 'Alerts mailbox' })).toContainText('DKIM required');
       await expect(table.locator('tbody tr').filter({ hasText: 'Script results' })).toContainText('Webhook');
       await expectNoHorizontalOverflow(page);
@@ -33,8 +33,8 @@ for (const scheme of SCHEMES) {
       await expect(drawer).toBeVisible();
       await expect(drawer.getByRole('radio', { name: /SMTP/ })).toHaveAttribute('aria-checked', 'true');
       await drawer.getByRole('radio', { name: /Webhook/ }).click();
-      await drawer.getByLabel('Label').fill('Cove results (synthetic)');
-      await drawer.getByLabel(/Allowed senders/).fill('@cove.example.test');
+      await drawer.getByLabel('Label').fill('Cove results');
+      await drawer.getByLabel(/Allowed senders/).fill('@cove.example.com');
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       await page.screenshot({ path: shot('inbox-create', width, scheme) });
@@ -53,8 +53,8 @@ for (const scheme of SCHEMES) {
       await expect(ready).toBeHidden();
       const created = store.calls.find((call) => call.method === 'POST' && call.url === '/api/v1/inboxes');
       expect(created?.body).toContain('"kind":"webhook"');
-      expect(created?.body).toContain('"sender_allowlist":["@cove.example.test"]');
-      const row = table.locator('tbody tr').filter({ hasText: 'Cove results (synthetic)' });
+      expect(created?.body).toContain('"sender_allowlist":["@cove.example.com"]');
+      const row = table.locator('tbody tr').filter({ hasText: 'Cove results' });
       await expect(row).toBeVisible();
       // The edit drawer never shows the token again.
       await row.click();
@@ -89,11 +89,11 @@ test('inboxes: loading, empty and error states are designed', async ({ page }) =
 
   await page.unroute('**/api/v1/inboxes?**');
   await page.route('**/api/v1/inboxes?**', (route) =>
-    route.fulfill({ status: 500, headers: { 'content-type': 'application/problem+json' }, body: JSON.stringify({ title: 'Internal Server Error', status: 500, detail: 'The database did not answer in time.', request_id: 'req-e2e-500' }) }),
+    route.fulfill({ status: 500, headers: { 'content-type': 'application/problem+json' }, body: JSON.stringify({ title: 'Internal Server Error', status: 500, detail: 'The database did not answer in time.', request_id: 'req-7c41d2-500' }) }),
   );
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('The database did not answer in time.');
-  await expect(page.getByRole('alert')).toContainText('req-e2e-500');
+  await expect(page.getByRole('alert')).toContainText('req-7c41d2-500');
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 
@@ -118,7 +118,7 @@ test(`inboxes: an IMAP host change needs the password again, locally and from th
   await expect(edit.getByText('Stored password: ****x7Qz')).toBeVisible();
   await expect(edit.getByLabel('Password')).toHaveValue('');
   await expect(edit.getByLabel('Password')).toHaveAttribute('type', 'password');
-  await edit.getByLabel('IMAP host').fill('imap2.example.test');
+  await edit.getByLabel('IMAP host').fill('imap2.example.com');
   await expect(edit.getByRole('status')).toContainText('Enter the password again');
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(edit.locator('.co-field__error')).toContainText('Enter the password again to change the host, port, TLS setting or user name.');
@@ -128,7 +128,7 @@ test(`inboxes: an IMAP host change needs the password again, locally and from th
   // Bypass the local check to prove the API's 422 is shown clearly: send the
   // patch the way a stale form would, then read the drawer's answer.
   await page.evaluate(async (id) => {
-    const response = await fetch(`/api/v1/inboxes/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'csrf-admin' }, body: JSON.stringify({ imap: { host: 'imap3.example.test' } }) });
+    const response = await fetch(`/api/v1/inboxes/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'csrf-admin' }, body: JSON.stringify({ imap: { host: 'imap3.example.com' } }) });
     (window as unknown as { __patchStatus: number }).__patchStatus = response.status;
   }, IMAP_INBOX.id);
   expect(await page.evaluate(() => (window as unknown as { __patchStatus: number }).__patchStatus)).toBe(422);
@@ -138,16 +138,16 @@ test(`inboxes: an IMAP host change needs the password again, locally and from th
   await expect(page.locator('.co-toast--success').last()).toContainText('Inbox saved');
   await expect(edit).toBeHidden();
   const patch = store.calls.filter((call) => call.method === 'PATCH').pop();
-  expect(JSON.parse(patch?.body ?? '{}')).toEqual({ imap: { host: 'imap2.example.test', password: PW_AGAIN } });
-  await expect(page.getByRole('table').locator('tbody tr').filter({ hasText: 'Alerts mailbox' })).toContainText('imap2.example.test');
+  expect(JSON.parse(patch?.body ?? '{}')).toEqual({ imap: { host: 'imap2.example.com', password: PW_AGAIN } });
+  await expect(page.getByRole('table').locator('tbody tr').filter({ hasText: 'Alerts mailbox' })).toContainText('imap2.example.com');
 
   // An SMTP inbox: the ready dialog shows the address and URL with copy buttons, no token.
   await page.getByRole('button', { name: 'New inbox' }).first().click();
   const drawer = page.getByRole('dialog', { name: 'New inbox' });
-  await drawer.getByLabel('Label').fill('Acronis mail (synthetic)');
+  await drawer.getByLabel('Label').fill('Acronis mail');
   await drawer.getByRole('button', { name: 'Create inbox' }).click();
   const ready = page.getByRole('dialog', { name: 'Inbox ready' });
-  await expect(ready.getByLabel('SMTP address')).toHaveValue(/@ce-dev\.example\.com$/);
+  await expect(ready.getByLabel('SMTP address')).toHaveValue(/@checkorca\.example\.com$/);
   await expect(ready.getByLabel('Ingest URL')).toHaveValue(/\/api\/v1\/ingest\/email\//);
   await expect(ready.getByLabel('Webhook token')).toHaveCount(0);
   await expect(ready.getByRole('button', { name: 'Copy' })).toHaveCount(2);

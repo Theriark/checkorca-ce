@@ -32,14 +32,14 @@ for (const scheme of SCHEMES) {
       const raw = page.getByTestId('unmatched-raw');
       await expect(raw).toBeVisible();
       await expect(raw).toContainText('<script>window.__pwned = 1</script>');
-      await expect(raw).toContainText('<b>Bold</b> and <a href="https://example.test">a link</a> stay text.');
+      await expect(raw).toContainText('<b>Bold</b> and <a href="https://example.com">a link</a> stay text.');
       expect(await raw.locator('script, b, a').count()).toBe(0);
       expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
       expect(await raw.evaluate((element) => getComputedStyle(element).fontFamily)).toMatch(/JetBrains Mono/);
       // The fields on the right.
       const fields = page.locator('.co-split__pane--fields');
       await expect(fields.getByRole('heading', { level: 3, name: 'Extracted fields' })).toBeVisible();
-      await expect(fields).toContainText('Harbourside Dental (fictional)');
+      await expect(fields).toContainText('Harbourside Dental');
       await expect(fields).toContainText('run-9001');
       await expect(fields).toContainText('vms');
       await expect(fields).toContainText('12');
@@ -52,7 +52,7 @@ for (const scheme of SCHEMES) {
       await page.getByRole('button', { name: 'Create job', exact: true }).click();
       const drawer = page.getByRole('dialog', { name: 'Create a job from this result' });
       await expect(drawer).toBeVisible();
-      await expect(drawer.getByLabel('Client name')).toHaveValue('Harbourside Dental (fictional)');
+      await expect(drawer.getByLabel('Client name')).toHaveValue('Harbourside Dental');
       await expect(drawer.getByLabel('Name', { exact: true })).toHaveValue('Nightly server backup');
       await expect(drawer.getByLabel(/Match key/)).toHaveValue('Nightly server backup');
       await expectAccessible(page);
@@ -60,12 +60,12 @@ for (const scheme of SCHEMES) {
       await drawer.getByRole('button', { name: 'Create job' }).click();
       await expect(page.locator('.co-toast--success').last()).toContainText('Job created');
       const summary = drawer.getByRole('status');
-      await expect(summary).toContainText('Bound to Nightly server backup for Harbourside Dental (fictional).');
+      await expect(summary).toContainText('Bound to Nightly server backup for Harbourside Dental.');
       await expect(summary).toContainText('The job’s match key is now “Nightly server backup”.');
-      await expect(summary).toContainText('The client already knows “Harbourside Dental (fictional)”.');
+      await expect(summary).toContainText('The client already knows “Harbourside Dental”.');
       await expect(summary).toContainText('2 other unmatched results with the same names were bound too.');
       const created = parsers.calls.find((call) => call.method === 'POST' && call.url.endsWith('/create-job'));
-      expect(created?.body).toContain('"client_name":"Harbourside Dental (fictional)"');
+      expect(created?.body).toContain('"client_name":"Harbourside Dental"');
       expect(created?.body).toContain('"match_key":"Nightly server backup"');
       expect(fake.jobs.some((item) => item.name === 'Nightly server backup' && item.match_key === 'Nightly server backup')).toBe(true);
       await drawer.getByRole('button', { name: 'Done' }).click();
@@ -123,9 +123,9 @@ for (const [width, scheme] of [
     await page.screenshot({ path: shot('unmatched-assign', width, scheme) });
     await dialog.getByRole('button', { name: 'Assign', exact: true }).click();
     const summary = dialog.getByRole('status');
-    await expect(summary).toContainText('Bound to Cove server for Northwind Legal (fictional).');
+    await expect(summary).toContainText('Bound to Cove server for Whitmore Legal.');
     await expect(summary).toContainText('The job keeps its current key “Old tool name”.');
-    await expect(summary).toContainText('The client learned the alias “Blue Fern Studio (fictional)”.');
+    await expect(summary).toContainText('The client learned the alias “Blue Fern Studio”.');
     const assign = parsers.calls.find((call) => call.method === 'POST' && call.url.endsWith('/assign'));
     expect(assign?.body).toContain('"replace_match_key":false');
     await expectAccessible(page);
@@ -212,13 +212,13 @@ test('unmatched: loading, empty and error states are designed', async ({ page })
   });
   await page.route('**/api/v1/unmatched?**', async (route) => {
     await gate;
-    await route.fulfill({ status: 500, headers: { 'content-type': 'application/problem+json' }, body: JSON.stringify({ title: 'Internal Server Error', status: 500, detail: 'The database did not answer in time.', request_id: 'req-e2e-500' }) });
+    await route.fulfill({ status: 500, headers: { 'content-type': 'application/problem+json' }, body: JSON.stringify({ title: 'Internal Server Error', status: 500, detail: 'The database did not answer in time.', request_id: 'req-7c41d2-500' }) });
   });
   await page.reload();
   await expect(page.locator('.co-queue--loading')).toBeVisible();
   await page.screenshot({ path: 'screenshots/unmatched-loading-1440-light.png' });
   release();
-  await expect(page.getByRole('alert')).toContainText('req-e2e-500');
+  await expect(page.getByRole('alert')).toContainText('req-7c41d2-500');
   await expect(page.getByRole('alert').getByRole('button', { name: 'Try again' })).toBeVisible();
   await expectAccessible(page);
   await page.screenshot({ path: 'screenshots/unmatched-error-1440-light.png' });

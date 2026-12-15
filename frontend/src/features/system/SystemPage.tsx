@@ -1,7 +1,7 @@
 /**
  * /system: the worker (heartbeat, holder, start), the evaluator lag, the
  * inboxes with their last message, the queues and the build (version,
- * revision, extension API level). Read from system/status, polled once a
+ * revision, Python, extension API level). Read from system/status, polled once a
  * minute by the shell's query. Technicians and admins see the same page.
  */
 import { Activity, CircleCheck, OctagonAlert, Server } from 'lucide-react';
@@ -160,6 +160,12 @@ function BuildCard({ status }: { readonly status: SystemStatus }) {
           <dt className="co-kv__label">{copy.revision}</dt>
           <dd className="co-kv__value" data-testid="system-revision">
             {status.revision ? <span className="mono co-kv__value--mono">{status.revision}</span> : <span className="co-summary__muted">{copy.noRevision}</span>}
+          </dd>
+        </div>
+        <div className="co-kv__item">
+          <dt className="co-kv__label">{copy.python}</dt>
+          <dd className="co-kv__value tabular" data-testid="system-python">
+            {status.python}
           </dd>
         </div>
         <div className="co-kv__item">

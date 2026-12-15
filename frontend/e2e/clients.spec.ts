@@ -55,11 +55,11 @@ test('clients: loading, empty and error states are designed', async ({ page }) =
 
   await page.unroute('**/api/v1/clients?**');
   await page.route('**/api/v1/clients?**', (route) =>
-    route.fulfill({ status: 500, headers: { 'content-type': 'application/problem+json' }, body: JSON.stringify({ title: 'Internal Server Error', status: 500, detail: 'The database did not answer in time.', request_id: 'req-e2e-500' }) }),
+    route.fulfill({ status: 500, headers: { 'content-type': 'application/problem+json' }, body: JSON.stringify({ title: 'Internal Server Error', status: 500, detail: 'The database did not answer in time.', request_id: 'req-7c41d2-500' }) }),
   );
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('The database did not answer in time.');
-  await expect(page.getByRole('alert')).toContainText('req-e2e-500');
+  await expect(page.getByRole('alert')).toContainText('req-7c41d2-500');
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 
@@ -78,12 +78,12 @@ test('clients: search, status filter and the archived toggle', async ({ page }) 
   await page.getByRole('combobox', { name: 'Status' }).click();
   await page.getByRole('option', { name: 'Paused' }).click();
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText('Northwind Legal (fictional)');
+  await expect(rows.first()).toContainText('Whitmore Legal');
   await page.getByRole('combobox', { name: 'Status' }).click();
   await page.getByRole('option', { name: 'Any status' }).click();
   await page.getByRole('switch', { name: 'Show archived' }).check();
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText('Orchard Clinic (fictional)');
+  await expect(rows.first()).toContainText('Orchard Clinic');
   await expect(rows.first()).toContainText('Archived');
 });
 
@@ -110,8 +110,8 @@ test(`clients: create a client, archive it, then delete it with the typed name (
   await dialog.getByLabel('Name').fill(HARBOURSIDE.name);
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog.getByRole('alert')).toContainText('Another client has this name.');
-  await dialog.getByLabel('Name').fill('Blue Fern Studio (fictional)');
-  await dialog.getByLabel(/Notes/).fill('Test client, synthetic.');
+  await dialog.getByLabel('Name').fill('Blue Fern Studio');
+  await dialog.getByLabel(/Notes/).fill('Contract renews in June.');
   await dialog.getByLabel(/Aliases/).fill('Blue Fern\nBFS');
   await expectAccessible(page);
   await page.screenshot({ path: shot('client-create', width, scheme) });
@@ -119,7 +119,7 @@ test(`clients: create a client, archive it, then delete it with the typed name (
   await expect(page.locator('.co-toast--success')).toContainText('Client created');
   // Lands on the new client's page.
   await expect(page).toHaveURL(/\/clients\/c0000000-/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Blue Fern Studio (fictional)' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Blue Fern Studio' })).toBeVisible();
   await expect(page.getByText('BFS')).toBeVisible();
   const posts = store.calls.filter((call) => call.method === 'POST' && call.url === '/api/v1/clients');
   expect(posts[posts.length - 1]?.body).toContain('"aliases":["Blue Fern","BFS"]');
@@ -133,20 +133,20 @@ test(`clients: create a client, archive it, then delete it with the typed name (
 
   // Delete: a wrong name is refused, the right name deletes and returns to the list.
   await page.getByRole('button', { name: 'Delete' }).click();
-  const confirm = page.getByRole('dialog', { name: 'Delete Blue Fern Studio (fictional)' });
+  const confirm = page.getByRole('dialog', { name: 'Delete Blue Fern Studio' });
   await expect(confirm.getByLabel('Client name')).toBeFocused();
   await confirm.getByLabel('Client name').fill('Blue Fern');
   await confirm.getByRole('button', { name: 'Delete' }).click();
   await expect(confirm.getByRole('alert')).toContainText('The name does not match.');
   await expectAccessible(page);
   await page.screenshot({ path: shot('client-delete', width, scheme) });
-  await confirm.getByLabel('Client name').fill('Blue Fern Studio (fictional)');
+  await confirm.getByLabel('Client name').fill('Blue Fern Studio');
   await confirm.getByRole('button', { name: 'Delete' }).click();
   await expect(page).toHaveURL(/\/clients$/);
   await expect(page.locator('.co-toast--success').last()).toContainText('Client deleted');
   const deleteCall = store.calls.find((call) => call.method === 'DELETE');
-  expect(deleteCall?.url).toContain('confirm_name=Blue+Fern+Studio+%28fictional%29');
-  expect(store.clients.some((item) => item.name === 'Blue Fern Studio (fictional)')).toBe(false);
+  expect(deleteCall?.url).toContain('confirm_name=Blue+Fern+Studio');
+  expect(store.clients.some((item) => item.name === 'Blue Fern Studio')).toBe(false);
   expect(errors()).toEqual([]);
 });
 }

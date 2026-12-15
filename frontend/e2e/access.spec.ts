@@ -1,6 +1,6 @@
 /* Users and API tokens (C11-F): the four flows of the amendment, axe on
    every state, and screenshots of both pages at 1440, 768 and 390 px in
-   light and dark. Synthetic data only; the token value is FAKE. */
+   light and dark. Synthetic data only; the token value is made up. */
 import { expect, test, type Page } from '@playwright/test';
 
 import { ADMIN_USER, FAKE_TOKEN_VALUE, installAccessApi, installFakeApi } from './fakeApi';
@@ -107,16 +107,16 @@ for (const scheme of SCHEMES) {
         headers: { 'content-type': 'application/problem+json' },
         body: JSON.stringify({ title: 'Internal Server Error', status: 500, detail: 'The database did not answer in time.', request_id: requestId }),
       });
-      await page.route('**/api/v1/users?**', (route) => route.fulfill(failure('req-e2e-users-500')));
-      await page.route('**/api/v1/tokens?**', (route) => route.fulfill(failure('req-e2e-tokens-500')));
+      await page.route('**/api/v1/users?**', (route) => route.fulfill(failure('req-7c41d2-users-500')));
+      await page.route('**/api/v1/tokens?**', (route) => route.fulfill(failure('req-7c41d2-tokens-500')));
       await page.goto('/settings/users');
-      await expect(page.getByRole('alert')).toContainText('req-e2e-users-500');
+      await expect(page.getByRole('alert')).toContainText('req-7c41d2-users-500');
       await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       await page.screenshot({ path: shot('settings-users-error', width, scheme) });
       await page.goto('/settings/tokens');
-      await expect(page.getByRole('alert')).toContainText('req-e2e-tokens-500');
+      await expect(page.getByRole('alert')).toContainText('req-7c41d2-tokens-500');
       await expectAccessible(page);
       await page.screenshot({ path: shot('settings-tokens-error', width, scheme) });
       expect(errors()).toEqual([]);

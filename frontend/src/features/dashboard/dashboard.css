@@ -17,10 +17,6 @@
   color: var(--text-secondary);
 }
 
-.co-dash__seed-note {
-  margin: calc(-1 * var(--space-3)) 0 0;
-}
-
 /* Numbers first: the five stat cards and the coverage ring on one row at
    1440 px; the ring moves under the cards from 1023 px down. */
 .co-dash__top {
