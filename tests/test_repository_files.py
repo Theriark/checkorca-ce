@@ -110,7 +110,7 @@ def test_dockerfile_contract() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text()
     images = re.findall(r"^FROM (\S+)", dockerfile, flags=re.MULTILINE)
     assert images[0].startswith("node:22-slim@sha256:")
-    assert all(image.startswith("python:3.12-slim@sha256:") for image in images[1:])
+    assert all(image.startswith("python:3.14-slim@sha256:") for image in images[1:])
     assert "USER 10001:10001" in dockerfile
     assert "ARG REVISION" in dockerfile
     assert "EXPOSE 8080 2525" in dockerfile

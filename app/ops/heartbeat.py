@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-async def external_heartbeat(context: "WorkerContext", now: datetime) -> None:
+async def external_heartbeat(context: WorkerContext, now: datetime) -> None:
     """The tick hook (app/worker/loop.py TICK_HOOKS): GET the dead-man URL."""
     url = context.settings.external_heartbeat_url.get_secret_value()
     if not url:

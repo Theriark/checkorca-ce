@@ -216,7 +216,7 @@ class NotificationQueue:
         return sum([await self.queue_many([item]) for item in flips])
 
 
-def queue_of(context: "WorkerContext") -> NotificationQueue | None:
+def queue_of(context: WorkerContext) -> NotificationQueue | None:
     """The context's NotificationQueue; None without it (the demo replay)."""
     for subscriber in context.subscribers:
         if isinstance(subscriber, NotificationQueue):
@@ -260,7 +260,7 @@ class Dispatcher:
 
     def __init__(
         self,
-        context: "WorkerContext",
+        context: WorkerContext,
         *,
         max_sends: int = MAX_SENDS_PER_TICK,
         budget_seconds: float = BUDGET_SECONDS,
@@ -287,7 +287,7 @@ class Dispatcher:
         timezone = row.digest_timezone
         try:
             ZoneInfo(timezone)
-        except (ZoneInfoNotFoundError, ValueError):
+        except ZoneInfoNotFoundError, ValueError:
             # The settings route stores IANA names only; never stop sending.
             logger.warning("digest timezone is not known; using UTC")
             timezone = "UTC"
@@ -603,7 +603,7 @@ class Dispatcher:
         return flip_message(notification.event, facts, zone)
 
 
-async def dispatch_notifications(context: "WorkerContext", now: datetime) -> None:
+async def dispatch_notifications(context: WorkerContext, now: datetime) -> None:
     """The tick hook (app/worker/loop.py TICK_HOOKS)."""
     report = await Dispatcher(context).run(now)
     if any(vars(report).values()):

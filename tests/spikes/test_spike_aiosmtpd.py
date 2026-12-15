@@ -1,4 +1,4 @@
-"""Spike 5: aiosmtpd 1.4.6 receives a message on Python 3.12.
+"""Spike 5: aiosmtpd 1.4.6 receives a message on Python 3.14.
 
 Two ways to run the receiver are checked: the threaded Controller on a free
 port, and an SMTP server on the running event loop, which is how the worker of

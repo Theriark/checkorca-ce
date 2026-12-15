@@ -34,7 +34,7 @@ from app.parsers.model import Pack
 
 # Limits of the child process: CPU seconds and address space. Two children
 # at this limit and the web process fit the web container's 384 MiB; the
-# largest test peaks at 53 MiB (docs/parsers.md, "Test bench memory").
+# largest test peaks at 51.5 MiB (docs/parsers.md, "Test bench memory").
 CPU_SECONDS: Final = 20
 MEMORY_BYTES: Final = 64 * 1024 * 1024
 # The child's OOM score adjustment (Linux, any process may raise its own):
@@ -158,13 +158,15 @@ def limit_resources() -> None:
     and its OOM score (Linux only; elsewhere the limits alone hold)."""
     import resource
 
-    resource.setrlimit(resource.RLIMIT_CPU, (CPU_SECONDS, CPU_SECONDS))
-    resource.setrlimit(resource.RLIMIT_AS, (MEMORY_BYTES, MEMORY_BYTES))
+    # The OOM score first: opening the file can import a codec (Python 3.14
+    # loads encodings lazily), which must not count against the limit below.
     try:
         with open(OOM_SCORE_FILE, "w", encoding="ascii") as score:
             score.write(str(OOM_SCORE_ADJ))
     except OSError:
         pass
+    resource.setrlimit(resource.RLIMIT_CPU, (CPU_SECONDS, CPU_SECONDS))
+    resource.setrlimit(resource.RLIMIT_AS, (MEMORY_BYTES, MEMORY_BYTES))
 
 
 def out_of_memory() -> dict[str, Any]:

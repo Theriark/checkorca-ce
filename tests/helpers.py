@@ -458,7 +458,7 @@ class HttpCapture:
             index = min(len(self.requests) - 1, len(self.responses) - 1)
             writer.write(self.responses[index])
             await writer.drain()
-        except (TimeoutError, ConnectionError, asyncio.IncompleteReadError):
+        except TimeoutError, ConnectionError, asyncio.IncompleteReadError:
             pass
         finally:
             try:

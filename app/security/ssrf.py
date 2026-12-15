@@ -264,7 +264,7 @@ async def resolve(host: str, port: int, resolver: Resolver) -> list[IpAddress]:
     try:
         async with asyncio.timeout(RESOLVE_TIMEOUT):
             found = await resolver(host, port)
-    except (OSError, UnicodeError, TimeoutError):
+    except OSError, UnicodeError, TimeoutError:
         raise unresolved from None
     addresses: list[IpAddress] = []
     for value in found:

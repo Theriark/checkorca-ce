@@ -331,7 +331,7 @@ class NotificationRepository(Repository):
         return set((await self.db.scalars(query)).all())
 
     @guarded("read")
-    async def enabled_rules(self, principal: Principal) -> list["RuleView"]:
+    async def enabled_rules(self, principal: Principal) -> list[RuleView]:
         """Every rule of every enabled channel, in one query: what
         channels_for matches flips against (a handful of rows per
         installation)."""

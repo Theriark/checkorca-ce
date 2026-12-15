@@ -38,7 +38,7 @@ The web app and API answer on port 8080, the worker's SMTP listener on port 2525
 
 ## Stack
 
-Python 3.12, FastAPI, SQLAlchemy 2 with asyncpg, Alembic and PostgreSQL 16 for the API and worker; React, TypeScript and Vite for the web app. One container image (non-root, uid 10001) runs the web and worker roles: `python -m app all|web|worker|migrate|seed`.
+Python 3.14, FastAPI, SQLAlchemy 2 with asyncpg, Alembic and PostgreSQL 16 for the API and worker; React, TypeScript and Vite for the web app. One container image (non-root, uid 10001) runs the web and worker roles: `python -m app all|web|worker|migrate|seed`.
 
 ## Development
 

@@ -152,7 +152,7 @@ def _details(details: Any) -> dict[str, Any]:
         raise ResultRejected("details must be an object")
     try:
         encoded = json.dumps(details, ensure_ascii=False, allow_nan=False)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ResultRejected("details must hold JSON values only") from None
     loaded: dict[str, Any] = json.loads(encoded)
     # PostgreSQL JSONB refuses NUL; checked on the values, so a text holding

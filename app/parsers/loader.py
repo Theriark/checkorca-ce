@@ -192,7 +192,7 @@ def read_yaml(text: str) -> object:
     except yaml.MarkedYAMLError as exc:
         message = _at(exc.problem or exc.context or "invalid YAML", exc.problem_mark)
         raise PackInvalid([PackIssue("", _short(message))]) from None
-    except (yaml.YAMLError, ValueError):
+    except yaml.YAMLError, ValueError:
         # ReaderError (a character YAML does not allow) and ValueError (an
         # integer of more than 4,300 digits) carry no position worth showing.
         raise PackInvalid([PackIssue("", "the text is not valid YAML")]) from None

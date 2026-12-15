@@ -16,7 +16,7 @@ licence:
 - Python packages installed from the hashed lock file (requirements.txt),
 - npm packages bundled into the web app (the non-development packages of
   frontend/package-lock.json),
-- the Debian operating-system packages of the python:3.12-slim base image.
+- the Debian operating-system packages of the python:3.14-slim base image.
 
 The image holds their licence texts and a statement on the Debian packages in
 THIRD_PARTY_NOTICES, next to this file. The SBOM of each image build

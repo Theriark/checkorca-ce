@@ -23,7 +23,7 @@ LICENCE_PREFIXES = ("license", "licence", "copying", "notice", "authors")
 RULE = "=" * 78
 
 DEBIAN_STATEMENT = """\
-The image is built on the official python:3.12-slim image (Debian), pinned by
+The image is built on the official python:3.14-slim image (Debian), pinned by
 digest in the Dockerfile. Its operating-system packages are unmodified Debian
 packages. Each keeps its own licence, some of them GPL or LGPL; the terms of a
 package are in /usr/share/doc/<package>/copyright inside the image, and its
@@ -105,7 +105,7 @@ def debian_section() -> list[str]:
             check=True,
             text=True,
         ).stdout
-    except (OSError, subprocess.CalledProcessError):
+    except OSError, subprocess.CalledProcessError:
         lines.append("(dpkg-query was not available when this file was written.)")
         return lines
     lines.append("Debian packages in the base image:")

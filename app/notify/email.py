@@ -220,7 +220,7 @@ def close(session: smtplib.SMTP, *, sent: bool) -> None:
         try:
             session.quit()
             return
-        except (smtplib.SMTPException, OSError):
+        except smtplib.SMTPException, OSError:
             pass
     session.close()
 

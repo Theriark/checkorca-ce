@@ -34,7 +34,7 @@ class SecretBox:
     def decrypt(self, ciphertext: str) -> str:
         try:
             return self._fernet.decrypt(ciphertext.encode("ascii")).decode("utf-8")
-        except (InvalidToken, UnicodeError):
+        except InvalidToken, UnicodeError:
             # No chained exception: it adds nothing and keeps logs short.
             raise SecretBoxError(
                 "a stored credential cannot be decrypted with FERNET_KEY"

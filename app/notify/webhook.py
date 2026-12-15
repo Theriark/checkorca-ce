@@ -137,7 +137,7 @@ async def exchange(address: str, target: Target, request: bytes) -> int:
         writer.write(request)
         await writer.drain()
         line = await reader.readline()
-    except (EOFError, ValueError):
+    except EOFError, ValueError:
         raise DeliveryError("The target did not answer with HTTP.") from None
     except OSError as error:
         # The request may have arrived, so no other address gets it: only a

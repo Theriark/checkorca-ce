@@ -31,7 +31,7 @@ def decode_cursor(cursor: str, keys: tuple[str, ...]) -> dict[str, str]:
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
         values = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
-    except (binascii.Error, UnicodeError, ValueError):
+    except binascii.Error, UnicodeError, ValueError:
         values = None
     if (
         not isinstance(values, dict)

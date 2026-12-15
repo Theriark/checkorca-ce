@@ -167,7 +167,7 @@ def _sent_at(value: str) -> datetime | None:
         return None
     try:
         sent = parsedate_to_datetime(value)
-    except (TypeError, ValueError, IndexError, OverflowError):
+    except TypeError, ValueError, IndexError, OverflowError:
         return None
     return sent if sent.utcoffset() is not None else sent.replace(tzinfo=UTC)
 
@@ -361,7 +361,7 @@ class _Run:
             return None
         try:
             parsed = _read_time(value, extractor.time_format)
-        except (TypeError, ValueError, IndexError, OverflowError, re.error):
+        except TypeError, ValueError, IndexError, OverflowError, re.error:
             # re.error: a format strptime cannot compile (the loader refuses
             # those; kept for a Pack built another way).
             return None
