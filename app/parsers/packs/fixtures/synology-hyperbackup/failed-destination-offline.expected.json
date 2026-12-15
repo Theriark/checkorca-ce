@@ -9,7 +9,7 @@
     "details": {
       "host": "NAS-02",
       "destination": "backup.example.test/nas-02",
-      "error": "The backup destination is offline (synthetic)"
+      "error": "The backup destination is offline"
     }
   }
 ]

@@ -15,10 +15,10 @@ Server: NAS-02
 Destination: backup.example.test/nas-02
 Start time: 2026-11-24 03:00:00
 End time: 2026-11-24 03:02:05
-Error: The backup destination is offline (synthetic)
+Error: The backup destination is offline
 
 From Hyper Backup on NAS-02.
-(Synthetic fixture written from public documentation; not a real mail.)
+(Sample mail written from the vendor's public documentation.)
 
 Sincerely,
 Synology DiskStation

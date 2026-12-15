@@ -148,7 +148,7 @@ export const strings = {
     parsers: {
       phase: 'C5',
       lead: 'Declarative parser packs, their verification status and a test bench.',
-      items: ['Vendor packs marked Unverified-synthetic', 'YAML editor with schema errors inline', 'Test bench with the claiming pack and highlighted fields'],
+      items: ['Vendor packs marked Unverified until real mail confirms them', 'YAML editor with schema errors inline', 'Test bench with the claiming pack and highlighted fields'],
     },
     notifications: {
       phase: 'C9',
@@ -826,10 +826,10 @@ export const strings = {
     bench: 'Test bench',
     columns: { pack: 'Pack', vendor: 'Vendor', version: 'Version', source: 'Source', status: 'Status', enabled: 'Enabled', updated: 'Updated', actions: 'Actions' },
     source: { builtin: 'Built-in', custom: 'Custom' },
-    status: { verified: 'Verified', 'unverified-synthetic': 'Unverified-synthetic' },
+    status: { verified: 'Verified', unverified: 'Unverified' },
     statusHint: {
       verified: 'Checked against the vendor’s documentation and real mail.',
-      'unverified-synthetic': 'Built from synthetic samples only; check it against real mail from this vendor.',
+      unverified: 'Written from the vendor’s public documentation; check it against real mail from this vendor.',
     },
     enabledLabel: 'Enabled',
     enabledFor: 'Enabled: {name}',
@@ -904,7 +904,7 @@ export const strings = {
     run: 'Run the packs',
     running: 'Running',
     sample: 'Use a sample mail',
-    sampleLead: 'A synthetic failure report, to see the bench at work.',
+    sampleLead: 'A sample failure report, to see the bench at work.',
     busyTitle: 'The bench is busy',
     busyLead: 'Two tests already run. Trying again in {seconds} s.',
     busyRetry: 'Try again now',

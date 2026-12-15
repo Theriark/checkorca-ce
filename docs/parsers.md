@@ -20,7 +20,7 @@ Phase C5-I (Integration and Protocol Engineer) built the pack format, the loader
 id: example-tool                 # ^[a-z0-9][a-z0-9._-]*$, at most 100
 version: 1                       # integer, raised by one for every change
 vendor: Example Tool
-status: unverified-synthetic     # or verified
+status: unverified               # or verified
 docs_url: https://docs.example.com/alerts   # https only; required when verified
 description: optional text
 match:                           # all, any or both
@@ -43,14 +43,14 @@ status_rules:                    # 1 to 50, tried in order
   - {status: failed, regex: '(?i)\bfailed\b', in: subject}
   - {status: success, regex: 'Result: Success'}
 fixtures:                        # at most 100
-  - {name: nightly-success, origin: synthetic, class: success}
+  - {name: nightly-success, origin: public-documentation, class: success}
 ```
 
 - A **regex** is a pattern of the `regex` module (re syntax), at most 1,000 characters, flags inline (`(?i)`, `(?m)`). YAML single quotes keep backslashes as they are.
 - A **condition** has exactly one of `from`, `to`, `subject` (decoded headers) or `body` (the visible text).
 - A **field** is `regex` (exactly one named group; its text is the value) or `literal`. `in` (regex only) is where the regex looks: `record` (default), `body`, `subject`, `from` or `to`. `started_at` and `finished_at` may give `format` (strptime).
 - A **status rule** is `status` (`success`, `warning`, `failed`, `started`, `unknown`), `regex` and optional `in`.
-- A **fixture** is `name` (^[a-z0-9][a-z0-9-]{0,79}$), `origin` (`synthetic` or `real`) and `class` (a status, `digest` for several records, or `unmatched` for mail the pack must not parse).
+- A **fixture** is `name` (^[a-z0-9][a-z0-9-]{0,79}$), `origin` (`public-documentation`: written from the vendor's public documentation, or `real`: a received mail, cleaned and permitted) and `class` (a status, `digest` for several records, or `unmatched` for mail the pack must not parse).
 - `verified` needs `docs_url` and fixtures of at least 3 different classes.
 - A `literal` must be plain text as a result keeps it (no control characters, line breaks, repeated or surrounding spaces). A `format` must read back what it writes for a sample time (`%d %d`, `%Q` or a stray `%` are refused). A format without a year is allowed; the engine picks the year (see Extract below). Detail keys are strings; ids, fixture names and detail keys end without a line break. No integer may reach 2**63 (YAML reads hexadecimal and binary integers of any length).
 
@@ -105,13 +105,13 @@ match outcome:
 The vendor packs, their status and how a sample mail makes one verified are in [parser-packs.md](parser-packs.md). Drop `app/parsers/packs/<id>.yaml` and `app/parsers/packs/fixtures/<id>/` in; `tests/parsers/test_fixtures.py` picks them up and checks that every listed fixture gives its expected results through `parse` with all built-in packs (so the claim is tested too), that every file in the folder is listed, that each fixture's results fit its class and that every span points at its value.
 
 - Give at least two match conditions that hold for the vendor's mail (sender and subject, say): `generic-keywords` has one, so the vendor pack wins without a tie.
-- Fixtures are synthetic unless a real mail was cleaned and permitted; names follow R-11 (example.com, example.net, .test, fictional companies) and no fixture holds a token-like or secret-looking literal (gitleaks runs in CI).
+- Fixtures are written from the vendor's public documentation (`origin: public-documentation`) unless a real mail was cleaned and permitted (`origin: real`); names follow R-11 (example.com, example.net, .test, fictional companies) and no fixture holds a token-like or secret-looking literal (gitleaks runs in CI).
 - `expected.json` is a list of objects with `status` and optionally `job_name`, `client_hint`, `run_id`, `started_at`, `finished_at` (ISO 8601 with a zone) and `details`; spans are not compared.
 - Prefer possessive quantifiers (`[ \t]*+`) and bounded values (`\S[^\r\n]{0,199}`): a long line of a hostile mail then costs linear time and never reaches the timeout.
 
 ## generic-keywords
 
-The fallback pack for any backup or job alert. It claims mail whose subject names a backup, job, task, copy, dump, sync and the like (one condition), takes the job name from the subject without a `[tag]`, `Re:` or the status words, the client, times, run id and details (`host`, `duration`, `processed`, `error`) from `Label: value` lines, and the status from the subject first (failed, warning, started, success), then a `Status:` line of the body, then keywords in the body. `0 errors`, `no errors`, `without errors`, `Errors: 0` and `Errors: none` at the end of a value are not failures; `Error: No such file` is one. `not successful`, `not yet completed`, `could not be completed`, `no successful backup`, `finished without success`, `didn't run` and other negated success words (up to two words such as yet, be or fully may sit after the negation) are failures and never count as success. Its fixtures are synthetic.
+The fallback pack for any backup or job alert. It claims mail whose subject names a backup, job, task, copy, dump, sync and the like (one condition), takes the job name from the subject without a `[tag]`, `Re:` or the status words, the client, times, run id and details (`host`, `duration`, `processed`, `error`) from `Label: value` lines, and the status from the subject first (failed, warning, started, success), then a `Status:` line of the body, then keywords in the body. `0 errors`, `no errors`, `without errors`, `Errors: 0` and `Errors: none` at the end of a value are not failures; `Error: No such file` is one. `not successful`, `not yet completed`, `could not be completed`, `no successful backup`, `finished without success`, `didn't run` and other negated success words (up to two words such as yet, be or fully may sit after the negation) are failures and never count as success. Its fixtures are sample mails written for the pack (`origin: public-documentation`).
 
 ## Packs in the database (C5-B)
 

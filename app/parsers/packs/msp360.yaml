@@ -1,18 +1,18 @@
-# MSP360 (formerly CloudBerry) Backup plan notifications (dev-work-plan C6-I).
-# Written from MSP360's public documentation of plan e-mail notifications,
-# not from a real mail: unverified-synthetic until an MSP sends a redacted
-# sample (docs/parser-packs.md). One mail per run of a backup plan on one
-# computer; the subject names the plan and the result, the body is a table of
-# "Label:" rows with the company (the client hint) and file counters.
+# MSP360 (formerly CloudBerry) Backup plan notifications. Written from
+# MSP360's public documentation of plan e-mail notifications, not from a real
+# mail: unverified until an MSP sends a redacted real mail
+# (docs/parser-packs.md). One mail per run of a backup plan on one computer;
+# the subject names the plan and the result, the body is a table of "Label:"
+# rows with the company (the client hint) and file counters.
 #
 # The job name is the plan, the computer a detail. The subject ends in the
 # result. Rules look for a failure first (subject, then the Status row), then
 # a warning, then a running plan, then success. "Not successful" is a failure
 # and "Completed with errors" a warning, never success.
 id: msp360
-version: 1
+version: 2
 vendor: MSP360 Backup
-status: unverified-synthetic
+status: unverified
 docs_url: https://help.msp360.com/
 description: >-
   Backup plan notification of MSP360 Managed Backup and MSP360 (CloudBerry)
@@ -67,6 +67,6 @@ status_rules:
   - status: success
     regex: '(?im)^[ \t]*+(?:Plan[ \t]+)?Status[ \t]*+:[ \t]*+(?:Success|Successful|Completed)\b(?![ \t]*+with\b)'
 fixtures:
-  - {name: success-files-plan, origin: synthetic, class: success}
-  - {name: warning-files-skipped, origin: synthetic, class: warning}
-  - {name: failed-image-plan, origin: synthetic, class: failed}
+  - {name: success-files-plan, origin: public-documentation, class: success}
+  - {name: warning-files-skipped, origin: public-documentation, class: warning}
+  - {name: failed-image-plan, origin: public-documentation, class: failed}

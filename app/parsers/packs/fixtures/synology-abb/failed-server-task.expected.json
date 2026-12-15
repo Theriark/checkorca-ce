@@ -10,7 +10,7 @@
       "host": "NAS-01",
       "device": "SRV-APP-03",
       "backup_type": "Physical Server",
-      "error": "The device is offline or cannot be reached at 192.0.2.30 (synthetic)"
+      "error": "The device is offline or cannot be reached at 192.0.2.30"
     }
   }
 ]

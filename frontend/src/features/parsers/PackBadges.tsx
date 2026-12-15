@@ -1,7 +1,8 @@
 /** The status and source of a pack as badges: icon plus word, never colour
- *  alone. Unverified-synthetic carries the warning tone (built from synthetic
- *  samples only); verified the success tone. */
-import { CircleCheck, FlaskConical, Package, PencilRuler } from 'lucide-react';
+ *  alone. Unverified carries the warning tone (written from the vendor's
+ *  public documentation, not yet checked against real mail); verified the
+ *  success tone. */
+import { CircleCheck, CircleDashed, Package, PencilRuler } from 'lucide-react';
 
 import type { PackSource, PackStatus } from '../../api/packs';
 import { strings } from '../../strings';
@@ -9,7 +10,7 @@ import '../features.css';
 
 export function PackStatusBadge({ status, size = 'md' }: { readonly status: PackStatus; readonly size?: 'sm' | 'md' }) {
   const verified = status === 'verified';
-  const Icon = verified ? CircleCheck : FlaskConical;
+  const Icon = verified ? CircleCheck : CircleDashed;
   return (
     <span className={`co-badge co-badge--${verified ? 'success' : 'warning'} co-badge--${size}`} title={strings.parsers.statusHint[status]} data-status={status}>
       <Icon className="co-badge__icon" aria-hidden="true" size={size === 'sm' ? 12 : 14} strokeWidth={2.25} />

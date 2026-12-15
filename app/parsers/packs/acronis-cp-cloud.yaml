@@ -1,20 +1,20 @@
-# Acronis Cyber Protect Cloud backup notifications (dev-work-plan C6-I).
-# Written from Acronis's public documentation of the per-user notification
-# settings (failed backups, backups with warnings, successful backups, daily
-# recap), not from a real mail: unverified-synthetic until an MSP sends a
-# redacted sample (docs/parser-packs.md). An alert covers one workload; the
-# daily recap lists several, one "Workload:" block each, so the pack splits
-# on that row (a single alert is one record). The customer (tenant) is the
-# client hint, read once from the whole body.
+# Acronis Cyber Protect Cloud backup notifications. Written from Acronis's
+# public documentation of the per-user notification settings (failed backups,
+# backups with warnings, successful backups, daily recap), not from a real
+# mail: unverified until an MSP sends a redacted real mail
+# (docs/parser-packs.md). An alert covers one workload; the daily recap lists
+# several, one "Workload:" block each, so the pack splits on that row (a
+# single alert is one record). The customer (tenant) is the client hint, read
+# once from the whole body.
 #
 # The job name is the workload: one protection plan runs on many workloads.
 # Rules look for a failure first, then warnings, then a running backup, then
 # success. A recap's subject carries no result, so the subject rules (which
 # hold for every record) only read a "Backup ...:" alert subject.
 id: acronis-cp-cloud
-version: 1
+version: 2
 vendor: Acronis Cyber Protect Cloud
-status: unverified-synthetic
+status: unverified
 docs_url: https://www.acronis.com/en-us/support/documentation/CyberProtectionService/
 description: >-
   Backup alert and daily recap of Acronis Cyber Protect Cloud: result from the
@@ -66,7 +66,7 @@ status_rules:
   - status: success
     regex: '(?im)^[ \t]*+Status[ \t]*+:[ \t]*+(?:Succeeded|OK)\b(?![ \t]++with)'
 fixtures:
-  - {name: success-workload, origin: synthetic, class: success}
-  - {name: warning-workload, origin: synthetic, class: warning}
-  - {name: failed-workload, origin: synthetic, class: failed}
-  - {name: digest-daily-recap, origin: synthetic, class: digest}
+  - {name: success-workload, origin: public-documentation, class: success}
+  - {name: warning-workload, origin: public-documentation, class: warning}
+  - {name: failed-workload, origin: public-documentation, class: failed}
+  - {name: digest-daily-recap, origin: public-documentation, class: digest}

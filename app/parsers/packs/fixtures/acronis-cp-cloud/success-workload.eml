@@ -7,7 +7,7 @@ MIME-Version: 1.0
 Content-Type: text/html; charset=utf-8
 
 <html><body>
-<!-- Synthetic fixture written from public documentation; not a real mail. -->
+<!-- Sample mail written from the vendor's public documentation. -->
 <h2>Backup succeeded</h2>
 <table>
 <tr><td>Customer:</td><td>Fictional Law Office</td></tr>
@@ -18,5 +18,5 @@ Content-Type: text/html; charset=utf-8
 <tr><td>Finished:</td><td>Nov 22, 2026, 8:16:12 PM</td></tr>
 <tr><td>Backed up:</td><td>2.3 GB</td></tr>
 </table>
-<div>Acronis Cyber Protect Cloud (synthetic fixture for Checkorca-CE)</div>
+<div>Acronis Cyber Protect Cloud (sample mail for Checkorca-CE)</div>
 </body></html>

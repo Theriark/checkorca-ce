@@ -53,7 +53,7 @@ def make_pack(pack_id: str = "example-tool", **changes: Any) -> Pack:
         "id": pack_id,
         "version": 1,
         "vendor": "Example Tool",
-        "status": "unverified-synthetic",
+        "status": "unverified",
         "match": {"all": [{"from": r"@example\.com"}]},
         "status_rules": [
             {"status": "failed", "regex": "(?i)failed"},

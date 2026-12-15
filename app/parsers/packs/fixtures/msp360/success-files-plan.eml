@@ -7,7 +7,7 @@ MIME-Version: 1.0
 Content-Type: text/html; charset=utf-8
 
 <html><body>
-<!-- Synthetic fixture written from public documentation; not a real mail. -->
+<!-- Sample mail written from the vendor's public documentation. -->
 <h2>Backup plan "Daily Files" completed</h2>
 <table>
 <tr><td>Plan:</td><td>Daily Files</td></tr>
@@ -22,5 +22,5 @@ Content-Type: text/html; charset=utf-8
 <tr><td>Files failed:</td><td>0</td></tr>
 <tr><td>Total size:</td><td>2.31 GB</td></tr>
 </table>
-<div>MSP360 Managed Backup (synthetic fixture for Checkorca-CE)</div>
+<div>MSP360 Managed Backup (sample mail for Checkorca-CE)</div>
 </body></html>

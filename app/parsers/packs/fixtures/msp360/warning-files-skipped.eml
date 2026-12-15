@@ -7,7 +7,7 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset=utf-8
 
 MSP360 Managed Backup
-(Synthetic fixture written from public documentation; not a real mail.)
+(Sample mail written from the vendor's public documentation.)
 
 Plan: Shared Drive
 Computer: FS-02
@@ -20,4 +20,4 @@ Files scanned: 182,004
 Files copied: 1,940
 Files failed: 6
 Total size: 14.8 GB
-Warning: 6 files were skipped because they were in use (synthetic)
+Warning: 6 files were skipped because they were in use

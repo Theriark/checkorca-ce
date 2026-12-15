@@ -2824,7 +2824,7 @@ reminder; flip_id, job and client set) or the digest of digest_day. */
       id: string;
       version: number;
       vendor: string;
-      status: "verified" | "unverified-synthetic";
+      status: "verified" | "unverified";
       source: "builtin" | "custom";
       enabled: boolean;
       created_at: string;
@@ -2835,7 +2835,7 @@ reminder; flip_id, job and client set) or the digest of digest_day. */
       id: string;
       version: number;
       vendor: string;
-      status: "verified" | "unverified-synthetic";
+      status: "verified" | "unverified";
       source: "builtin" | "custom";
       enabled: boolean;
       created_at: string;

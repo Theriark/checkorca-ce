@@ -32,7 +32,7 @@ from app.parsers.loader import MAX_PACK_BYTES
 from app.schedule import ScheduleKind
 
 PackSource = Literal["builtin", "custom"]
-PackStatus = Literal["verified", "unverified-synthetic"]
+PackStatus = Literal["verified", "unverified"]
 BenchOutcome = Literal["parsed", "unmatched", "error"]
 SkipReason = Literal["invalid", "timeout", "deadline", "memory"]
 # Why assign or create-job did not add the client hint as an alias.

@@ -38,7 +38,7 @@ def pack_text(pack_id: str = "example-tool", **changes: Any) -> str:
         "id": pack_id,
         "version": 1,
         "vendor": "Example Tool",
-        "status": "unverified-synthetic",
+        "status": "unverified",
         "match": {"all": [{"from": r"@example\.com"}, {"subject": "Nightly"}]},
         "extract": {
             "job_name": {"regex": "(?P<name>Nightly [a-z ]+)", "in": "subject"}

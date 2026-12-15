@@ -8,7 +8,7 @@ Content-Type: text/html; charset=utf-8
 Content-Transfer-Encoding: quoted-printable
 
 <html><body>
-<!-- Synthetic fixture written from public documentation; not a real mail. -->
+<!-- Sample mail written from the vendor's public documentation. -->
 <h2>Backup succeeded with warnings</h2>
 <table>
 <tr><td>Device:</td><td>WS-ACCT-03</td></tr>
@@ -19,7 +19,7 @@ Content-Transfer-Encoding: quoted-printable
 <tr><td>Duration:</td><td>24 min 19 sec</td></tr>
 <tr><td>Backed up:</td><td>5.7 GB</td></tr>
 <tr><td>Warning:</td><td>2 files were skipped because they are locked by an=
-other process (synthetic)</td></tr>
+other process</td></tr>
 </table>
-<div>Acronis Cyber Protect 16 (synthetic fixture for Checkorca-CE)</div>
+<div>Acronis Cyber Protect 16 (sample mail for Checkorca-CE)</div>
 </body></html>

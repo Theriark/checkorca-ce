@@ -20,8 +20,12 @@ Header = Literal["from", "to", "subject", "body"]
 # An extract field or a status rule also reads the record (the default): the
 # part of the body a split found, or the whole body without split.
 Scope = Literal["record", "body", "subject", "from", "to"]
-PackStatus = Literal["verified", "unverified-synthetic"]
-FixtureOrigin = Literal["synthetic", "real"]
+PackStatus = Literal["verified", "unverified"]
+FixtureOrigin = Literal["public-documentation", "real"]
+# The names earlier builds wrote, read as the current ones (the loader maps
+# them before the schema check; a saved pack keeps only the current names).
+LEGACY_STATUSES: Final = {"unverified-synthetic": "unverified"}
+LEGACY_ORIGINS: Final = {"synthetic": "public-documentation"}
 FixtureClass = Literal[
     "success", "warning", "failed", "started", "unknown", "digest", "unmatched"
 ]

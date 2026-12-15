@@ -9,7 +9,7 @@
     "details": {
       "plan": "File servers nightly",
       "processed": "18.6 GB",
-      "issue": "14 files were not backed up because access was denied (synthetic)"
+      "issue": "14 files were not backed up because access was denied"
     }
   }
 ]

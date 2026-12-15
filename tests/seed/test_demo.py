@@ -6,7 +6,6 @@ Every client, job and address is synthetic (legal R-11).
 """
 
 import dataclasses
-import re
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -69,6 +68,7 @@ from helpers import (
     ADMIN_PASSWORD,
     CSRF_HEADER,
     FakeClock,
+    giveaways,
     running,
     sign_in,
 )
@@ -548,35 +548,6 @@ async def test_seed_demo_keeps_a_real_inbox_with_the_demo_label(
         assert demo_inbox not in inboxes and demo_mail not in mails
         state = await db.get(JobStateRecord, job.id)
         assert state is not None and state.last_success_at is None
-
-
-# Words that give test or demo data away (operator rule, 11 Dec): none may
-# appear anywhere a user or admin sees the seeded data. "example" is allowed
-# only as the reserved domain (legal R-11), never as a word.
-GIVEAWAY = re.compile(
-    r"\b(tests?|testing|qa|crew|dev|demo|acceptance|seed|seeded|sim|simulated|"
-    r"samples?|synthetic|fake|dummy)\b|\bexample\b(?!\.(?:com|net|org|test)\b)",
-    re.IGNORECASE,
-)
-
-
-def giveaways(where: str, value: object) -> list[str]:
-    """Each match of GIVEAWAY in value (a text, or the texts in a list or
-    object), named by where it was found."""
-    if isinstance(value, str):
-        return [
-            f"{where}: {m.group(0)!r} in {value[:80]!r}"
-            for m in GIVEAWAY.finditer(value)
-        ]
-    if isinstance(value, dict):
-        return [
-            hit
-            for key, item in value.items()
-            for hit in giveaways(f"{where}.{key}", item)
-        ]
-    if isinstance(value, list | tuple):
-        return [hit for item in value for hit in giveaways(where, item)]
-    return []
 
 
 async def test_the_seeded_data_has_no_test_or_demo_look(

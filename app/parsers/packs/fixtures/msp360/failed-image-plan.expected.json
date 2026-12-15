@@ -9,7 +9,7 @@
     "details": {
       "host": "SRV-APP-03",
       "duration": "00:19:31",
-      "error": "Unable to connect to the storage account backup.example.test (synthetic)"
+      "error": "Unable to connect to the storage account backup.example.test"
     }
   }
 ]

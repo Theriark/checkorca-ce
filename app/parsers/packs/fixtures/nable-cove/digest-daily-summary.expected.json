@@ -24,6 +24,6 @@
     "started_at": "2026-11-24T23:00:00+00:00",
     "finished_at": "2026-11-24T23:01:12+00:00",
     "run_id": null,
-    "details": {"data_source": "MS SQL", "error": "The storage quota of the device is exceeded (synthetic)"}
+    "details": {"data_source": "MS SQL", "error": "The storage quota of the device is exceeded"}
   }
 ]

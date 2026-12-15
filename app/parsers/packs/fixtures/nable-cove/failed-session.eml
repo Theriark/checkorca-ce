@@ -7,7 +7,7 @@ MIME-Version: 1.0
 Content-Type: text/html; charset=utf-8
 
 <html><body>
-<!-- Synthetic fixture written from public documentation; not a real mail. -->
+<!-- Sample mail written from the vendor's public documentation. -->
 <h2>Cove Data Protection session report</h2>
 <table>
 <tr><td>Device:</td><td>SRV-SQL-01</td></tr>
@@ -20,6 +20,6 @@ Content-Type: text/html; charset=utf-8
 <tr><td>Selected size:</td><td>140.0 GB</td></tr>
 <tr><td>Processed size:</td><td>0 B</td></tr>
 <tr><td>Errors:</td><td>1</td></tr>
-<tr><td>Last error:</td><td>The SQL Server VSS writer is not responding (synthetic)</td></tr>
+<tr><td>Last error:</td><td>The SQL Server VSS writer is not responding</td></tr>
 </table>
 </body></html>

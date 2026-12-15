@@ -11,7 +11,7 @@
       "duration": "0:20:02",
       "processed": "140.0 GB",
       "transferred": "8.7 GB",
-      "issue": "Error: Failed to create VM snapshot on host esx-01.example.test (synthetic)"
+      "issue": "Error: Failed to create VM snapshot on host esx-01.example.test"
     }
   }
 ]

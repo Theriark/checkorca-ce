@@ -12,7 +12,7 @@
       "selected": "140.0 GB",
       "processed": "0 B",
       "errors": "1",
-      "error": "The SQL Server VSS writer is not responding (synthetic)"
+      "error": "The SQL Server VSS writer is not responding"
     }
   }
 ]

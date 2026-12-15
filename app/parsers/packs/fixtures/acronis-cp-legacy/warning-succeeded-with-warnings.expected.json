@@ -10,7 +10,7 @@
       "plan": "Workstations daily",
       "duration": "24 min 19 sec",
       "processed": "5.7 GB",
-      "issue": "2 files were skipped because they are locked by another process (synthetic)"
+      "issue": "2 files were skipped because they are locked by another process"
     }
   }
 ]

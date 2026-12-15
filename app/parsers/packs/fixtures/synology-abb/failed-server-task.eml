@@ -16,10 +16,10 @@ Backup type: Physical Server
 Server: NAS-01
 Start time: 2026-11-24 01:00:00
 End time: 2026-11-24 01:05:31
-Error: The device is offline or cannot be reached at 192.0.2.30 (synthetic)
+Error: The device is offline or cannot be reached at 192.0.2.30
 
 This message was sent by Active Backup for Business on NAS-01.
-(Synthetic fixture written from public documentation; not a real mail.)
+(Sample mail written from the vendor's public documentation.)
 
 Sincerely,
 Synology DiskStation

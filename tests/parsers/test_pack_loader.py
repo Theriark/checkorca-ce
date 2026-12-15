@@ -4,6 +4,7 @@ Packs and names are synthetic (R-11: example.com, fictional companies).
 """
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ from app.parsers.loader import (
     parse_pack,
     parse_pack_cached,
     schema_issues,
+    upgrade_text,
 )
 
 
@@ -36,7 +38,7 @@ def minimal() -> dict[str, Any]:
         "id": "example-tool",
         "version": 1,
         "vendor": "Example Tool",
-        "status": "unverified-synthetic",
+        "status": "unverified",
         "match": {"all": [{"from": r"@example\.com"}]},
         "status_rules": [{"status": "success", "regex": "(?i)success"}],
     }
@@ -64,7 +66,7 @@ def paths_of(text: str) -> list[str]:
 
 def fixtures(*classes: str) -> list[dict[str, str]]:
     return [
-        {"name": f"sample-{index}", "origin": "synthetic", "class": kind}
+        {"name": f"sample-{index}", "origin": "public-documentation", "class": kind}
         for index, kind in enumerate(classes)
     ]
 
@@ -76,7 +78,7 @@ def test_the_schema_is_a_valid_2020_12_schema() -> None:
 def test_a_minimal_pack_loads() -> None:
     pack = parse_pack(text_of(minimal()))
     assert (pack.id, pack.version, pack.vendor) == ("example-tool", 1, "Example Tool")
-    assert pack.status == "unverified-synthetic"
+    assert pack.status == "unverified"
     assert pack.docs_url is None
     assert pack.split is None
     assert pack.match_any == ()
@@ -316,7 +318,8 @@ def test_a_huge_number_is_refused(text: str, path: str) -> None:
     [
         (r'id: "example-tool\n"', "/id"),
         (
-            r'fixtures: [{name: "sample\n", origin: synthetic, class: success}]',
+            r'fixtures: [{name: "sample\n", origin: public-documentation, '
+            r"class: success}]",
             "/fixtures/0/name",
         ),
         (r'extract: {details: {"size\n": {literal: x}}}', "/extract/details"),
@@ -329,7 +332,7 @@ def test_names_are_strings_without_a_line_break(line: str, path: str) -> None:
 
 
 def test_fixture_names_are_unique() -> None:
-    sample = {"name": "sample", "origin": "synthetic", "class": "success"}
+    sample = {"name": "sample", "origin": "public-documentation", "class": "success"}
     # Two dicts: safe_dump writes one dict used twice as an alias.
     text = with_changes(fixtures=[sample, dict(sample)])
     assert paths_of(text) == ["/fixtures/1/name"]
@@ -497,7 +500,7 @@ def test_a_fixture_is_read_with_its_expected_results(tmp_path: Path) -> None:
     ]
     (fixture,) = write_fixture(tmp_path, json.dumps(expected))
     assert (fixture.pack_id, fixture.name) == ("example-tool", "sample-0")
-    assert (fixture.origin, fixture.kind) == ("synthetic", "success")
+    assert (fixture.origin, fixture.kind) == ("public-documentation", "success")
     assert fixture.raw == b"Subject: x\n\nbody\n"
     (result,) = fixture.expected
     assert result.job_name == "Nightly server backup"
@@ -532,3 +535,137 @@ def test_an_expected_file_holds_a_list(tmp_path: Path) -> None:
 def test_an_expected_result_is_checked(item: object, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         expected_result(item, "sample.expected.json/0")
+
+
+# A pack as an earlier release wrote it: the old status and origin names.
+LEGACY_TEXT = """# Example Tool: unverified-synthetic until real mail confirms it.
+id: example-tool
+version: 1
+vendor: Example Tool
+status: unverified-synthetic   # written from the documentation
+match:
+  all:
+    - from: '@example\\.com$'
+status_rules:
+  - {status: success, regex: '(?i)success'}
+fixtures:
+  - {name: sample-ok, origin: synthetic, class: success}
+  - name: sample-bad
+    origin: "synthetic"
+    class: failed
+  - {name: sample-real, origin: real, class: warning}
+"""
+
+
+def test_a_pack_with_the_old_names_loads_with_the_new_ones() -> None:
+    pack = parse_pack(LEGACY_TEXT)
+    assert pack.status == "unverified"
+    origins = [(ref.name, ref.origin) for ref in pack.fixtures]
+    assert origins == [
+        ("sample-ok", "public-documentation"),
+        ("sample-bad", "public-documentation"),
+        ("sample-real", "real"),
+    ]
+
+
+def test_upgrade_text_writes_the_new_names_and_keeps_the_rest() -> None:
+    upgraded = upgrade_text(LEGACY_TEXT)
+    assert "status: unverified   # written from the documentation" in upgraded
+    assert "{name: sample-ok, origin: public-documentation, class: success}" in upgraded
+    assert 'origin: "public-documentation"' in upgraded
+    # The comment line is text, not a value: it stays as written.
+    assert upgraded.splitlines()[0] == LEGACY_TEXT.splitlines()[0]
+    document = yaml.safe_load(upgraded)
+    assert document["status"] == "unverified"
+    assert "synthetic" not in json.dumps(document)
+    assert parse_pack(upgraded) == parse_pack(LEGACY_TEXT)
+
+
+def test_upgrade_text_leaves_a_pack_with_the_new_names_as_it_is() -> None:
+    current = upgrade_text(LEGACY_TEXT)
+    assert upgrade_text(current) == current
+    for pack, text in builtin_pack_texts():
+        assert upgrade_text(text) == text, pack.id
+
+
+def test_upgrade_text_writes_an_odd_layout_out_again() -> None:
+    # A status in a flow mapping on one line: no line to rewrite in place.
+    document = minimal() | {"status": "unverified-synthetic"}
+    odd = json.dumps(document)
+    upgraded = upgrade_text(odd)
+    assert yaml.safe_load(upgraded) == minimal()
+
+
+def loader_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if r.name == "app.parsers.loader"]
+
+
+def assert_no_value_text(record: logging.LogRecord, values: list[str]) -> None:
+    logged = f"{record.getMessage()} {vars(record)!r}"
+    for value in values:
+        assert value not in logged, value
+
+
+def test_a_plain_rewrite_is_logged_with_ids_only(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # The note's text reads "origin: synthetic" too, so the line rewrite
+    # changes a value and the pack is written out again as plain YAML.
+    text = f"{LEGACY_TEXT}notes: |\n  Mail origin: synthetic\n"
+    with caplog.at_level(logging.DEBUG, logger="app.parsers.loader"):
+        upgraded = upgrade_text(text)
+    assert yaml.safe_load(upgraded)["notes"] == "Mail origin: synthetic\n"
+    (record,) = loader_records(caplog)
+    assert record.levelno == logging.DEBUG
+    assert record.__dict__["pack_id"] == "example-tool"
+    assert record.__dict__["fields"] == ["origin", "status"]
+    assert record.__dict__["paths"] == [
+        "/status",
+        "/fixtures/0/origin",
+        "/fixtures/1/origin",
+    ]
+    assert record.__dict__["reason"] == "reads differently"
+    assert_no_value_text(
+        record,
+        ["synthetic", "public-documentation", "Example Tool", "sample-ok", "Mail"],
+    )
+
+
+def test_a_rewrite_that_does_not_read_is_logged_with_ids_only(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # A comment fills the text to the size limit: the longer new names push
+    # the rewritten text over it, so it is written out again as plain YAML.
+    padding = MAX_PACK_BYTES - len(LEGACY_TEXT.encode()) - 3
+    text = f"{LEGACY_TEXT}#{'x' * padding}\n"
+    with caplog.at_level(logging.DEBUG, logger="app.parsers.loader"):
+        upgraded = upgrade_text(text)
+    assert parse_pack(upgraded) == parse_pack(LEGACY_TEXT)
+    (record,) = loader_records(caplog)
+    assert record.__dict__["pack_id"] == "example-tool"
+    assert record.__dict__["fields"] == ["origin", "status"]
+    assert record.__dict__["reason"] == "not readable"
+    assert_no_value_text(record, ["synthetic", "xxxx", "Example Tool"])
+
+
+def test_a_rewrite_in_place_and_an_unknown_id_are_not_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.DEBUG, logger="app.parsers.loader"):
+        upgrade_text(LEGACY_TEXT)
+    assert loader_records(caplog) == []
+    # An id the schema does not allow may be content: it is not logged.
+    document = minimal() | {"id": "Mail From Bob", "status": "unverified-synthetic"}
+    with caplog.at_level(logging.DEBUG, logger="app.parsers.loader"):
+        upgrade_text(json.dumps(document))
+    (record,) = loader_records(caplog)
+    assert record.__dict__["pack_id"] is None
+    assert record.__dict__["paths"] == ["/status"]
+    assert_no_value_text(record, ["Bob", "synthetic"])
+
+
+def test_the_old_names_are_not_written_by_the_schema() -> None:
+    schema = json.loads(SCHEMA_PATH.read_text("utf-8"))
+    assert schema["properties"]["status"]["enum"] == ["verified", "unverified"]
+    origin = schema["properties"]["fixtures"]["items"]["properties"]["origin"]
+    assert origin["enum"] == ["public-documentation", "real"]

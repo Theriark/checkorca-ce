@@ -44,7 +44,7 @@ WARNING_POLICIES = ("warning_is_attention", "warning_counts_ok")
 INBOX_KINDS = ("smtp", "imap", "webhook", "upload")
 PARSE_STATES = ("pending", "parsed", "unmatched", "error")
 RESULT_STATUSES = ("success", "warning", "failed", "started", "unknown")
-PACK_STATUSES = ("verified", "unverified-synthetic")
+PACK_STATUSES = ("verified", "unverified")
 PACK_SOURCES = ("builtin", "custom")
 NAME_LENGTH = 200
 # A pack id (^[a-z0-9][a-z0-9._-]*$, at most 100) and a JSON Pointer into a pack.

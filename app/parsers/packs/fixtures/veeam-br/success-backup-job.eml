@@ -8,7 +8,7 @@ Content-Type: text/html; charset=utf-8
 
 <html><head><title>Nightly VM Backup</title></head>
 <body>
-<!-- Synthetic fixture written from public documentation; not a real mail. -->
+<!-- Sample mail written from the vendor's public documentation. -->
 <table>
 <tr><td>Backup job: Nightly VM Backup</td></tr>
 <tr><td>Created by EXAMPLE\svc-backup at 03/09/2026 10:15.</td></tr>
@@ -25,5 +25,5 @@ Content-Type: text/html; charset=utf-8
 <tr><td>vm-db-01</td><td>Success</td><td>22:00:41</td><td>22:13:55</td><td>80.0 GB</td><td>12.6 GB</td><td>6.0 GB</td><td>0:13:14</td><td></td></tr>
 <tr><td>vm-web-01</td><td>Success</td><td>22:06:05</td><td>22:09:30</td><td>40.0 GB</td><td>3.3 GB</td><td>1.8 GB</td><td>0:03:25</td><td></td></tr>
 </table>
-<div>Veeam Backup &amp; Replication 12.3 (synthetic fixture for Checkorca-CE)</div>
+<div>Veeam Backup &amp; Replication 12.3 (sample mail for Checkorca-CE)</div>
 </body></html>

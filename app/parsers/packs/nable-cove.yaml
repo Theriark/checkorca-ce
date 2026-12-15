@@ -1,9 +1,9 @@
-# N-able Cove Data Protection e-mail reports (dev-work-plan C6-I). Written
-# from N-able's public documentation of Cove e-mail reports and session
-# statuses, not from a real mail: unverified-synthetic until an MSP sends a
-# redacted sample (docs/parser-packs.md). A session report covers one device;
-# a daily summary lists several, one "Device:" block each, so the pack splits
-# on that row (a single report is one record). Each block names its customer.
+# N-able Cove Data Protection e-mail reports. Written from N-able's public
+# documentation of Cove e-mail reports and session statuses, not from a real
+# mail: unverified until an MSP sends a redacted real mail
+# (docs/parser-packs.md). A session report covers one device; a daily summary
+# lists several, one "Device:" block each, so the pack splits on that row (a
+# single report is one record). Each block names its customer.
 #
 # The job name is the device; the data source (Files and Folders, System
 # State, MS SQL, ...) is a detail. The status is the block's "Session status"
@@ -11,9 +11,9 @@
 # Interrupted and NotStarted are failures, CompletedWithErrors a warning,
 # InProcess a running session, Completed success. Failures are tried first.
 id: nable-cove
-version: 1
+version: 2
 vendor: N-able Cove Data Protection
-status: unverified-synthetic
+status: unverified
 docs_url: https://documentation.n-able.com/covedp/userguide/documentation/Content/home.htm
 description: >-
   Session report and daily summary of N-able Cove Data Protection: result from
@@ -59,7 +59,7 @@ status_rules:
   - status: success
     regex: '(?im)^[ \t]*+(?:Last[ \t]+)?Session[ \t]+status[ \t]*+:[ \t]*+Completed\b(?![ \t]*+with)'
 fixtures:
-  - {name: success-session, origin: synthetic, class: success}
-  - {name: warning-completed-with-errors, origin: synthetic, class: warning}
-  - {name: failed-session, origin: synthetic, class: failed}
-  - {name: digest-daily-summary, origin: synthetic, class: digest}
+  - {name: success-session, origin: public-documentation, class: success}
+  - {name: warning-completed-with-errors, origin: public-documentation, class: warning}
+  - {name: failed-session, origin: public-documentation, class: failed}
+  - {name: digest-daily-summary, origin: public-documentation, class: digest}

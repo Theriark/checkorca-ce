@@ -505,7 +505,7 @@ export const PACK_YAML = [
   'id: generic-keywords',
   'version: 3',
   'vendor: Generic',
-  'status: unverified-synthetic',
+  'status: unverified',
   'match:',
   '  any:',
   "    - subject: '(?i)\\b(?:backup|job)\\b'",
@@ -517,7 +517,7 @@ export const PACK_YAML = [
   "  - {status: failed, regex: '(?i)\\bfailed\\b', in: subject}",
   "  - {status: success, regex: '(?i)\\bsuccess\\b'}",
   'fixtures:',
-  '  - {name: success-plain, origin: synthetic, class: success}',
+  '  - {name: success-plain, origin: public-documentation, class: success}',
   '',
 ].join('\n');
 
@@ -526,7 +526,7 @@ export function makePack(overrides: Partial<PackOut> = {}): PackOut {
     id: 'generic-keywords',
     version: 3,
     vendor: 'Generic',
-    status: 'unverified-synthetic',
+    status: 'unverified',
     source: 'builtin',
     enabled: true,
     created_at: '2026-11-20T09:00:00Z',

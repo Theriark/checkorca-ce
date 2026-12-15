@@ -22,8 +22,8 @@
     },
     "vendor": {"type": "string", "minLength": 1, "maxLength": 100},
     "status": {
-      "description": "verified: checked against fixtures of at least 3 classes; unverified-synthetic: written from documentation with synthetic fixtures only.",
-      "enum": ["verified", "unverified-synthetic"]
+      "description": "verified: checked against real mails of at least 3 classes; unverified: written from the vendor's public documentation, not yet checked against real mail.",
+      "enum": ["verified", "unverified"]
     },
     "docs_url": {
       "description": "The vendor documentation the pack follows.",
@@ -92,7 +92,10 @@
         "required": ["name", "origin", "class"],
         "properties": {
           "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,79}$(?!\\n)"},
-          "origin": {"enum": ["synthetic", "real"]},
+          "origin": {
+            "description": "public-documentation: written from the vendor's public documentation; real: a received mail, cleaned and permitted.",
+            "enum": ["public-documentation", "real"]
+          },
           "class": {
             "description": "The kind of mail: the status it reports, digest for several records, or unmatched for mail the pack must not parse.",
             "enum": ["success", "warning", "failed", "started", "unknown", "digest", "unmatched"]

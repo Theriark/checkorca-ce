@@ -7,7 +7,7 @@ MIME-Version: 1.0
 Content-Type: text/html; charset=utf-8
 
 <html><body>
-<!-- Synthetic fixture written from public documentation; not a real mail. -->
+<!-- Sample mail written from the vendor's public documentation. -->
 <h2>Backup failed</h2>
 <table>
 <tr><td>Device:</td><td>SRV-SQL-01</td></tr>
@@ -16,7 +16,7 @@ Content-Type: text/html; charset=utf-8
 <tr><td>Started:</td><td>11/24/2026 11:00:02 PM</td></tr>
 <tr><td>Finished:</td><td>11/24/2026 11:06:30 PM</td></tr>
 <tr><td>Duration:</td><td>6 min 28 sec</td></tr>
-<tr><td>Error:</td><td>The backup location \\nas-01.example.test\backups is not available (synthetic)</td></tr>
+<tr><td>Error:</td><td>The backup location \\nas-01.example.test\backups is not available</td></tr>
 </table>
-<div>Acronis Cyber Protect 16 (synthetic fixture for Checkorca-CE)</div>
+<div>Acronis Cyber Protect 16 (sample mail for Checkorca-CE)</div>
 </body></html>

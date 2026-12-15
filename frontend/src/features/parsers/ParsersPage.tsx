@@ -1,6 +1,6 @@
 /**
  * /parsers: every parser pack with its vendor, version, source (built-in or
- * custom), the Unverified-synthetic or Verified badge, an enabled switch
+ * custom), the Unverified or Verified badge, an enabled switch
  * (effective from the worker's next tick), import and export, and the test
  * bench. A row opens the pack. Technicians and admins see the same screen.
  */

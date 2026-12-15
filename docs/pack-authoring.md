@@ -6,7 +6,7 @@ Phase C11-B. A parser pack teaches Checkorca-CE to read the alert mails of one t
 
 - Collect three or more real alert mails of the tool: a success, a failure and, if the tool sends them, a warning. Save them as `.eml` files (in most mail programs: Save as, or drag the message to a folder).
 - Look at what stays the same in every mail of the tool (sender, subject words, a line in the body) and where the job name, the client and the result are written.
-- Write packs from mails you received yourself or from the vendor's public documentation. Before a mail leaves your organisation (in a pull request, an issue or a test fixture), replace client names, host names, addresses and anything secret with synthetic values (`example.com`, `192.0.2.10`, fictional companies).
+- Write packs from mails you received yourself or from the vendor's public documentation. Before a mail leaves your organisation (in a pull request, an issue or a test fixture), replace client names, host names, addresses and anything secret with placeholder values (`example.com`, `192.0.2.10`, fictional companies).
 
 ## 1. Start from the smallest pack
 
@@ -14,7 +14,7 @@ Phase C11-B. A parser pack teaches Checkorca-CE to read the alert mails of one t
 id: example-backup            # lower case; the file name when it is shipped
 version: 1                    # raise by one with every change
 vendor: Example Backup
-status: unverified-synthetic
+status: unverified
 match:
   all:
     - from: '@backup\.example\.com$'
@@ -65,7 +65,7 @@ A custom pack can be exported as a YAML file and imported on another Checkorca-C
 
 ## 6. Share it
 
-To ship a pack with Checkorca-CE, open a pull request that adds `app/parsers/packs/<id>.yaml` and its fixtures in `app/parsers/packs/fixtures/<id>/`: one `<name>.eml` and one `<name>.expected.json` per fixture, synthetic or cleaned as described above. The test suite runs every fixture against every built-in pack, so a pack that would steal other tools' mail fails there. How a pack becomes `verified` is in [parser-packs.md](parser-packs.md).
+To ship a pack with Checkorca-CE, open a pull request that adds `app/parsers/packs/<id>.yaml` and its fixtures in `app/parsers/packs/fixtures/<id>/`: one `<name>.eml` and one `<name>.expected.json` per fixture, written from the vendor's public documentation (`origin: public-documentation`) or cleaned as described above (`origin: real`). The test suite runs every fixture against every built-in pack, so a pack that would steal other tools' mail fails there. How a pack becomes `verified` is in [parser-packs.md](parser-packs.md).
 
 ## Limits to know
 
