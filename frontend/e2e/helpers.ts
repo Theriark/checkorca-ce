@@ -52,6 +52,7 @@ export function systemStatus(stale: boolean): SystemStatus {
     evaluator_lag_seconds: 0,
     version: '27.0.0',
     revision: 'e2e',
+    python: '3.14.0',
     extension_api_level: 1,
   };
 }

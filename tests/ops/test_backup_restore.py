@@ -372,3 +372,40 @@ def test_c11_ingest_marks_only_the_inbox_of_an_earlier_seed() -> None:
         (str(demo_inbox), True),
         (str(real_inbox), False),
     }
+
+
+@pytest.mark.usefixtures("scratch")
+def test_c11_seed_marker_marks_the_seeded_clients_and_clears_the_note() -> None:
+    """The 20 clients an earlier seed made (note 'Seed data', the seed's
+    created_at) are marked and lose the note; the seed's inbox gets a neutral
+    label. A real client that happens to have that note keeps it, unmarked."""
+    migrate(SOURCE, "c11_ingest")
+    seeded = "2026-11-22T08:00:00+00:00"
+    later = "2026-12-01T10:30:00+00:00"
+    demo_inbox = uuid.uuid4()
+    rows = [
+        "INSERT INTO client (id, name, name_key, notes, created_at) VALUES "
+        f"('{uuid.uuid4()}', 'Client {n:02}', 'client {n:02}', 'Seed data', "
+        f"'{seeded}')"
+        for n in range(20)
+    ]
+    real = uuid.uuid4()
+    rows.append(
+        "INSERT INTO client (id, name, name_key, notes, created_at) VALUES "
+        f"('{real}', 'Real Client Ltd', 'real client ltd', 'Seed data', '{later}')"
+    )
+    rows.append(
+        "INSERT INTO inbox (id, kind, label, code, created_at, updated_at, "
+        f"seed_data) VALUES ('{demo_inbox}', 'smtp', 'Demo alerts (seed data)', "
+        f"'{'c' * 24}', '{seeded}', '{seeded}', true)"
+    )
+    execute(SOURCE, *rows)
+    migrate(SOURCE, "c11_seed_marker")
+    clients = execute(SOURCE, "SELECT id, notes, seed_data FROM client")[0]
+    marked = [row for row in clients if row[2]]
+    assert len(marked) == 20 and {row[1] for row in marked} == {""}
+    assert [(str(row[0]), row[1], row[2]) for row in clients if not row[2]] == [
+        (str(real), "Seed data", False)
+    ]
+    labels = execute(SOURCE, "SELECT label FROM inbox")[0]
+    assert labels == [("Backup alerts",)]

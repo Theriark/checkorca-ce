@@ -1,6 +1,7 @@
 """messages, results and system/status: lists, detail, filters, pages and the
 worker fields. Mail and names are synthetic (R-11)."""
 
+import platform
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
@@ -244,6 +245,9 @@ async def test_system_status_shows_the_worker_inboxes_and_queue(
     }
     assert before["version"] == "27.0.0"
     assert before["extension_api_level"] == 1
+    assert before["python"] == platform.python_version()
+    # The image runs Python 3.14 (dev-work-plan amendment 2).
+    assert before["python"].startswith("3.14.")
     assert before["evaluator_lag_seconds"] == 0
 
     inbox = await add_inbox(sessions, "Vendor mail")

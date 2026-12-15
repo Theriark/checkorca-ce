@@ -6,6 +6,7 @@ Every client, job and address is synthetic (legal R-11).
 """
 
 import dataclasses
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -35,8 +36,9 @@ from app.db.models import (
     name_key,
 )
 from app.ext.events import Event
+from app.ingest.mime import message_text
 from app.ingest.results import ParsedResult
-from app.ingest.store import record_result, store_raw
+from app.ingest.store import raw_bytes, record_result, store_raw
 from app.main import create_app
 from app.matcher import tokens
 from app.notify.dispatcher import dispatch_notifications
@@ -49,7 +51,6 @@ from app.seed.accounts import SeedError
 from app.seed.demo import (
     CLIENTS,
     INBOX_LABEL,
-    SEED_NOTE,
     SOURCES,
     ZONE,
     DemoSeedHook,
@@ -228,7 +229,9 @@ async def test_the_demo_seed_goes_through_the_pipeline_once(
     assert recorder.events == []
     async with async_sessionmaker(db_engine)() as db:
         notes = set((await db.scalars(select(Client.notes))).all())
-        assert notes == {SEED_NOTE}
+        assert notes == {""}
+        marked = set((await db.scalars(select(Client.seed_data))).all())
+        assert marked == {True}
         assert (await db.scalars(select(AppSettings.demo_seeded))).one() is True
         states = dict(
             (
@@ -545,3 +548,77 @@ async def test_seed_demo_keeps_a_real_inbox_with_the_demo_label(
         assert demo_inbox not in inboxes and demo_mail not in mails
         state = await db.get(JobStateRecord, job.id)
         assert state is not None and state.last_success_at is None
+
+
+# Words that give test or demo data away (operator rule, 11 Dec): none may
+# appear anywhere a user or admin sees the seeded data. "example" is allowed
+# only as the reserved domain (legal R-11), never as a word.
+GIVEAWAY = re.compile(
+    r"\b(tests?|testing|qa|crew|dev|demo|acceptance|seed|seeded|sim|simulated|"
+    r"samples?|synthetic|fake|dummy)\b|\bexample\b(?!\.(?:com|net|org|test)\b)",
+    re.IGNORECASE,
+)
+
+
+def giveaways(where: str, value: object) -> list[str]:
+    """Each match of GIVEAWAY in value (a text, or the texts in a list or
+    object), named by where it was found."""
+    if isinstance(value, str):
+        return [
+            f"{where}: {m.group(0)!r} in {value[:80]!r}"
+            for m in GIVEAWAY.finditer(value)
+        ]
+    if isinstance(value, dict):
+        return [
+            hit
+            for key, item in value.items()
+            for hit in giveaways(f"{where}.{key}", item)
+        ]
+    if isinstance(value, list | tuple):
+        return [hit for item in value for hit in giveaways(where, item)]
+    return []
+
+
+async def test_the_seeded_data_has_no_test_or_demo_look(
+    demo: WorkerContext, db_engine: AsyncEngine, clock: FakeClock
+) -> None:
+    """Every text a user or admin sees of the seeded data (clients, jobs,
+    the inbox, every mail's headers and text, results, state changes and
+    occurrence notes) reads like a customer's: no test, QA, crew, dev, demo,
+    acceptance, seed, sim, sample or synthetic, and example only as the
+    reserved domain."""
+    await DemoSeedHook()(demo, clock.now())
+    hits: list[str] = []
+    async with async_sessionmaker(db_engine)() as db:
+        for client in (await db.scalars(select(Client))).all():
+            hits += giveaways("client.name", client.name)
+            hits += giveaways("client.notes", client.notes)
+            hits += giveaways("client.aliases", client.aliases)
+        for job in (await db.scalars(select(Job))).all():
+            hits += giveaways("job.name", job.name)
+            hits += giveaways("job.match_key", job.match_key)
+        for inbox in (await db.scalars(select(Inbox))).all():
+            hits += giveaways("inbox.label", inbox.label)
+        for message in (await db.scalars(select(RawMessage))).all():
+            hits += giveaways("message.message_id", message.message_id)
+            hits += giveaways("message.headers", message.headers)
+            text, _ = message_text(raw_bytes(message.body_zlib))
+            hits += giveaways("message.text", text)
+        for result in (await db.scalars(select(JobResult))).all():
+            for field in ("job_name", "client_hint", "run_id"):
+                hits += giveaways(f"result.{field}", getattr(result, field))
+            hits += giveaways("result.details", result.details)
+        for flip in (await db.scalars(select(Flip))).all():
+            hits += giveaways("flip.reason", flip.reason)
+        for occurrence in (await db.scalars(select(Occurrence))).all():
+            hits += giveaways("occurrence.note", occurrence.note)
+    assert hits == []
+
+
+def test_the_giveaway_check_finds_the_words() -> None:
+    assert giveaways("x", "Synthetic demo data for Checkorca-CE")
+    assert giveaways("x", {"note": "Seed data"})
+    assert giveaways("x", "Example Archive Services")
+    assert giveaways("x", ["QA mailbox"])
+    assert not giveaways("x", "alerts@example.com <run-01@mail.example.net>")
+    assert not giveaways("x", "Quillfern Dental Studio nightly VM backup")

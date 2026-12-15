@@ -3022,6 +3022,7 @@ memory) and the JSON Pointer of its condition. */
       evaluator_lag_seconds: number;
       version: string;
       revision: string | null;
+      python: string;
       extension_api_level: number;
     };
     TargetCheck: {

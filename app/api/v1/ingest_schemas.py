@@ -342,4 +342,6 @@ class SystemStatus(BaseModel):
     evaluator_lag_seconds: float
     version: str
     revision: str | None
+    # The Python version the web process runs on (platform.python_version()).
+    python: str
     extension_api_level: int
