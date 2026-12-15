@@ -4,7 +4,8 @@ Every outbound HTTP request made on an admin's behalf (the webhook, Slack and
 Teams channels of phase C9-I, the outbound heartbeat of phase C10) asks
 check_target first:
 
-1. The URL is http or https, has a host and carries no user name or password.
+1. The URL is http or https, has a host and carries no user name or password,
+   no space and no control character, and is ASCII (a host in punycode).
 2. The host is resolved: every IPv4 and IPv6 address of it.
 3. Every address must be public. Loopback, private (RFC 1918, fc00::/7),
    link-local (169.254.0.0/16 and fe80::/10, where cloud metadata services
@@ -206,8 +207,18 @@ async def check_target(
     """The checked target of url; TargetRefused when it may not be called."""
     if len(url) > MAX_URL_LENGTH:
         raise TargetRefused(f"The URL is longer than {MAX_URL_LENGTH} characters.")
+    text = url.strip()
+    # Before urlsplit, which drops a tab or a line break silently: getaddrinfo
+    # ends a host at a NUL (CVE-2026-116566), so localhost\x00.example.com
+    # would resolve as localhost. The same test as host_of of the webhook.
+    if text.split() != [text] or not text.isprintable():
+        raise TargetRefused("The URL may not contain spaces or control characters.")
+    if not text.isascii():
+        raise TargetRefused(
+            "Use the URL with its host in punycode and its path percent-encoded."
+        )
     try:
-        parts = urlsplit(url.strip())
+        parts = urlsplit(text)
         port = parts.port
     except ValueError:
         raise TargetRefused("The URL cannot be read.") from None

@@ -93,6 +93,35 @@ async def test_a_refused_target_is_logged_and_the_tick_goes_on(
         await capture.stop()
 
 
+async def test_a_url_with_a_control_character_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    clock: FakeClock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A NUL in the host (CVE-2026-116566: getaddrinfo would resolve the name
+    cut at it) is refused by the guard even under ALLOW_PRIVATE_TARGETS: one
+    warning without the control character, and nothing is sent."""
+    capture = HttpCapture([http_answer(200)])
+    await capture.start()
+    try:
+        url = capture.url.replace("127.0.0.1", "127.0.0.1\x00.example.com")
+        assert "\x00" in url
+        settings = load_settings(external_heartbeat_url=url, allow_private_targets=True)
+        context = build_context(settings, clock)
+        try:
+            with caplog.at_level("WARNING", logger="app.ops.heartbeat"):
+                await external_heartbeat(context, clock.now())
+        finally:
+            await context.engine.dispose()
+        assert capture.requests == []
+        assert "the outbound heartbeat was refused" in caplog.text
+        assert "spaces or control characters" in caplog.text
+        assert caplog.text.replace("\n", "").isprintable()
+        assert URL_CANARY not in caplog.text
+    finally:
+        await capture.stop()
+
+
 async def test_a_failed_get_is_logged_and_the_next_tick_pings_again(
     monkeypatch: pytest.MonkeyPatch,
     clock: FakeClock,

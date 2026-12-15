@@ -196,6 +196,49 @@ async def test_an_ipv6_zone_is_refused() -> None:
     assert refusal(zoned) == "a cloud metadata address"
 
 
+@pytest.mark.parametrize(
+    ("url", "words"),
+    [
+        ("http://localhost\x00.example.com/", "spaces or control characters"),
+        ("https://example.com\x00.evil/", "spaces or control characters"),
+        ("http://a\x1bb.example/", "spaces or control characters"),
+        ("http://a\tb.example/", "spaces or control characters"),
+        ("http://a\r\nb.example/", "spaces or control characters"),
+        ("http://a b.example/", "spaces or control characters"),
+        ("https://bücher.example/", "punycode"),
+    ],
+)
+async def test_control_characters_are_refused_before_any_lookup(
+    url: str, words: str
+) -> None:
+    """getaddrinfo ends a host at a NUL (CVE-2026-116566) and urlsplit drops a
+    tab or a line break silently, so such a URL is refused before it is
+    split, and its host is never resolved."""
+
+    async def unreachable(host: str, port: int) -> Sequence[str]:
+        pytest.fail(f"the resolver was asked for {host!r}")
+
+    with pytest.raises(TargetRefused, match=words) as refused:
+        await check_target(
+            url,
+            allow_private=True,
+            allowed_hosts=frozenset({"localhost"}),
+            resolver=unreachable,
+        )
+    assert str(refused.value).isprintable()
+
+
+async def test_ordinary_urls_still_pass_the_character_test() -> None:
+    """Surrounding spaces are trimmed as before; a public host and an allowed
+    host pass."""
+    target = await check(" https://hooks.example.com/services/T0/B0/x\n")
+    assert target.allowed_by == "public"
+    allowed = await check(
+        "http://mock-platform:8025/hook", allowed=frozenset({"mock-platform"})
+    )
+    assert allowed.allowed_by == "allowed_host"
+
+
 async def test_a_slow_or_empty_resolver_is_a_refusal() -> None:
     async def empty(host: str, port: int) -> Sequence[str]:
         return ["not-an-address"]
