@@ -87,13 +87,47 @@ def test_compose_services_ports_limits_and_logs() -> None:
     assert "pgdata:/var/lib/postgresql/data" in services["db"]["volumes"]
     assert "pgdata" in compose["volumes"]
     limits = {name: service["mem_limit"] for name, service in services.items()}
-    assert limits == {"web": "384m", "worker": "384m", "db": "512m"}
+    # The 448 MiB budget of docs/parsers.md, Test bench memory (C11-P), with
+    # the 32 MiB /tmp.
+    assert limits == {"web": "448m", "worker": "448m", "db": "512m"}
     for service in services.values():
         assert service["logging"] == {
             "driver": "json-file",
             "options": {"max-size": "10m", "max-file": "3"},
         }
         assert "healthcheck" in service
+    # The worker is healthy once its SMTP listener accepts (app/healthcheck.py).
+    healthchecks = {
+        name: services[name]["healthcheck"]["test"] for name in ("web", "worker")
+    }
+    assert healthchecks == {
+        name: ["CMD", "python", "-m", "app.healthcheck", name]
+        for name in ("web", "worker")
+    }
+
+
+def test_compose_app_containers_are_hardened() -> None:
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    services = compose["services"]
+    for name in ("web", "worker"):
+        service = services[name]
+        assert service["read_only"] is True, name
+        assert service["tmpfs"] == ["/tmp:size=32m,mode=1777,noexec,nosuid,nodev"]
+        assert service["cap_drop"] == ["ALL"], name
+        assert "cap_add" not in service, name
+        assert service["security_opt"] == ["no-new-privileges:true"], name
+        assert "privileged" not in service, name
+    # gosu in the postgres entrypoint needs capabilities, not a setuid file.
+    assert services["db"]["security_opt"] == ["no-new-privileges:true"]
+
+
+def test_compose_passes_the_optional_mail_settings_through() -> None:
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    for name in ("web", "worker"):
+        environment = compose["services"][name]["environment"]
+        for key in ("MAIL_DOMAIN", "SMTP_TLS_CERT_FILE", "SMTP_TLS_KEY_FILE"):
+            # Empty by default: the code's defaults (BASE_URL's host, no STARTTLS).
+            assert environment[key] == f"${{{key}:-}}", (name, key)
 
 
 def test_the_version_is_the_same_everywhere() -> None:
@@ -114,10 +148,18 @@ def test_dockerfile_contract() -> None:
     assert "USER 10001:10001" in dockerfile
     assert "ARG REVISION" in dockerfile
     assert "EXPOSE 8080 2525" in dockerfile
-    assert "HEALTHCHECK" in dockerfile
+    assert 'CMD ["python", "-m", "app.healthcheck"]' in dockerfile
     assert 'CMD ["python", "-m", "app", "all"]' in dockerfile
     assert "COPY LICENSE NOTICE ./" in dockerfile
     assert "THIRD_PARTY_NOTICES" in dockerfile
+    # No setuid or setgid file in the runtime image (docs/ci-cd.md).
+    assert "find / -xdev -type f -perm /6000 -exec chmod ug-s {} +" in dockerfile
+    # CI job 8 fails on a file with file capabilities (docs/security.md).
+    capabilities = '"security.capability" in os.listxattr(path, follow_symlinks=False)'
+    assert capabilities in workflow("ci.yml")
+
+
+WORKFLOWS = ("ci.yml", "promote-stage.yml", "release.yml")
 
 
 def workflow(name: str) -> str:
@@ -143,6 +185,34 @@ def test_dependabot_targets_development_on_every_entry() -> None:
         assert entry["target-branch"] == "development", entry
     covered = {(e["package-ecosystem"], e["directory"]) for e in entries}
     assert ("pip", "/.github/lock-tools") in covered
+
+
+FULL_SHA_PIN = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$")
+
+
+def test_every_action_is_pinned_by_full_commit_sha_with_its_version() -> None:
+    paths = [ROOT / ".github" / "workflows" / n for n in WORKFLOWS]
+    paths += sorted((ROOT / ".github" / "actions").glob("*/action.yml"))
+    for path in paths:
+        for line in path.read_text().splitlines():
+            used = re.match(r"^\s*(?:- )?uses: (.+)$", line)
+            if used is None or used.group(1).startswith("./"):
+                continue
+            assert FULL_SHA_PIN.match(used.group(1)), (path.name, line)
+
+
+def test_gate_needs_every_check_job() -> None:
+    jobs = yaml.safe_load(workflow("ci.yml"))["jobs"]
+    after_gate = {"gate", "deploy-development", "deploy-development-ran", "lock"}
+    assert set(jobs["gate"]["needs"]) == set(jobs) - after_gate
+    assert "links" in jobs["gate"]["needs"]
+
+
+def test_links_job_runs_lychee_pinned_by_digest() -> None:
+    script = steps_script("links")
+    assert re.search(r"lycheeverse/lychee:[\d.]+@sha256:[0-9a-f]{64}", script)
+    assert "--offline --include-fragments" in script
+    assert "git ls-files '*.md' 'app/parsers/packs/*.yaml'" in script
 
 
 def steps_script(job: str) -> str:

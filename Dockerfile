@@ -62,6 +62,11 @@ RUN echo "Debian security refresh ${DEBIAN_SECURITY_REFRESH}" \
         passwd login.defs \
     && rm -rf /var/lib/apt/lists/* \
     && /usr/local/bin/python -m pip uninstall -y pip
+# No setuid or setgid file (su, passwd, chsh, mount and the like): uid 10001
+# cannot become root through one, also where the platform cannot set
+# no-new-privileges (Dokploy applications; docs/ci-cd.md, Container hardening).
+RUN find / -xdev -type f -perm /6000 -exec chmod ug-s {} + \
+    && ! find / -xdev -type f -perm /6000 | grep -q .
 WORKDIR /srv/checkorca
 COPY LICENSE NOTICE ./
 COPY --from=builder /THIRD_PARTY_NOTICES ./THIRD_PARTY_NOTICES
@@ -79,6 +84,8 @@ LABEL org.opencontainers.image.title="Checkorca-CE" \
 USER 10001:10001
 # 8080: web app and API. 2525: SMTP listener of the worker (phase C4).
 EXPOSE 8080 2525
+# The ROLE setting picks the check: the web port for web and all, the SMTP
+# listener for worker (app/healthcheck.py).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD ["python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status == 200 else 1)"]
+    CMD ["python", "-m", "app.healthcheck"]
 CMD ["python", "-m", "app", "all"]

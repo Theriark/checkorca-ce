@@ -1,7 +1,7 @@
 """Argon2id password hashes (argon2-cffi defaults: the RFC 9106 low-memory profile).
 
 Hashing runs in a worker thread so the event loop keeps serving. Each hash holds
-64 MiB while it runs, so at most two run at once: a 384 MB container stays safe
+64 MiB while it runs, so at most two run at once: the 420 MiB container stays safe
 under a burst of sign-in attempts.
 """
 
