@@ -14,7 +14,7 @@ id: acronis-cp-legacy
 version: 2
 vendor: Acronis Cyber Protect (on-premises)
 status: unverified
-docs_url: https://www.acronis.com/en-us/support/documentation/CyberProtect_16/
+docs_url: https://www.acronis.com/en/support/documentation/AcronisCyberProtect_16/
 description: >-
   Backup alert of Acronis Cyber Protect 15 and 16 on-premises (and Acronis
   Cyber Backup 12.5): result from the subject or the Status row, device, plan,

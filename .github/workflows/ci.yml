@@ -72,7 +72,7 @@ jobs:
       strict: ${{ steps.probe.outputs.strict }}
       previous_stable: ${{ steps.releases.outputs.previous_stable }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: probe
         shell: bash
         run: |
@@ -122,7 +122,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -176,7 +176,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://checkorca:ci-only-not-a-secret@localhost:5432/checkorca_test
       SECRET_KEY: ci-only-secret-key-not-for-deployment
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -222,7 +222,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://checkorca:ci-only-not-a-secret@localhost:5432/checkorca_migrate
       SECRET_KEY: ci-only-secret-key-not-for-deployment
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -277,7 +277,7 @@ jobs:
       PGUSER: checkorca
       PGPASSWORD: ci-only-not-a-secret
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -428,8 +428,8 @@ jobs:
       PGPASSWORD: ci-only-not-a-secret
       PREVIOUS: ${{ needs.detect.outputs.previous_stable }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ needs.detect.outputs.previous_stable }}
           path: previous-release
@@ -544,8 +544,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -583,11 +583,11 @@ jobs:
       APP: ${{ needs.detect.outputs.app }}
       FRONTEND: ${{ needs.detect.outputs.frontend }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - shell: bash
@@ -623,12 +623,12 @@ jobs:
       PYTHON_AUDIT: ${{ needs.detect.outputs.licence_script }}
       FRONTEND: ${{ needs.detect.outputs.frontend }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - shell: bash
@@ -656,7 +656,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - shell: bash
@@ -715,9 +715,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: false
@@ -727,15 +727,39 @@ jobs:
             REVISION=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Image must run as non-root
+      - name: Image must run as non-root, without setuid, setgid or file-capability files
         shell: bash
         run: |
           set -euo pipefail
           user="$(docker image inspect checkorca-ce:ci --format '{{.Config.User}}')"
           [[ -n "${user}" && "${user}" != "root" && "${user}" != "0" && "${user}" != "0:0" ]] || { echo "::error::image runs as root"; exit 1; }
+          # The Dockerfile strips them, so uid 10001 cannot gain root through one
+          # where the platform sets no no-new-privileges (docs/ci-cd.md).
+          found="$(docker run --rm --user 0 --entrypoint find checkorca-ce:ci / -xdev -type f -perm /6000)"
+          [[ -z "${found}" ]] || { echo "::error::setuid or setgid files in the image: ${found//$'\n'/ }"; exit 1; }
+          # No file capabilities either (a security.capability xattr, as setcap
+          # writes it). The image has no getcap, so Python reads the xattrs, as
+          # root so that no directory is skipped for lack of permission.
+          found="$(docker run --rm -i --user 0 --entrypoint python checkorca-ce:ci - <<'EOF'
+          import os
+          SKIP = {"/proc", "/sys", "/dev"}
+          def capable(path):
+              try:
+                  return "security.capability" in os.listxattr(path, follow_symlinks=False)
+              except OSError:
+                  return False
+          for root, dirs, files in os.walk("/"):
+              dirs[:] = [d for d in dirs if os.path.join(root, d) not in SKIP]
+              for name in dirs + files:
+                  path = os.path.join(root, name)
+                  if capable(path):
+                      print(path)
+          EOF
+          )"
+          [[ -z "${found}" ]] || { echo "::error::files with capabilities in the image: ${found//$'\n'/ }"; exit 1; }
 
   compose-smoke:
-    name: 9 - compose smoke test
+    name: 9 - compose smoke test (the quick start)
     needs: [detect, docker-build]
     if: >-
       !cancelled() && needs.detect.outputs.compose_smoke == 'true' &&
@@ -743,31 +767,65 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - shell: bash
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Steps 1 and 2 of docs/quick-start.md, as written
+        shell: bash
         run: |
           set -euo pipefail
-          # Throwaway values generated for this run only; nothing is reused.
-          {
-            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
-            echo "SECRET_KEY=$(openssl rand -hex 32)"
-            echo "FERNET_KEY=$(openssl rand -base64 32 | tr '+/' '-_')"
-          } > .env.ci
-          docker compose --env-file .env.ci up -d --build --wait
-          ready=false
-          for _ in $(seq 1 30); do
-            if curl -fsS http://localhost:8080/readyz; then ready=true; break; fi
-            sleep 2
+          # The page's own commands (.github/scripts/quick_start.py): .env with
+          # throwaway values generated for this run, docker compose up --build
+          # --wait, curl /readyz. Only git clone and cd are left out.
+          python3 .github/scripts/quick_start.py install > "${RUNNER_TEMP}/quick-start.sh"
+          cat "${RUNNER_TEMP}/quick-start.sh"
+          bash -euo pipefail "${RUNNER_TEMP}/quick-start.sh"
+          echo
+          # /readyz answers 200 once the worker has ticked (up to a minute).
+          ready() {
+            for _ in $(seq 1 45); do
+              if curl -fsS http://localhost:8080/readyz; then echo; return 0; fi
+              sleep 2
+            done
+            echo "::error::/readyz did not answer 200 on port 8080"
+            return 1
+          }
+          ready
+          # Step 4: one e-mail through the SMTP listener, asserted in the API.
+          bash scripts/smoke.sh
+          # Stop, start: the data survives and the stack comes back.
+          python3 .github/scripts/quick_start.py restart > "${RUNNER_TEMP}/restart.sh"
+          bash -euo pipefail "${RUNNER_TEMP}/restart.sh"
+          ready
+      - name: The app containers run hardened
+        shell: bash
+        run: |
+          set -euo pipefail
+          # docker-compose.yml x-app-hardening; docs/ci-cd.md, Container hardening.
+          for service in web worker; do
+            id="$(docker compose ps -q "${service}")"
+            [[ -n "${id}" ]] || { echo "::error::no ${service} container"; exit 1; }
+            docker inspect "${id}" | jq -e '.[0] |
+              .HostConfig.ReadonlyRootfs == true and
+              (.HostConfig.CapDrop | index("ALL") != null) and
+              (.HostConfig.SecurityOpt | index("no-new-privileges:true") != null) and
+              (.HostConfig.Tmpfs | has("/tmp")) and
+              .Config.User == "10001:10001"' > /dev/null ||
+              { echo "::error::${service} is not hardened as docker-compose.yml declares"; exit 1; }
+            # Inside: no capability left, no_new_privs set, / not writable.
+            docker exec "${id}" sh -c '
+              grep -Eq "^CapEff:[[:space:]]+0+$" /proc/1/status &&
+              grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/1/status &&
+              ! touch /srv/checkorca/.probe 2>/dev/null && touch /tmp/.probe' ||
+              { echo "::error::${service}: capabilities, no_new_privs or the read-only root differ"; exit 1; }
+            echo "${service}: read-only root, /tmp tmpfs, no capabilities, no-new-privileges, uid 10001"
           done
-          [[ "${ready}" == "true" ]] || { echo "::error::/readyz did not answer 200 on port 8080"; exit 1; }
-          # From C4 on: send one e-mail through the SMTP listener and assert it in the API.
-          if [[ -f scripts/smoke.sh ]]; then bash scripts/smoke.sh; fi
       - if: failure()
         shell: bash
-        run: docker compose --env-file .env.ci logs --no-color --tail 200 || true
+        run: docker compose logs --no-color --tail 200 || true
       - if: always()
         shell: bash
-        run: docker compose --env-file .env.ci down -v || true
+        run: |
+          python3 .github/scripts/quick_start.py remove > "${RUNNER_TEMP}/remove.sh" &&
+            bash "${RUNNER_TEMP}/remove.sh" || docker compose down -v || true
 
   dco:
     name: DCO - Signed-off-by on every commit
@@ -778,7 +836,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - shell: bash
@@ -802,7 +860,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - shell: bash
         working-directory: frontend/public/brand
         run: |
@@ -818,6 +876,54 @@ jobs:
           fi
           echo "brand: $(echo "${present}" | wc -l) files match MANIFEST.sha256"
 
+  links:
+    name: Links - lychee on the documentation and the pack docs URLs
+    # Every Markdown file git tracks and the docs_url of each built-in pack.
+    # Relative links and #anchors (offline) must all resolve; tests/test_doc_links.py
+    # (C11-B) checks them too, with GitHub's anchor rules. Links to other sites:
+    # a page that answers 404 or 410 fails the job; a timeout, a 5xx, 429 or
+    # any other network trouble is only a warning, so another site's bad minute
+    # never turns the gate red. lychee runs from its image pinned by index
+    # digest (as gitleaks in job 7): lychee-action downloads the binary without
+    # a checksum. Needs only detect, so like hygiene it runs on every gate run.
+    needs: detect
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - shell: bash
+        run: |
+          set -euo pipefail
+          # lychee 0.24.2, index digest of 2026-05-01.
+          lychee=(docker run --rm -v "${GITHUB_WORKSPACE}:/repo" -w /repo
+            docker.io/lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d)
+          mapfile -t files < <(git ls-files '*.md' 'app/parsers/packs/*.yaml' | grep -v node_modules)
+          [[ "${#files[@]}" -gt 0 ]] || { echo "::error::no file to check"; exit 1; }
+          status=0
+          echo "## Offline: relative links and anchors"
+          "${lychee[@]}" --offline --include-fragments --no-progress "${files[@]}" || status=1
+          echo "## Other sites"
+          "${lychee[@]}" --no-progress --scheme https --scheme http --exclude-loopback \
+            --exclude '^https?://([a-z0-9-]+\.)*example\.(com|org|net)([:/]|$)' \
+            --max-retries 3 --retry-wait-time 5 --timeout 20 --accept '200..=299,403,429' \
+            --format json --output lychee-external.json "${files[@]}" || true
+          [[ -s lychee-external.json ]] || { echo "::error::lychee wrote no report"; exit 1; }
+          jq -r '"\(.total) links, \(.successful) OK, \(.errors) errors, \(.timeouts) timeouts, \(.excludes) excluded"' lychee-external.json
+          dead="$(jq -r '.error_map | to_entries[] | .key as $f | .value[]
+            | select(.status.code == 404 or .status.code == 410)
+            | "\($f):\(.span.line) \(.url) (\(.status.code))"' lychee-external.json)"
+          flaky="$(jq -r '[.error_map, .timeout_map] | map(to_entries[]) | .[] | .key as $f | .value[]
+            | select(.status.code != 404 and .status.code != 410)
+            | "\($f):\(.span.line) \(.url) (\(.status.text))"' lychee-external.json)"
+          while IFS= read -r line; do
+            [[ -n "${line}" ]] && echo "::warning::link not reachable now, not failing: ${line}"
+          done <<< "${flaky}"
+          if [[ -n "${dead}" ]]; then
+            while IFS= read -r line; do echo "::error::dead link: ${line}"; done <<< "${dead}"
+            status=1
+          fi
+          exit "${status}"
+
   sbom:
     name: SBOM - syft on the image, grype scan
     # SPDX SBOM of the image (legal R-4). The base image digests go to the summary.
@@ -830,9 +936,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: false
@@ -916,6 +1022,7 @@ jobs:
       - compose-smoke
       - dco
       - brand
+      - links
       - sbom
     if: >-
       always() && (
@@ -1009,17 +1116,17 @@ jobs:
             echo "::error::DEV_APPLICATION_ID is not set in ci.yml; add the id registered by the setup broker before enabling deployment"
             exit 1
           }
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - id: build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
@@ -1115,7 +1222,7 @@ jobs:
       # Wheels only: no package build code runs while the locks are compiled.
       PIP_ONLY_BINARY: ":all:"
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref }}
           # No token in .git/config while third-party packages are resolved; only
@@ -1142,7 +1249,7 @@ jobs:
           pip-compile --generate-hashes --strip-extras --allow-unsafe --output-file requirements-dev.txt requirements-dev.in > compile.log 2>&1 || fail
           cat compile.log
           rm -f compile.log
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Compile the frontend lock

@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.access import SYSTEM
 from app.db.models import Inbox, RawMessage
+from app.healthcheck import main as healthcheck
 from app.ingest import smtp
 from app.ingest.imap import ImapPoller
 from app.ingest.smtp import SmtpReceiver, source_address
@@ -126,6 +127,19 @@ def test_the_worker_starts_the_listener_and_the_poller() -> None:
     assert smtp.MAX_RECIPIENTS == 20
     assert smtp.SOURCE_RATE == (60, 60.0)
     assert MAX_MESSAGE_BYTES == 5 * 1024 * 1024
+
+
+async def test_the_worker_health_check_follows_the_listener(
+    context: WorkerContext,
+) -> None:
+    # docker-compose.yml: the worker is healthy once port 2525 accepts.
+    receiver = await started(context)
+    environ = {"ROLE": "worker", "SMTP_PORT": str(receiver.port)}
+    try:
+        assert await asyncio.to_thread(healthcheck, [], environ) == 0
+    finally:
+        await receiver.stop()
+    assert await asyncio.to_thread(healthcheck, [], environ) == 1
 
 
 async def test_a_message_is_stored_once_per_inbox_and_message_id(

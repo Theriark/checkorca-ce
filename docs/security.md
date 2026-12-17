@@ -75,3 +75,19 @@ Channel answers show `secret_hint` as `****` only: a relay password is chosen by
 ## Notifications
 
 What a notification carries: the client and job names, the change of state, its reason and a link to the job (`docs/notifications.md`). No message content of the backup mails, no result details and no credentials. The digest HTML escapes every name and has no script, image or remote content (`app/notify/digest.py`). E-mail header values are single lines, so a name with a line break cannot add a header. Slack and Teams bodies escape every field that carries a name, a reason or a label (`&`, `<`, `>` as entities, so a name cannot mention `@channel` or add a link; for Teams `[` and `]` as numeric references too, so a Markdown link or image stays text); the webhook payload is JSON and carries names as plain strings, for the receiver to escape where it renders them (`docs/notifications.md`).
+
+## Container hardening (phase C11-P)
+
+What an attacker who gets code to run inside the web or worker container (through a bug in Checkorca or one of its packages) can still do is kept small:
+
+- **No root, no way to become root.** The image runs as uid 10001. Every file of the app, its packages and Python belongs to root and cannot be changed by that user. The image has no setuid or setgid file (`su`, `passwd`, `mount` and nine more lose the bit in the Dockerfile; CI job 8 fails if one comes back) and no file with file capabilities (CI job 8 fails on any `security.capability` attribute), and no `pip`.
+- **Read-only root file system** (`read_only: true` in `docker-compose.yml`): nothing in the container can be changed or added; a write anywhere but `/tmp` fails. `/tmp` is a 32 MiB tmpfs in memory (room for three concurrent 5 MB uploads, which spool there above 1 MiB), mounted `noexec,nosuid,nodev`, so a file written there cannot be run, and it is gone after a restart. The app keeps all its state in PostgreSQL.
+- **No Linux capability** (`cap_drop: [ALL]`): the app listens on 8080 and 2525 as an ordinary user and needs none; without them a process cannot change file owners, send raw packets or bind a port below 1024.
+- **no-new-privileges** (`security_opt`): no process in the container can gain privileges when it starts another program, even if a setuid file appeared.
+- The database container gets `no-new-privileges` too; its entrypoint changes to the postgres user with `gosu`, which needs capabilities, so they stay.
+
+CI job 9 starts the stack from the quick start and checks each app container from inside: no effective capability, `NoNewPrivs` set, `/` not writable, `/tmp` writable.
+
+What this does not change: the container still reaches the network (outbound requests go through the SSRF guard above), it holds the database URL and the keys in its environment, and it shares the host's kernel. A Docker or kernel flaw, or a person with access to the host, is outside what a container can defend against.
+
+On Dokploy (the Development and Stage applications), the application settings can set the memory limit but not a read-only root, dropped capabilities or no-new-privileges: [ci-cd.md](ci-cd.md#container-hardening) lists what the application must match and what the image gives there on its own.
