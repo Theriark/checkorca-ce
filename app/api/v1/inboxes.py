@@ -42,7 +42,7 @@ from app.api.v1.ingest_schemas import (
 )
 from app.db.models import Inbox
 from app.repos.inboxes import InboxRepository
-from app.security.crypto import MASK, SecretBox, SecretBoxError, mask_hint
+from app.security.crypto import MASK
 
 router = APIRouter(prefix="/inboxes", tags=["inboxes"])
 
@@ -56,15 +56,14 @@ def inbox_not_found() -> ProblemError:
     return ProblemError(404, "Inbox not found")
 
 
-def secret_hint(box: SecretBox, ciphertext: str | None) -> str | None:
-    """The masked hint of a stored password; never the password."""
-    if ciphertext is None:
-        return None
-    try:
-        return mask_hint(box.decrypt(ciphertext))
-    except SecretBoxError:
-        # Encrypted with another key: set, but no hint can be shown.
-        return MASK
+def secret_hint(ciphertext: str | None) -> str | None:
+    """The mask when a password is stored, else None; never any part of it.
+
+    An IMAP password is chosen by a person, like a relay password, so its
+    last four characters are not shown to technicians or read tokens either
+    (C11-S finding 2).
+    """
+    return None if ciphertext is None else MASK
 
 
 def inbox_out(services: Services, inbox: Inbox) -> InboxOut:
@@ -85,7 +84,7 @@ def inbox_out(services: Services, inbox: Inbox) -> InboxOut:
             poll_seconds=inbox.imap_poll_seconds,
             tls=inbox.imap_tls,
             secret_set=inbox.imap_password_enc is not None,
-            secret_hint=secret_hint(services.secret_box, inbox.imap_password_enc),
+            secret_hint=secret_hint(inbox.imap_password_enc),
         )
     return InboxOut(
         id=inbox.id,

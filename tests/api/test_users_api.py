@@ -248,9 +248,100 @@ async def test_delete_a_user(
 ) -> None:
     url = f"/api/v1/users/{technician.id}"
     deleted = await client.delete(url, headers={CSRF_HEADER: csrf})
-    assert deleted.status_code == 204
+    assert deleted.status_code == 200
+    assert deleted.json() == {"active_tokens": []}
     assert (await client.get(url)).status_code == 404
     assert (await client.delete(url, headers={CSRF_HEADER: csrf})).status_code == 404
+
+
+LEAVING_EMAIL = "leaving.admin@example.com"
+
+
+async def tokens_of_a_leaving_admin(
+    app: FastAPI, client: httpx.AsyncClient, csrf: str, db_engine: AsyncEngine
+) -> tuple[str, list[dict[str, str]]]:
+    """A second admin makes three tokens and revokes one; the first admin makes
+    one of their own. The second admin's id and their two active tokens."""
+    leaving = await add_user(db_engine, LEAVING_EMAIL, NEW_PASSWORD, "admin")
+    made: list[dict[str, str]] = []
+    async with another_browser(app) as other:
+        other_csrf = await sign_in(other, LEAVING_EMAIL, NEW_PASSWORD)
+        for label, scope in (
+            ("Wallboard", "read"),
+            ("Mail forwarder", "ingest"),
+            ("Old script", "read"),
+        ):
+            created = await other.post(
+                "/api/v1/tokens",
+                json={"label": label, "scope": scope},
+                headers={CSRF_HEADER: other_csrf},
+            )
+            assert created.status_code == 201
+            made.append({"id": created.json()["id"], "label": label, "scope": scope})
+        revoked = await other.delete(
+            f"/api/v1/tokens/{made[2]['id']}", headers={CSRF_HEADER: other_csrf}
+        )
+        assert revoked.status_code == 204
+    own = await client.post(
+        "/api/v1/tokens",
+        json={"label": "Reports", "scope": "read"},
+        headers={CSRF_HEADER: csrf},
+    )
+    assert own.status_code == 201
+    return str(leaving.id), by_id(made[:2])
+
+
+def by_id(tokens: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Oldest first, ties by id: the test clock gives every token one time."""
+    return sorted(tokens, key=lambda token: token["id"])
+
+
+async def test_disabling_an_admin_lists_their_active_tokens(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    csrf: str,
+    admin: AppUser,
+    db_engine: AsyncEngine,
+) -> None:
+    """C11-S info 4: the tokens outlive their creator, so the answer names
+    them for the remaining admin to revoke (docs/auth.md)."""
+    leaving_id, active = await tokens_of_a_leaving_admin(app, client, csrf, db_engine)
+    url = f"/api/v1/users/{leaving_id}"
+    disabled = await client.patch(
+        url, json={"disabled": True}, headers={CSRF_HEADER: csrf}
+    )
+    assert disabled.status_code == 200
+    assert disabled.json()["disabled"] is True
+    assert by_id(disabled.json()["active_tokens"]) == active
+    # Still disabled: another change lists them again.
+    again = await client.patch(url, json={}, headers={CSRF_HEADER: csrf})
+    assert by_id(again.json()["active_tokens"]) == active
+    enabled = await client.patch(
+        url, json={"disabled": False}, headers={CSRF_HEADER: csrf}
+    )
+    assert enabled.json()["active_tokens"] == []
+    # An enabled admin's own change lists nothing either.
+    mine = await client.patch(
+        f"/api/v1/users/{admin.id}", json={}, headers={CSRF_HEADER: csrf}
+    )
+    assert mine.json()["active_tokens"] == []
+
+
+async def test_deleting_an_admin_lists_their_active_tokens(
+    app: FastAPI, client: httpx.AsyncClient, csrf: str, db_engine: AsyncEngine
+) -> None:
+    leaving_id, active = await tokens_of_a_leaving_admin(app, client, csrf, db_engine)
+    deleted = await client.delete(
+        f"/api/v1/users/{leaving_id}", headers={CSRF_HEADER: csrf}
+    )
+    assert deleted.status_code == 200
+    assert by_id(deleted.json()["active_tokens"]) == active
+    # They keep working, now without a creator, until an admin revokes them.
+    listed = (await client.get("/api/v1/tokens")).json()["items"]
+    kept = {item["id"]: item for item in listed}
+    for token in active:
+        assert kept[token["id"]]["created_by"] is None
+        assert kept[token["id"]]["revoked_at"] is None
 
 
 async def test_an_admin_cannot_delete_themselves(

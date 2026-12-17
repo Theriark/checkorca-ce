@@ -481,7 +481,7 @@ async def test_deleting_a_user_ends_their_sessions(
         deleted = await client.delete(
             f"/api/v1/users/{user_id}", headers={CSRF_HEADER: csrf}
         )
-        assert deleted.status_code == 204
+        assert deleted.status_code == 200
         assert (await tech.get("/api/v1/auth/me")).status_code == 401
 
 

@@ -460,19 +460,12 @@ async def test_a_secret_logged_by_mistake_is_redacted(
         assert secret not in line and "[redacted]" in line
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "C11-S finding 2: an inbox answers the last four characters of its "
-        "IMAP password to technicians and read tokens"
-    ),
-)
 async def test_no_part_of_an_imap_password_is_shown(
     app: FastAPI, client: httpx.AsyncClient, admin: AppUser
 ) -> None:
-    """The channel answers show the mask only, because a password chosen by
-    a person should not be narrowed down by readers (docs/security.md); the
-    inbox answers still show its last four characters."""
+    """Like the channel answers, the inbox answers show the mask only: a
+    password chosen by a person must not be narrowed down by readers
+    (docs/security.md; C11-S finding 2)."""
     csrf = await sign_in(client, ADMIN_EMAIL, ADMIN_PASSWORD)
     created = await client.post(
         "/api/v1/inboxes",

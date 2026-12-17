@@ -52,7 +52,7 @@ When the alerts already land in a mailbox (a shared `backups@` mailbox, say), ad
 2. In Checkorca create an IMAP inbox: host, port (993), user name, password, folder, and how often to poll (default every 5 minutes). The password is stored encrypted and never shown again ([security.md](security.md)).
 3. Checkorca reads only unseen messages, at most 50 per poll, and marks each one Seen after it stored it. Messages it already has are recognised and stored once.
 
-Use a mailbox account that can read only what Checkorca needs. TLS on port 993 checks the server's certificate; plain IMAP (TLS off) sends the password unencrypted and is meant only for a server on your own network.
+Use a mailbox account that can read only what Checkorca needs. TLS on port 993 checks the server's certificate against the system's trusted certificates. With TLS off, Checkorca speaks plain IMAP without STARTTLS: the password crosses the network in clear text at every poll, and so do the mails it reads. Anyone on the path can read both, and the password usually opens the whole mailbox. Turn TLS off only for a server on a trusted network of your own, as for an e-mail channel's relay without STARTTLS ([security.md](security.md#the-smtp-relay-is-not-filtered)).
 
 The host may be a name, a public address or one of your own network; a link-local or cloud metadata address (such as `169.254.169.254`) is refused, and so is a name that resolves to one ([security.md](security.md#the-imap-host-of-an-inbox)).
 

@@ -2,10 +2,11 @@
 
 A lost DATABASE_URL makes the PostgreSQL tests skip; CI must not read that as a pass.
 An expected failure (pytest.mark.xfail) is reported as skipped too, with the type
-pytest.xfail. It passes only when its test is on ALLOWED_XFAILS: the C11-S security
-findings, each held as an xfail(strict=True) test until its fix lands
-(docs/security-review.md). Any other xfail, any unexpected pass of an xfail test
-(XPASS) and any other skip fail the job. pyproject.toml sets xfail_strict, so an
+pytest.xfail. It passes only when its test is on ALLOWED_XFAILS: a security
+finding held as an xfail(strict=True) test until its fix lands
+(docs/security-review.md; the list is empty since the C11-S findings were
+fixed). Any other xfail, any unexpected pass of an xfail test (XPASS) and any
+other skip fail the job. pyproject.toml sets xfail_strict, so an
 XPASS also fails pytest itself.
 
 tests/test_no_skips.py pins ALLOWED_XFAILS to exactly the xfail tests in
@@ -20,12 +21,9 @@ from pathlib import Path
 
 # Test ids as <JUnit classname>::<function>, without parameters: every
 # parametrization of an allowed function is allowed.
-ALLOWED_XFAILS = frozenset(
-    {
-        # C11-S finding 2 (Low, Backend): the last four characters of an IMAP password.
-        "tests.security.test_secret_canary::test_no_part_of_an_imap_password_is_shown",
-    }
-)
+# Empty since the C11-S findings were fixed; a future finding held as a strict
+# xfail test adds its id here (docs/security-review.md).
+ALLOWED_XFAILS: frozenset[str] = frozenset()
 XFAIL_TYPE = "pytest.xfail"
 XPASS_MESSAGE = "xfail-marked test passes unexpectedly"
 

@@ -98,7 +98,13 @@ async def test_each_call_needs_the_csrf_proof_and_passes_with_it(
             assert refused.status_code == 403, refused.text
             assert refused.json()["title"] == "CSRF token missing or invalid"
     passed = await client.request(method, path, json=body, headers={CSRF_HEADER: csrf})
-    assert passed.status_code == EXPECTED[method], passed.text
+    # Deleting a user answers 200 with the tokens they leave (C11-S info 4).
+    expected = (
+        200
+        if (method, path) == ("DELETE", f"/api/v1/users/{user_id}")
+        else EXPECTED[method]
+    )
+    assert passed.status_code == expected, passed.text
 
 
 @pytest.mark.parametrize("index", range(8))

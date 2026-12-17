@@ -93,6 +93,7 @@ async def test_metrics_is_refused_with_a_wrong_token(client) -> None:
     )
     assert wrong.status_code == 401
     assert wrong.headers["www-authenticate"] == "Bearer"
+    assert wrong.headers.get_list("cache-control") == ["no-store"]
 
 
 @pytest.mark.parametrize(
@@ -114,6 +115,8 @@ async def test_metrics_answers_with_the_token(client) -> None:
     )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/plain")
+    # C11-S info 7: no browser or proxy keeps the exposition.
+    assert response.headers.get_list("cache-control") == ["no-store"]
     body = response.text
     for name in NAMES:
         assert name in body

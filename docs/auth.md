@@ -12,7 +12,7 @@ What phase C1-B built and the rules the later phases rely on. The endpoints are 
 | `POST auth/login` | anyone | `user` and `csrf_token`; 401 for a wrong address or password, 423 while locked, 429 when rate limited |
 | `POST auth/logout` | session | ends this session (204) |
 | `GET auth/me` | session | `id`, `email`, `role`, `csrf_token` |
-| `GET, POST users`; `GET, PATCH, DELETE users/{user_id}` | admin | accounts; at least one enabled admin always remains (409); an admin cannot delete their own account |
+| `GET, POST users`; `GET, PATCH, DELETE users/{user_id}` | admin | accounts; at least one enabled admin always remains (409); an admin cannot delete their own account; `PATCH` and `DELETE` list the user's API tokens still active (below) |
 | `GET, POST tokens`; `DELETE tokens/{token_id}` | admin | API tokens; the value is returned once, by `POST`; `DELETE` revokes |
 
 Errors are RFC 9457 problem documents (`application/problem+json`, also in the OpenAPI document) with `request_id`; validation errors list `field` and `message` and never repeat the submitted value. Lists take `cursor` and `limit` (50, at most 200) and answer `items` and `next_cursor`. Request bodies under `/api/` are limited to 64 KiB (413).
@@ -40,11 +40,18 @@ Every answer carries `Content-Security-Policy` (`default-src 'self'`, scripts on
 
 `chk_` plus 24 random bytes (URL-safe base64). The database keeps the SHA-256 only. Scripts send `Authorization: Bearer <token>`; the scope is `ingest` or `read`. Routes that accept tokens declare `require_token("ingest")` or `require_token("read")` (`app/api/deps.py`); the ingest routes arrive in phase C4.
 
+A token belongs to the installation, not to the admin who made it: it keeps working when its creator is disabled or deleted (deleting sets its `created_by` to null). So that a leaving admin's scripts do not go unnoticed (C11-S info 4), the answers name those tokens for the remaining admin to revoke:
+
+- `PATCH users/{user_id}` answers the user plus `active_tokens`: while the user is disabled, the tokens they created that are not revoked, each as `{"id", "label", "scope"}`, oldest first; an empty list while the user is enabled.
+- `DELETE users/{user_id}` answers 200 with `{"active_tokens": [...]}`, the same list read just before the delete.
+
+Revoke a token with `DELETE tokens/{token_id}`; it stops working at once.
+
 A job's ping URL holds its ping token, which alone lets a script report results for that job. Jobs read with an API token therefore carry `ping_url` as null; only signed-in users see it.
 
 ## Stored credentials
 
-Columns ending in `_enc` hold Fernet ciphertext made with `FERNET_KEY` (`app/security/crypto.py`). The API never returns a stored credential, at most a masked hint (`****` and the last four characters). The first is `settings.external_heartbeat_url_enc`, the stored form of an admin-set dead-man URL of a later phase; the phase C10 watcher reads the `EXTERNAL_HEARTBEAT_URL` deployment setting instead (docs/ci-cd.md).
+Columns ending in `_enc` hold Fernet ciphertext made with `FERNET_KEY` (`app/security/crypto.py`). The API never returns a stored credential or any part of one; forms show `****` when one is stored. The first is `settings.external_heartbeat_url_enc`, the stored form of an admin-set dead-man URL of a later phase; the phase C10 watcher reads the `EXTERNAL_HEARTBEAT_URL` deployment setting instead (docs/ci-cd.md).
 
 ### FERNET_KEY rotation (C10-B)
 
