@@ -20,6 +20,14 @@ is plain IMAP for a mail server on the MSP's own network. A message larger
 than 5 MB is never downloaded: it is marked Seen and counted in the log. A
 failed login or a lost connection is logged with the inbox id and the error
 class and tried again at the inbox's next poll.
+
+Before it connects, open_client resolves the inbox's host and refuses it when
+any address is in the never set of the SSRF guard (link-local and cloud
+metadata addresses, app/security/ssrf.py; C11-S finding 1). It then connects
+to those checked addresses, not to the name again, so a DNS answer that
+changes between the check and the connection (DNS rebinding) is never
+reached; TLS still checks the certificate and SNI against the host name.
+Private addresses stay allowed: an MSP's own mail server.
 """
 
 import asyncio
@@ -27,6 +35,7 @@ import contextlib
 import imaplib
 import logging
 import re
+import socket
 import ssl
 import uuid
 from collections.abc import Callable, Iterator, Sequence
@@ -40,6 +49,7 @@ from app.ext.ingest import FetchedMessage, MailboxAccount, MailboxConnector
 from app.ingest.receive import MessageRefused, accept_message
 from app.ingest.store import MAX_MESSAGE_BYTES, MessageTooLarge
 from app.repos.inboxes import InboxRepository
+from app.security.ssrf import IMAP_NEVER, never_refusal, parse_address
 
 if TYPE_CHECKING:
     from app.worker.loop import WorkerContext
@@ -58,23 +68,122 @@ _SIZE = re.compile(rb"\bRFC822\.SIZE (\d+)")
 logger = logging.getLogger(__name__)
 
 type ClientFactory = Callable[[MailboxAccount], imaplib.IMAP4]
+type AddressResolver = Callable[[str, int], Sequence[str]]
 
 
 class ImapError(Exception):
     """The server refused a command; the text names the command only."""
 
 
-def open_client(account: MailboxAccount) -> imaplib.IMAP4:
+class HostRefused(Exception):
+    """The inbox's host is or resolves to a link-local or metadata address;
+    the text names the host and the address, never the user name."""
+
+
+def system_addresses(host: str, port: int) -> list[str]:
+    """Every address of host through the system resolver (an address in any
+    spelling the resolver reads gives itself)."""
+    found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return [str(info[4][0]) for info in found]
+
+
+def checked_addresses(account: MailboxAccount, resolver: AddressResolver) -> list[str]:
+    """The addresses of the account's host, every one outside the never set
+    of the SSRF guard; HostRefused, logged, when any one is inside it."""
+    addresses: list[str] = []
+    for value in resolver(account.host, account.port):
+        # A zone id (fe80::1%eth0) is dropped; such an address is link-local.
+        address = parse_address(value.split("%", 1)[0])
+        if address is None:
+            continue
+        refused = never_refusal(account.host, address, IMAP_NEVER)
+        if refused is not None:
+            logger.warning(
+                "imap host refused",
+                extra={
+                    "inbox_id": str(account.inbox_id),
+                    "host": account.host,
+                    "address": str(address),
+                },
+            )
+            raise HostRefused(refused)
+        if str(address) not in addresses:
+            addresses.append(str(address))
+    if not addresses:
+        raise OSError(f"The host {account.host} cannot be resolved.")
+    return addresses
+
+
+def connect_to(
+    addresses: Sequence[str], port: int, timeout: float | None
+) -> socket.socket:
+    """A TCP connection to the first of the checked addresses that answers."""
+    failed: OSError | None = None
+    for address in addresses:
+        try:
+            return socket.create_connection((address, port), timeout)
+        except OSError as error:
+            failed = error
+    raise failed or OSError("no address to connect to")
+
+
+class PinnedImap4(imaplib.IMAP4):
+    """Plain IMAP to checked addresses; self.host stays the inbox's host."""
+
+    def __init__(
+        self, host: str, port: int, addresses: Sequence[str], *, timeout: float
+    ) -> None:
+        self.addresses = tuple(addresses)
+        super().__init__(host, port, timeout)
+
+    def _create_socket(self, timeout: float | None) -> socket.socket:
+        return connect_to(self.addresses, self.port, timeout)
+
+
+class PinnedImap4Ssl(imaplib.IMAP4_SSL):
+    """IMAP over TLS to checked addresses. The certificate and SNI are checked
+    against the inbox's host (self.host), not the address."""
+
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        addresses: Sequence[str],
+        *,
+        ssl_context: ssl.SSLContext,
+        timeout: float,
+    ) -> None:
+        self.addresses = tuple(addresses)
+        super().__init__(host, port, ssl_context=ssl_context, timeout=timeout)
+
+    def _create_socket(self, timeout: float | None) -> socket.socket:
+        sock = connect_to(self.addresses, self.port, timeout)
+        try:
+            wrapped: ssl.SSLSocket = self.ssl_context.wrap_socket(
+                sock, server_hostname=self.host
+            )
+        except BaseException:
+            sock.close()
+            raise
+        return wrapped
+
+
+def open_client(
+    account: MailboxAccount, *, resolver: AddressResolver = system_addresses
+) -> imaplib.IMAP4:
     """A connection to the account's server: TLS with a verified certificate,
-    or plain IMAP when the inbox says tls false."""
+    or plain IMAP when the inbox says tls false. The host is resolved once and
+    checked; the connection goes to those addresses only."""
+    addresses = checked_addresses(account, resolver)
     if account.tls:
-        return imaplib.IMAP4_SSL(
+        return PinnedImap4Ssl(
             account.host,
             account.port,
+            addresses,
             ssl_context=ssl.create_default_context(),
             timeout=TIMEOUT_SECONDS,
         )
-    return imaplib.IMAP4(account.host, account.port, timeout=TIMEOUT_SECONDS)
+    return PinnedImap4(account.host, account.port, addresses, timeout=TIMEOUT_SECONDS)
 
 
 def quote(value: str) -> str:

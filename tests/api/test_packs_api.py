@@ -202,7 +202,7 @@ async def test_the_second_of_two_new_saves_of_an_id_gets_409(
 async def test_a_built_in_pack_cannot_be_changed(
     client: httpx.AsyncClient, csrf: str
 ) -> None:
-    copy = GENERIC.replace("version: 4", "version: 5")
+    copy = GENERIC.replace("version: 6", "version: 7")
     response = await put(client, csrf, "generic-keywords", copy)
     assert response.status_code == 409
     stored = await client.get("/api/v1/packs/generic-keywords")

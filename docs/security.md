@@ -66,6 +66,15 @@ Residual risk: an operator's own NAT64 prefix (the local-use `64:ff9b:1::/48` of
 
 A refusal is a readable sentence (`10.0.0.5 is a private address. ...`); the API answers it as a 422 problem document. `POST /api/v1/channels/check-url` (admins) runs the check on a URL without sending anything.
 
+### The IMAP host of an inbox
+
+Any signed-in user can set the IMAP host of an inbox, and the worker connects to it every poll, so it is held to the never set too (C11-S finding 1, [security-review.md](security-review.md#1-the-imap-host-of-an-inbox-is-not-held-to-the-never-set-of-the-ssrf-guard-low)); unlike a webhook URL, a private or loopback address stays allowed, because an MSP's mail server usually lives on its own network.
+
+- **When the inbox is saved** (`POST /api/v1/inboxes`, `PATCH /api/v1/inboxes/{id}`): a host that is a link-local or metadata address, in any spelling the resolver reads (`169.254.169.254`, `fd00:ec2::254`, `fe80::1`, `::ffff:169.254.169.254`, `2852039166`), is refused with a 422 that names the field `body.imap.host` and says why (`169.254.169.254 is a cloud metadata address. An IMAP inbox never connects to a link-local or metadata address; ...`). A name is not resolved here: what it resolves to can change.
+- **Before every connection** (`app/ingest/imap.py`, `open_client`): the poller resolves the host once and refuses it when any of its addresses is in the never set, so a name that resolves to a metadata address, or to a public and a link-local one, is never connected to. The refusal is logged as `imap host refused` with the inbox id, the host and the address (never the user name or the password) and the poll is tried again at the next interval. The connection then goes to the checked addresses, in the resolver's order, not to the name again, so a DNS answer that changes between the check and the connection is never reached. With TLS the certificate and SNI are still checked against the host name, not the address.
+
+`ALLOW_PRIVATE_TARGETS` and `OUTBOUND_ALLOWED_HOSTS` do not apply to IMAP hosts, and no setting allows a never-set address for one.
+
 ### The SMTP relay is not filtered
 
 The relay of an e-mail channel (`host`, `port`) is **not** checked by the SSRF guard. MSPs usually send through an internal relay (an Exchange or Postfix server on their own network, a smart host on a private address), so refusing private addresses would make the e-mail channel unusable for them. Only an admin can set or change a relay, the connection speaks SMTP only (no HTTP request is made to it), and the stored relay password only goes to the host it was entered for (see above). Use `starttls: true` with a relay outside a trusted network; the server then requires a certificate the system trusts before it logs in. With `starttls: false` and a user name, the relay password crosses the network in clear text: use that only for a relay on a trusted network.

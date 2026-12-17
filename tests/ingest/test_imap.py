@@ -5,9 +5,11 @@ password only in the poller. Mailboxes and mail are synthetic (R-11)."""
 import asyncio
 import imaplib
 import logging
+import socket
 import ssl
+import threading
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from typing import Any
 
 import pytest
@@ -147,28 +149,213 @@ async def test_a_refused_login_or_folder_raises_and_signs_out() -> None:
         await ImapConnector(lambda account: folder).fetch(account(), limit=50)
 
 
-def test_open_client_verifies_tls_unless_the_inbox_says_plain(
+class Connections:
+    """Records socket.create_connection calls; answers with one end of a
+    socket pair whose other end is closed, so nothing leaves the machine and
+    imaplib stops at the greeting (IMAP4.abort)."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int]] = []
+        self.ends: list[socket.socket] = []
+
+    def __call__(
+        self, address: tuple[str, int], timeout: float | None
+    ) -> socket.socket:
+        self.calls.append(address)
+        ours, theirs = socket.socketpair()
+        theirs.close()
+        self.ends.append(ours)
+        return ours
+
+    def close(self) -> None:
+        for end in self.ends:
+            end.close()
+
+
+@pytest.fixture
+def connections(monkeypatch: pytest.MonkeyPatch) -> Iterator[Connections]:
+    recorder = Connections()
+    monkeypatch.setattr(socket, "create_connection", recorder)
+    yield recorder
+    recorder.close()
+
+
+def resolving(*addresses: str) -> Callable[[str, int], list[str]]:
+    """A resolver with a fixed answer (no DNS)."""
+
+    def resolve(host: str, port: int) -> list[str]:
+        return list(addresses)
+
+    return resolve
+
+
+class Handshake(Exception):
+    """Ends a TLS test where the handshake would start."""
+
+
+class RecordingContext:
+    """The real default context's settings; wrap_socket records SNI and stops."""
+
+    def __init__(self, real: ssl.SSLContext) -> None:
+        self.verify_mode = real.verify_mode
+        self.check_hostname = real.check_hostname
+        self.server_hostnames: list[str | None] = []
+        self.wrapped: list[socket.socket] = []
+
+    def wrap_socket(self, sock: socket.socket, server_hostname: str | None) -> Any:
+        self.server_hostnames.append(server_hostname)
+        self.wrapped.append(sock)
+        raise Handshake
+
+
+def test_tls_connects_to_the_checked_address_and_checks_the_host_name(
+    monkeypatch: pytest.MonkeyPatch, connections: Connections
+) -> None:
+    contexts: list[RecordingContext] = []
+    create_default_context = ssl.create_default_context
+
+    def default_context() -> RecordingContext:
+        contexts.append(RecordingContext(create_default_context()))
+        return contexts[-1]
+
+    monkeypatch.setattr(ssl, "create_default_context", default_context)
+    with pytest.raises(Handshake):
+        imap.open_client(account(), resolver=resolving("192.0.2.10"))
+    (context,) = contexts
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+    # The address that was checked; SNI and the certificate get the name.
+    assert connections.calls == [("192.0.2.10", 993)]
+    assert context.server_hostnames == ["imap.example.com"]
+    # A failed handshake closes the socket.
+    assert context.wrapped[0].fileno() == -1
+
+
+def serve_greeting(listener: socket.socket) -> None:
+    """One IMAP connection: the greeting and an answer to CAPABILITY."""
+    connection, _ = listener.accept()
+    with connection:
+        connection.sendall(b"* OK synthetic IMAP ready\r\n")
+        tag = connection.recv(1024).split(b" ", 1)[0]
+        connection.sendall(b"* CAPABILITY IMAP4rev1\r\n%b OK done\r\n" % tag)
+        connection.recv(1024)
+
+
+def test_plain_imap_talks_to_the_checked_address() -> None:
+    """A real connection to a synthetic server on 127.0.0.1, reached through a
+    name: a private or loopback address stays allowed."""
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        port = listener.getsockname()[1]
+        server = threading.Thread(target=serve_greeting, args=(listener,))
+        server.start()
+        client = imap.open_client(
+            account(tls=False, port=port), resolver=resolving("127.0.0.1")
+        )
+        try:
+            assert client.host == "imap.example.com"
+            assert client.sock.getpeername() == ("127.0.0.1", port)
+            assert client.sock.gettimeout() == imap.TIMEOUT_SECONDS
+        finally:
+            client.shutdown()
+            server.join(timeout=10)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [["10.20.30.40"], ["192.168.1.5", "fd12:3456::7"], ["fc00::25", "10.0.0.1"]],
+)
+def test_private_addresses_stay_allowed(
+    connections: Connections, answer: list[str]
+) -> None:
+    """An MSP's own mail server: RFC 1918 and unique-local addresses. The
+    connection is made (and ends at the synthetic peer's EOF)."""
+    with pytest.raises(imaplib.IMAP4.abort):
+        imap.open_client(account(tls=False, port=143), resolver=resolving(*answer))
+    assert connections.calls == [(answer[0], 143)]
+
+
+def test_the_next_address_is_tried_when_one_does_not_answer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    opened: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+    tried: list[tuple[str, int]] = []
 
-    def recorder(kind: str) -> Callable[..., str]:
-        def build(*args: Any, **kwargs: Any) -> str:
-            opened.append((kind, args, kwargs))
-            return kind
+    def refuse(address: tuple[str, int], timeout: float | None) -> socket.socket:
+        tried.append(address)
+        raise ConnectionRefusedError
 
-        return build
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    with pytest.raises(ConnectionRefusedError):
+        imap.open_client(account(), resolver=resolving("192.0.2.10", "2001:db8::10"))
+    assert tried == [("192.0.2.10", 993), ("2001:db8::10", 993)]
 
-    monkeypatch.setattr(imaplib, "IMAP4_SSL", recorder("tls"))
-    monkeypatch.setattr(imaplib, "IMAP4", recorder("plain"))
-    assert imap.open_client(account()) == "tls"
-    assert imap.open_client(account(tls=False, port=143)) == "plain"
-    tls, plain = opened
-    assert tls[1] == ("imap.example.com", 993)
-    context = tls[2]["ssl_context"]
-    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
-    assert tls[2]["timeout"] == plain[2]["timeout"] == 30
-    assert plain[1] == ("imap.example.com", 143)
+
+@pytest.mark.parametrize(
+    ("host", "answer", "address"),
+    [
+        # Literal addresses, through the system resolver (no DNS for them).
+        ("169.254.169.254", None, "169.254.169.254"),
+        ("fd00:ec2::254", None, "fd00:ec2::254"),
+        ("169.254.0.1", None, "169.254.0.1"),
+        ("fe80::1", None, "fe80::1"),
+        ("2852039166", None, "169.254.169.254"),
+        ("::ffff:169.254.169.254", None, "::ffff:169.254.169.254"),
+        # A name whose answer is a never-set address (mocked resolver).
+        ("imap.example.com", ["169.254.169.254"], "169.254.169.254"),
+        ("imap.example.com", ["fe80::1%eth0"], "fe80::1"),
+        # A mixed answer: one bad address refuses the host.
+        ("imap.example.com", ["192.0.2.10", "fd00:ec2::254"], "fd00:ec2::254"),
+        ("imap.example.com", ["10.0.0.5", "169.254.170.2"], "169.254.170.2"),
+    ],
+)
+@pytest.mark.parametrize("tls", [True, False])
+def test_a_link_local_or_metadata_host_is_never_connected_to(
+    connections: Connections,
+    caplog: pytest.LogCaptureFixture,
+    host: str,
+    answer: list[str] | None,
+    address: str,
+    tls: bool,
+) -> None:
+    resolver = imap.system_addresses if answer is None else resolving(*answer)
+    inbox = account(host=host, tls=tls)
+    with (
+        caplog.at_level(logging.WARNING, logger="app.ingest.imap"),
+        pytest.raises(imap.HostRefused, match="never connects") as refused,
+    ):
+        imap.open_client(inbox, resolver=resolver)
+    assert connections.calls == []
+    assert address in str(refused.value)
+    (record,) = [r for r in caplog.records if r.getMessage() == "imap host refused"]
+    assert vars(record)["inbox_id"] == str(inbox.inbox_id)
+    assert (vars(record)["host"], vars(record)["address"]) == (host, address)
+    # No credential in the log line or the error.
+    for text in (caplog.text, str(vars(record)), str(refused.value)):
+        assert PASSWORD not in text and inbox.username not in text
+
+
+def test_the_name_is_resolved_once_so_rebinding_cannot_follow(
+    connections: Connections,
+) -> None:
+    """DNS rebinding: a second lookup would answer the metadata address. The
+    connection uses the first, checked answer and never asks again."""
+    answers = [["192.0.2.10"], ["169.254.169.254"]]
+    asked: list[str] = []
+
+    def rebinding(host: str, port: int) -> list[str]:
+        asked.append(host)
+        return answers[len(asked) - 1]
+
+    with pytest.raises(imaplib.IMAP4.abort):
+        imap.open_client(account(tls=False, port=143), resolver=rebinding)
+    assert asked == ["imap.example.com"]
+    assert connections.calls == [("192.0.2.10", 143)]
+
+
+def test_a_host_without_an_address_is_not_connected_to(
+    connections: Connections,
+) -> None:
+    with pytest.raises(OSError, match="cannot be resolved"):
+        imap.open_client(account(), resolver=resolving())
+    assert connections.calls == []
 
 
 def test_quote_escapes_backslashes_and_quotes() -> None:

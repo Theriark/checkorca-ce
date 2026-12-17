@@ -8,9 +8,10 @@ IPv6 forms that carry them, the numeric spellings a resolver turns into
 them, a name whose DNS answer is private, the control characters of #45
 (CVE-2026-116566), and follows no redirect. The SMTP relay of an e-mail
 channel is not filtered by design (docs/security.md): only admins can set
-it, which is asserted here. The IMAP host of an inbox is the one outbound
-target without a check (C11-S finding 1). Names and addresses are synthetic
-or documentation values; no request leaves the machine.
+it, which is asserted here. The IMAP host of an inbox is held to the never
+set only (C11-S finding 1, fixed): private mail servers stay allowed. Names
+and addresses are synthetic or documentation values; no request leaves the
+machine.
 """
 
 import logging
@@ -371,37 +372,84 @@ async def test_a_relay_host_with_control_characters_is_refused(
 
 # ---- The IMAP host of an inbox ----
 
-
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "C11-S finding 1: the IMAP host of an inbox (any signed-in user) is not "
-        "checked; the poller connects to link-local and metadata addresses"
+IMAP_SETTINGS = {
+    "port": 80,
+    "username": "alerts@example.com",
+    "password": "Synthetic-imap-0000",
+    "tls": False,
+}
+# Hosts in the never set, in the spellings an inbox may be given, with the
+# address and the reason the refusal names.
+IMAP_NEVER = [
+    ("169.254.169.254", "169.254.169.254 is a cloud metadata address"),
+    ("fd00:ec2::254", "fd00:ec2::254 is a cloud metadata address"),
+    ("169.254.0.1", "169.254.0.1 is a link-local address"),
+    ("fe80::1", "fe80::1 is a link-local address"),
+    (
+        "::ffff:169.254.169.254",
+        "::ffff:169.254.169.254 is a cloud metadata address inside an IPv6 address",
     ),
-)
-@pytest.mark.parametrize(
-    "host", ["169.254.169.254", "fd00:ec2::254", "169.254.0.1", "fe80::1"]
-)
+    ("2852039166", "2852039166 resolves to 169.254.169.254, a cloud metadata address"),
+]
+
+
+def imap_inbox(host: str) -> dict[str, object]:
+    return {
+        "kind": "imap",
+        "label": "Alerts mailbox",
+        "imap": {"host": host, **IMAP_SETTINGS},
+    }
+
+
+def assert_never_refused(answer: httpx.Response, words: str) -> None:
+    assert answer.status_code == 422, answer.text
+    (error,) = answer.json()["errors"]
+    assert error["field"] == "body.imap.host"
+    assert words in error["message"]
+    assert "never connects to a link-local or metadata address" in error["message"]
+    assert IMAP_SETTINGS["password"] not in answer.text
+
+
+@pytest.mark.parametrize(("host", "words"), IMAP_NEVER)
 async def test_an_imap_inbox_never_names_a_link_local_or_metadata_host(
+    client: httpx.AsyncClient, technician: AppUser, host: str, words: str
+) -> None:
+    """The never set of the SSRF guard (docs/security.md) holds for the IMAP
+    poller too (C11-S finding 1): a technician can create an IMAP inbox, and
+    the worker opens a TCP connection to its host every poll. A literal
+    address of the set is refused when the inbox is created or changed; a
+    name is checked by the poller before it connects (tests/ingest/
+    test_imap.py)."""
+    csrf = await sign_in(client, TECHNICIAN_EMAIL, TECHNICIAN_PASSWORD)
+    headers = {CSRF_HEADER: csrf}
+    created = await client.post(
+        "/api/v1/inboxes", json=imap_inbox(host), headers=headers
+    )
+    assert_never_refused(created, words)
+    kept = await client.post(
+        "/api/v1/inboxes", json=imap_inbox("10.0.0.25"), headers=headers
+    )
+    assert kept.status_code == 201, kept.text
+    changed = await client.patch(
+        f"/api/v1/inboxes/{kept.json()['id']}",
+        json={"imap": {"host": host, "password": "Synthetic-imap-0000"}},
+        headers=headers,
+    )
+    assert_never_refused(changed, words)
+    stored = await client.get(f"/api/v1/inboxes/{kept.json()['id']}")
+    assert stored.json()["imap"]["host"] == "10.0.0.25"
+
+
+@pytest.mark.parametrize(
+    "host", ["10.0.0.25", "192.168.1.5", "172.16.0.9", "fd12:3456::7", "127.0.0.1"]
+)
+async def test_an_imap_inbox_may_name_a_private_mail_server(
     client: httpx.AsyncClient, technician: AppUser, host: str
 ) -> None:
-    """The never set of the SSRF guard (docs/security.md) should hold for
-    the IMAP poller too: a technician can create an IMAP inbox, and the
-    worker then opens a TCP connection to its host every poll."""
+    """Private addresses stay allowed: an MSP's own mail server."""
     csrf = await sign_in(client, TECHNICIAN_EMAIL, TECHNICIAN_PASSWORD)
     created = await client.post(
-        "/api/v1/inboxes",
-        json={
-            "kind": "imap",
-            "label": "Alerts mailbox",
-            "imap": {
-                "host": host,
-                "port": 80,
-                "username": "alerts@example.com",
-                "password": "Synthetic-imap-0000",
-                "tls": False,
-            },
-        },
-        headers={CSRF_HEADER: csrf},
+        "/api/v1/inboxes", json=imap_inbox(host), headers={CSRF_HEADER: csrf}
     )
-    assert created.status_code == 422, created.text
+    assert created.status_code == 201, created.text
+    assert created.json()["imap"]["host"] == host

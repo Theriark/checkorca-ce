@@ -1,10 +1,10 @@
 """The skip guard of CI job 2 (.github/scripts/no_skips.py) and its allow-list.
 
-ALLOWED_XFAILS must name exactly the xfail tests in tests/ (today the C11-S
-findings of docs/security-review.md), so adding or removing an expected
-failure is a deliberate edit of the script. The fix task of a finding removes
-the test's xfail mark and its ALLOWED_XFAILS entry in the same change; this
-test fails until both are gone.
+ALLOWED_XFAILS must name exactly the xfail tests in tests/ (today C11-S
+finding 2 of docs/security-review.md; findings 1 and 3 are fixed), so adding
+or removing an expected failure is a deliberate edit of the script. The fix
+task of a finding removes the test's xfail mark and its ALLOWED_XFAILS entry
+in the same change; this test fails until both are gone.
 """
 
 import ast
@@ -54,8 +54,16 @@ def xfail_tests() -> dict[str, ast.Call | ast.expr]:
     return found
 
 
+# The open C11-S findings. Findings 1 (the IMAP host) and 3 (the generic-keywords
+# negated-success rule) are fixed: their tests pass and are no longer listed.
+OPEN_FINDINGS = frozenset(
+    {"tests.security.test_secret_canary::test_no_part_of_an_imap_password_is_shown"}
+)
+
+
 def test_the_allow_list_is_exactly_the_xfail_tests() -> None:
     assert set(xfail_tests()) == set(ALLOWED)
+    assert ALLOWED == OPEN_FINDINGS
 
 
 def test_every_allowed_xfail_is_a_strict_c11s_finding() -> None:

@@ -25,6 +25,7 @@ from app.api.v1.job_schemas import clean_name
 from app.api.v1.schemas import Body
 from app.db.models import NAME_LENGTH
 from app.ingest.results import ResultStatus
+from app.security.ssrf import IMAP_NEVER, host_literal, never_refusal
 
 InboxKind = Literal["smtp", "imap", "webhook", "upload"]
 ParseState = Literal["pending", "parsed", "unmatched", "error"]
@@ -66,6 +67,21 @@ Sender = Annotated[str, Field(max_length=254), AfterValidator(sender_entry)]
 Senders = Annotated[
     list[Sender], Field(max_length=MAX_SENDERS), AfterValidator(unique_entries)
 ]
+
+
+def imap_host(value: str) -> str:
+    """Not an address of the SSRF guard's never set (C11-S finding 1): a
+    private address is fine (the MSP's own mail server), a link-local or
+    metadata one never is. A name is resolved and checked by the poller
+    before every connection (app/ingest/imap.py)."""
+    address = host_literal(value)
+    if address is not None:
+        refused = never_refusal(value, address, IMAP_NEVER)
+        if refused is not None:
+            raise ValueError(refused)
+    return value
+
+
 # A host name, IPv4 address or IPv6 address; the MSP's own mail server.
 Host = Annotated[
     str,
@@ -75,6 +91,7 @@ Host = Annotated[
         max_length=253,
         pattern=r"^[A-Za-z0-9._:-]+$",
     ),
+    AfterValidator(imap_host),
 ]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Username = Annotated[
