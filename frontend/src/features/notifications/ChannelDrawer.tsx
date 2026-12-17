@@ -8,7 +8,7 @@
  * it is saved, and a refused target is said under the field.
  */
 import { CheckCircle2, Link2 } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 
 import { toApiError } from '../../api/client';
 import { CHANNEL_KINDS, isUrlKind, type ChannelKind, type ChannelOut, type TargetCheckResult } from '../../api/notifications';
@@ -23,7 +23,7 @@ import { fill } from '../../lib/format';
 import { strings } from '../../strings';
 import { errorSentence } from '../shared/errors';
 import { KIND_ICONS, kindLabel } from './channelKind';
-import { MAX_LABEL_LENGTH, clearTextLogin, initialState, retargetsRelay, serverErrors, toBody, toPatch, urlProblem, validate, type FormErrors, type FormState } from './channelForm';
+import { MAX_LABEL_LENGTH, clearTextRelay, initialState, retargetsRelay, serverErrors, toBody, toPatch, urlProblem, validate, type FormErrors, type FormState } from './channelForm';
 import { useCheckUrl, useCreateChannel, useUpdateChannel } from './queries';
 import '../features.css';
 
@@ -136,6 +136,7 @@ export function ChannelDrawer({ open, onOpenChange, channel, onSaved }: ChannelD
   const [formError, setFormError] = useState<string | null>(null);
   const [checked, setChecked] = useState<TargetCheckResult | null>(null);
   const labelRef = useRef<HTMLInputElement>(null);
+  const clearTextId = useId();
   /** True from the submit until it has settled: the URL check runs before
    *  the create, and a second activation in that window must not create
    *  the channel twice. */
@@ -154,6 +155,7 @@ export function ChannelDrawer({ open, onOpenChange, channel, onSaved }: ChannelD
 
   const busy = create.isPending || update.isPending || check.isPending;
   const editing = channel !== null;
+  const clearText = clearTextRelay(state);
   const urlKind = isUrlKind(state.kind);
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     if (key === 'url') {
@@ -322,12 +324,19 @@ export function ChannelDrawer({ open, onOpenChange, channel, onSaved }: ChannelD
                   onChange={(event) => set('port', event.target.value)}
                 />
               </div>
-              <Switch label={copy.starttls} checked={state.starttls} onCheckedChange={(value) => set('starttls', value)} disabled={busy} />
-              <p className="co-field__hint">{copy.starttlsHint}</p>
-              {clearTextLogin(state) && (
-                <Alert tone="warning" role="status" className="co-cleartext">
+              <Switch
+                label={copy.starttls}
+                checked={state.starttls}
+                onCheckedChange={(value) => set('starttls', value)}
+                disabled={busy}
+                describedBy={clearText ? clearTextId : undefined}
+              />
+              {clearText ? (
+                <Alert id={clearTextId} tone="warning" role="status" title={copy.clearTextTitle} className="co-cleartext">
                   <span data-testid="cleartext-warning">{copy.clearTextWarning}</span>
                 </Alert>
+              ) : (
+                <p className="co-field__hint">{copy.starttlsHint}</p>
               )}
               <Input label={copy.username} value={state.username} autoComplete="off" spellCheck={false} disabled={busy} hint={copy.usernameHint} error={errors.username} onChange={(event) => set('username', event.target.value)} />
               <Input

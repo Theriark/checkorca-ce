@@ -173,7 +173,7 @@ describe('/inboxes', () => {
     const password = within(drawer).getByLabelText(strings.inboxForm.password) as HTMLInputElement;
     expect(password.value).toBe('');
     expect(password.type).toBe('password');
-    expect(drawer.textContent).toContain('Stored password: ****x7Qz');
+    expect(drawer.textContent).toContain('Stored password: ****. Leave empty to keep the stored password.');
     const host = within(drawer).getByLabelText(strings.inboxForm.host);
     await user.clear(host);
     await fillText(user, host, 'imap2.example.test');
@@ -192,6 +192,48 @@ describe('/inboxes', () => {
     await user.click(within(drawer).getByRole('button', { name: strings.inboxForm.save }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: strings.inboxForm.editTitle })).toBeNull());
     expect(patches).toBe(2);
+  });
+
+  it('warns next to the TLS switch, tied to it, only while TLS is off (C11-S Info 6)', async () => {
+    const user = userEvent.setup();
+    stubFetch({ ...ME, ...STATUS, 'GET /api/v1/inboxes': THREE });
+    renderApp('/inboxes');
+    await screen.findByText('Veeam reports');
+    await user.click(screen.getByRole('button', { name: strings.inboxes.new }));
+    const drawer = await screen.findByRole('dialog', { name: strings.inboxForm.createTitle });
+    await user.click(within(drawer).getByRole('radio', { name: /IMAP/ }));
+    const tls = within(drawer).getByRole('switch', { name: strings.inboxForm.tls });
+    expect((tls as HTMLInputElement).checked).toBe(true);
+    expect(within(drawer).queryByTestId('cleartext-warning')).toBeNull();
+    expect(tls.getAttribute('aria-describedby')).toBeNull();
+    await user.click(tls);
+    const warning = within(drawer).getByTestId('cleartext-warning').closest('.co-alert') as HTMLElement;
+    expect(warning.className).toContain('co-alert--warning');
+    expect(warning.textContent).toContain(strings.inboxForm.clearTextTitle);
+    expect(warning.textContent).toContain(strings.inboxForm.clearTextWarning);
+    expect(warning.id).not.toBe('');
+    expect(tls.getAttribute('aria-describedby')).toBe(warning.id);
+    await user.click(tls);
+    expect(within(drawer).queryByTestId('cleartext-warning')).toBeNull();
+    expect(tls.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('warns at once when an IMAP inbox was stored with TLS off, and not for one with TLS on', async () => {
+    const user = userEvent.setup();
+    const plain = makeInbox({ ...IMAP_INBOX, id: 'i1000000-0000-4000-8000-000000000009', label: 'Office mailbox', imap: { ...IMAP_INBOX.imap!, port: 143, tls: false } });
+    stubFetch({ ...ME, ...STATUS, 'GET /api/v1/inboxes': { status: 200, body: { items: [IMAP_INBOX, plain], next_cursor: null } } });
+    renderApp('/inboxes');
+    await user.click(await screen.findByText('Office mailbox'));
+    let drawer = await screen.findByRole('dialog', { name: strings.inboxForm.editTitle });
+    const tls = within(drawer).getByRole('switch', { name: strings.inboxForm.tls });
+    expect((tls as HTMLInputElement).checked).toBe(false);
+    const warning = within(drawer).getByTestId('cleartext-warning').closest('.co-alert') as HTMLElement;
+    expect(tls.getAttribute('aria-describedby')).toBe(warning.id);
+    await user.click(within(drawer).getByRole('button', { name: strings.common.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByText('Alerts mailbox'));
+    drawer = await screen.findByRole('dialog', { name: strings.inboxForm.editTitle });
+    expect(within(drawer).queryByTestId('cleartext-warning')).toBeNull();
   });
 
   it('deletes an inbox after a confirm', async () => {

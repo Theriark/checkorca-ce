@@ -4,7 +4,7 @@ import { ApiError } from '../../api/client';
 import { fill } from '../../lib/format';
 import { strings } from '../../strings';
 import { SLACK_CHANNEL, WEBHOOK_CHANNEL, makeChannel } from '../../test/fixtures';
-import { MAX_LABEL_LENGTH, MAX_RECIPIENTS, MAX_URL_LENGTH, clearTextLogin, initialState, parseRecipients, retargetsRelay, serverErrors, toBody, toPatch, urlProblem, validate, type FormState } from './channelForm';
+import { MAX_LABEL_LENGTH, MAX_RECIPIENTS, MAX_URL_LENGTH, clearTextRelay, initialState, parseRecipients, retargetsRelay, serverErrors, toBody, toPatch, urlProblem, validate, type FormState } from './channelForm';
 
 const copy = strings.channelForm;
 const EMAIL = makeChannel();
@@ -151,7 +151,7 @@ describe('channelForm', () => {
     });
   });
 
-  describe('retargetsRelay and clearTextLogin', () => {
+  describe('retargetsRelay and clearTextRelay', () => {
     it('sees a new host, port, STARTTLS setting or user name; case and spacing of the host do not count', () => {
       const stored = initialState(EMAIL);
       expect(retargetsRelay(stored, EMAIL)).toBe(false);
@@ -165,11 +165,11 @@ describe('channelForm', () => {
       expect(retargetsRelay(initialState(WEBHOOK_CHANNEL), WEBHOOK_CHANNEL)).toBe(false);
     });
 
-    it('warns only for an e-mail login without STARTTLS', () => {
-      expect(clearTextLogin(emailState({ starttls: false, username: 'alerts' }))).toBe(true);
-      expect(clearTextLogin(emailState({ starttls: true, username: 'alerts' }))).toBe(false);
-      expect(clearTextLogin(emailState({ starttls: false, username: '  ' }))).toBe(false);
-      expect(clearTextLogin({ ...urlState(), starttls: false, username: 'alerts' })).toBe(false);
+    it('warns for an e-mail relay without STARTTLS, with or without a user name', () => {
+      expect(clearTextRelay(emailState({ starttls: false, username: 'alerts' }))).toBe(true);
+      expect(clearTextRelay(emailState({ starttls: true, username: 'alerts' }))).toBe(false);
+      expect(clearTextRelay(emailState({ starttls: false, username: '  ' }))).toBe(true);
+      expect(clearTextRelay({ ...urlState(), starttls: false, username: 'alerts' })).toBe(false);
     });
   });
 

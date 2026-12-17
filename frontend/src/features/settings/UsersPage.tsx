@@ -2,8 +2,9 @@
  * /settings/users, admin only (C11-F): every account with its role, state
  * (active, disabled, locked until a time) and creation date; Add user; row
  * actions to change the role, disable or enable, set a new password and
- * delete. The signed-in admin cannot demote, disable or delete themselves
- * here; the server stays the authority and its refusal (the last admin, for
+ * delete; after a disable or delete, the API tokens that user made and that
+ * still work, with the way to revoke them (C11-S finding 4). The signed-in
+ * admin cannot demote, disable or delete themselves here; the server stays the authority and its refusal (the last admin, for
  * example) is shown as its own sentence. A technician, and any 403 from the
  * API, gets the designed "Admins only" state.
  */
@@ -27,6 +28,7 @@ import { RoleBadge, UserStateBadge } from './AccessBadges';
 import { userState } from './access';
 import { AdminOnlyState } from './AdminOnlyState';
 import { SettingsNav } from './SettingsNav';
+import { TokensLeftDialog, type TokensLeftResult } from './TokensLeftDialog';
 import { AddUserDialog, PasswordDialog } from './UserDialogs';
 import { useDeleteUser, useUpdateUser, useUserList } from './accessQueries';
 import '../features.css';
@@ -59,6 +61,7 @@ function UsersScreen({ me }: { readonly me: Me }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [pendingError, setPendingError] = useState<string | null>(null);
   const [passwordFor, setPasswordFor] = useState<UserOut | null>(null);
+  const [tokensLeft, setTokensLeft] = useState<TokensLeftResult | null>(null);
   const users = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
 
   if (isStatus(list.error, 403)) {
@@ -89,12 +92,16 @@ function UsersScreen({ me }: { readonly me: Me }) {
       if (pending.kind === 'role') {
         await update.mutateAsync({ userId: target.id, body: { role: target.role === 'admin' ? 'technician' : 'admin' } });
         toast({ tone: 'success', title: strings.users.roleChanged, description: target.email });
-      } else if (pending.kind === 'disable') {
-        await update.mutateAsync({ userId: target.id, body: { disabled: true } });
-        toast({ tone: 'success', title: strings.users.disabled, description: target.email });
       } else {
-        await remove.mutateAsync(target.id);
-        toast({ tone: 'success', title: strings.users.deleted, description: target.email });
+        // The answer names the tokens this user made that still work; when
+        // there are any, the result dialog says so instead of a toast.
+        const kind = pending.kind;
+        const answer = kind === 'disable' ? await update.mutateAsync({ userId: target.id, body: { disabled: true } }) : await remove.mutateAsync(target.id);
+        if (answer.active_tokens.length > 0) {
+          setTokensLeft({ kind, email: target.email, tokens: answer.active_tokens });
+        } else {
+          toast({ tone: 'success', title: kind === 'disable' ? strings.users.disabled : strings.users.deleted, description: target.email });
+        }
       }
       setPending(null);
     } catch (caught) {
@@ -210,6 +217,7 @@ function UsersScreen({ me }: { readonly me: Me }) {
 
       <AddUserDialog open={adding} onOpenChange={setAdding} />
       <PasswordDialog target={passwordFor} onClose={() => setPasswordFor(null)} />
+      <TokensLeftDialog result={tokensLeft} onClose={() => setTokensLeft(null)} />
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => {
