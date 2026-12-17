@@ -12,19 +12,19 @@ The application security review of Checkorca-CE before the Gate 2 release candid
 
 ## Summary
 
-No high or medium finding. Three low findings, each with a strict `xfail` test, and four informational notes. Findings 1 and 3 are fixed (their tests now pass and their `xfail` marks and `ALLOWED_XFAILS` entries are gone); finding 2 is open.
+No high or medium finding. Three low findings, each with a strict `xfail` test, and four informational notes. All three are fixed: their tests now pass, and their `xfail` marks and `ALLOWED_XFAILS` entries are gone, so the list is empty. Infos 4, 6 and 7 are addressed as their sections say; info 5 stays an accepted trade-off.
 
-Each low finding is held by an `xfail(strict=True)` test. CI accepts an expected failure only when its test is on `ALLOWED_XFAILS` in `.github/scripts/no_skips.py`, and `tests/test_no_skips.py` pins that list to exactly these tests; `xfail_strict` in `pyproject.toml` turns an unexpected pass into a failure. The fix task of a finding removes the test's xfail mark and its `ALLOWED_XFAILS` entry in the same change.
+Each low finding was held by an `xfail(strict=True)` test until its fix. CI accepts an expected failure only when its test is on `ALLOWED_XFAILS` in `.github/scripts/no_skips.py`, and `tests/test_no_skips.py` pins that list to exactly the xfail tests in `tests/` (none today); `xfail_strict` in `pyproject.toml` turns an unexpected pass into a failure. The fix task of a finding removes the test's xfail mark and its `ALLOWED_XFAILS` entry in the same change.
 
 | # | Severity | Title | Owner | Test |
 | --- | --- | --- | --- | --- |
 | 1 | Low | The IMAP host of an inbox is not held to the never set of the SSRF guard | Integration | `tests/security/test_ssrf_outbound.py::test_an_imap_inbox_never_names_a_link_local_or_metadata_host` (fixed) |
-| 2 | Low | Inbox answers show the last four characters of the IMAP password to technicians and read tokens | Backend | `tests/security/test_secret_canary.py::test_no_part_of_an_imap_password_is_shown` (xfail) |
+| 2 | Low | Inbox answers show the last four characters of the IMAP password to technicians and read tokens | Backend | `tests/security/test_secret_canary.py::test_no_part_of_an_imap_password_is_shown` (fixed) |
 | 3 | Low | A 256 KiB body of repeated success words takes a built-in status rule past its 50 ms, so the mail fails to parse | Integration | `tests/security/test_regex_dos.py::test_the_body_keyword_rule_looks_behind_only_after_a_negation` (fixed) |
-| 4 | Info | An API token outlives the admin who made it | Backend | `tests/security/test_auth_lockout.py::test_the_token_of_a_deleted_or_disabled_creator_keeps_working` |
+| 4 | Info | An API token outlives the admin who made it | Backend | `tests/security/test_auth_lockout.py::test_the_token_of_a_deleted_or_disabled_creator_keeps_working`; `tests/api/test_users_api.py` (the tokens are listed) |
 | 5 | Info | Anyone can keep a known account locked, and the 423 shows that the account exists | Backend | `tests/security/test_auth_lockout.py` (lockout tests) |
 | 6 | Info | Credentials in clear text when an admin turns TLS off for a relay or a mailbox | Backend | none (a documented choice) |
-| 7 | Info | `/metrics` answers carry no `Cache-Control: no-store` | Backend | none |
+| 7 | Info | `/metrics` answers carry no `Cache-Control: no-store` | Backend | `tests/ops/test_metrics.py` (fixed) |
 
 ## Threat model in short
 
@@ -63,11 +63,12 @@ The full model is in [security.md](security.md#threat-model-phase-c11-b); this i
 ### 2. Inbox answers show the last four characters of the IMAP password (Low)
 
 - **Owner:** Backend.
-- **Where:** `app/api/v1/inboxes.py:59` (`secret_hint` calls `mask_hint`), `app/security/crypto.py:44` (`mask_hint` returns `****` plus the last four characters of a secret of 12 or more).
+- **Where:** `app/api/v1/inboxes.py` (`secret_hint` returned `****` plus the last four characters of a password of 12 or more).
 - **Preconditions:** any principal that may read inboxes: a technician, or an API token of scope read.
 - **What happens:** `GET /api/v1/inboxes` and `GET /api/v1/inboxes/{id}` answer `imap.secret_hint` as `****` and the password's last four characters. Channels answer `****` only, for the reason [security.md](security.md#the-smtp-relay-is-not-filtered) gives itself: "a relay password is chosen by a person, so even its last four characters are not shown to technicians or read tokens". An IMAP password is chosen by a person just the same, and usually opens a whole mailbox.
 - **Impact:** a read token (often held by a dashboard or a script) or a technician learns a third of a 12-character password and narrows a guess; a password reused elsewhere loses part of its strength.
 - **Smallest fix:** `secret_hint` in `app/api/v1/inboxes.py` returns `MASK` whenever a password is stored, like `channel_out`; drop the "(inbox IMAP passwords keep the last-four hint)" clause of `docs/security.md:73` and the "last four characters" wording of its Stored credentials list. The UI shows the hint as it comes and needs no change.
+- **Fixed:** `secret_hint` answers `****` whenever a password is stored (null when none), for every reader; the last-four helper `mask_hint` is removed, so no API answer can show part of a stored secret. [security.md](security.md) and [ingest.md](ingest.md) say so.
 
 ### 3. A body of repeated success words takes a built-in status rule past its 50 ms (Low)
 
@@ -85,6 +86,7 @@ The full model is in [security.md](security.md#threat-model-phase-c11-b); this i
 - **Where:** `app/api/v1/users.py:182` ("its tokens stay, without a creator"); `app/repos/tokens.py:38` (`find_active` checks revocation only).
 - **What happens:** tokens belong to the installation, not to a person, by design: disabling or deleting their creator leaves them working. Revocation stops a token at once (tested).
 - **Recommendation:** when an admin is disabled or deleted, list the tokens they created in the answer or the UI ("3 tokens made by this user are still active") so the remaining admin can revoke them; mention it in [auth.md](auth.md). No change to the design.
+- **Done:** `PATCH /api/v1/users/{id}` answers `active_tokens` (id, label, scope of each token the user created that is not revoked) while the user is disabled, and `DELETE /api/v1/users/{id}` answers 200 with the same list, read before the delete; the design is unchanged ([auth.md](auth.md#api-tokens)). The UI shows the list in a follow-up of Frontend.
 
 ### 5. Lockout as a nuisance, and account presence (Info)
 
@@ -99,6 +101,7 @@ The full model is in [security.md](security.md#threat-model-phase-c11-b); this i
 - **Where:** `app/notify/email.py:252` (with `starttls: false` and a user name the login runs without TLS); `app/ingest/imap.py:77` (`tls: false` logs in over plain IMAP).
 - **What happens:** an admin (relay) or any signed-in user (mailbox) can turn TLS off; the password then crosses the network in clear text. [security.md](security.md#the-smtp-relay-is-not-filtered) says so for the relay.
 - **Recommendation:** add the same sentence for IMAP inboxes to [receiving-mail.md](receiving-mail.md), and show a warning next to the switch in the UI.
+- **Done:** [receiving-mail.md](receiving-mail.md#2-a-mail-rule-plus-imap) says that with TLS off the password and the mails cross the network in clear text at every poll; the UI warning is a follow-up of Frontend.
 
 ### 7. `/metrics` answers carry no `Cache-Control: no-store` (Info)
 
@@ -106,6 +109,7 @@ The full model is in [security.md](security.md#threat-model-phase-c11-b); this i
 - **Where:** `app/api/middleware.py` adds `no-store` to answers under `/api/` only; `/metrics` (`app/ops/metrics.py`) is outside it.
 - **What happens:** the metrics answer is authenticated (Bearer `METRICS_TOKEN`) but not marked `no-store`. Shared caches do not store answers to requests with an `Authorization` header unless told to, so nothing is cached in practice.
 - **Recommendation:** add `Cache-Control: no-store` to the `/metrics` answers for consistency.
+- **Fixed:** every `/metrics` answer, the 401 included, carries `Cache-Control: no-store` (`tests/ops/test_metrics.py`).
 
 ### Checked and found sound
 
@@ -113,7 +117,7 @@ Sessions are server-side, rotate at sign-in (no fixation), slide at most once a 
 
 ## Checklist coverage
 
-The C11 checklist of the plan (C11-S) and amendment 1, item by item. Tests marked xfail hold a finding above.
+The C11 checklist of the plan (C11-S) and amendment 1, item by item. No test is marked xfail any more: the findings above that tests held are fixed.
 
 | Checklist item | Test |
 | --- | --- |
