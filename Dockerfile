@@ -42,13 +42,22 @@ RUN groupadd --system --gid 10001 checkorca \
         --shell /usr/sbin/nologin checkorca
 COPY --from=builder /opt/venv /opt/venv
 # Debian security fixes the pinned base image does not carry yet (found by the
-# grype scan of ci.yml), and no pip in the runtime image. Drop each package
-# once Dependabot's base digest ships its fixed version: passwd and login.defs
-# 1:4.17.4-2+deb13u1 (CVE-2026-135901). The pinned python:3.14-slim
-# (CPython 3.14.11, 2026-12-08) already carries the OpenSSL, libzstd1 and
-# glibc fixes this line used to upgrade; on 2026-12-11 it still had passwd
-# and login.defs 1:4.17.4-2.
-RUN apt-get update \
+# grype scan of ci.yml), and no pip in the runtime image. The upgrade is
+# unpinned on purpose: trixie-security keeps only its newest version, so an
+# exact pin breaks as soon as Debian ships the next one. Drop a package once
+# Dependabot's base digest ships its fixed version. Today: passwd and login.defs,
+# CVE-2026-150246 (High), fixed in 1:4.17.5-0+deb13u1; the pinned
+# python:3.14-slim (CPython 3.14.11, 2026-12-08) has 1:4.17.4-2.
+# DEBIAN_SECURITY_REFRESH is the cache key of this layer. The CI builds reuse
+# layers from the GitHub Actions cache (type=gha), where this RUN line alone
+# would keep serving the apt result of the day it was first built. When grype
+# reports a Debian package fixed in trixie-security, set the date below to the
+# day of the fix pull request: the line changes, every build runs apt again and
+# the new layer is cached for the following ones (docs/ci-cd.md, "Debian
+# security updates in the image").
+ARG DEBIAN_SECURITY_REFRESH=2026-12-17
+RUN echo "Debian security refresh ${DEBIAN_SECURITY_REFRESH}" \
+    && apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
         passwd login.defs \
     && rm -rf /var/lib/apt/lists/* \
