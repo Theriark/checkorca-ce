@@ -246,6 +246,10 @@ async def test_the_demo_seed_goes_through_the_pipeline_once(
         waiting = select(func.count()).select_from(JobResult)
         waiting = waiting.where(JobResult.job_id.is_(None))
         assert (await db.execute(waiting)).scalar_one() == 3
+        # Every result the seed made carries its hidden marker.
+        unmarked = select(func.count()).select_from(JobResult)
+        unmarked = unmarked.where(JobResult.seed_data.is_(False))
+        assert (await db.execute(unmarked)).scalar_one() == 0
         bound = (
             select(Job.parser_pack_id, func.count())
             .join(JobResult, JobResult.job_id == Job.id)
@@ -593,3 +597,40 @@ def test_the_giveaway_check_finds_the_words() -> None:
     assert giveaways("x", ["QA mailbox"])
     assert not giveaways("x", "alerts@example.com <run-01@mail.example.net>")
     assert not giveaways("x", "Quillfern Dental Studio nightly VM backup")
+
+
+async def test_seed_demo_removes_the_seeds_results_whose_mail_was_purged(
+    demo: WorkerContext, db_engine: AsyncEngine, clock: FakeClock
+) -> None:
+    """A result the seed made whose mail the retention purge took (no mail,
+    no job, so nothing ties it to the seed but its marker) goes with seed
+    demo; a real result in the same state, with the same names, stays."""
+    await add_inbox_with_mail(demo, seed_data=True, number=1)
+    now = clock.now()
+    made: dict[bool, uuid.UUID] = {}
+    async with demo.sessionmaker() as db:
+        for seeded in (True, False):
+            result = await record_result(
+                db,
+                demo.policy,
+                SYSTEM,
+                ParsedResult(
+                    status="failed",
+                    job_name="Tape rotation backup",
+                    client_hint="Harrowgate Archive Services",
+                ),
+                received_at=now - timedelta(days=40),
+            )
+            row = await db.get(JobResult, result)
+            assert row is not None
+            row.seed_data = seeded
+            made[seeded] = result
+        await db.commit()
+
+    reset = await reset_demo(
+        demo.sessionmaker, demo.policy, demo.secret_box, demo.settings.base_url, now
+    )
+    assert reset.results == 1
+    async with async_sessionmaker(db_engine)() as db:
+        left = set((await db.scalars(select(JobResult.id))).all())
+    assert left == {made[False]}

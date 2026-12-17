@@ -12,7 +12,9 @@ from typing import Any
 
 from sqlalchemy import delete, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.access import Principal
 from app.db.models import (
@@ -30,6 +32,41 @@ from app.repos.base import Repository, guarded
 
 # Kept when the settings row says nothing (it always does after c1_auth).
 DEFAULT_KEEP_DAYS = 30
+
+
+async def delete_results(db: AsyncSession, where: ColumnElement[bool]) -> int:
+    """Delete the results where says, in the caller's transaction; the number
+    gone. A job's last_success_at that a deleted result set becomes the newest
+    end of a remaining result that verified one of its occurrences (or NULL),
+    so nothing derived from the deleted rows alone is left behind
+    (occurrence.result_id becomes NULL through its foreign key)."""
+    ended = func.coalesce(JobResult.finished_at, JobResult.received_at)
+    deleted = (
+        await db.execute(
+            delete(JobResult).where(where).returning(JobResult.job_id, ended)
+        )
+    ).all()
+    set_by_deleted = {(job_id, at) for job_id, at in deleted if job_id is not None}
+    if set_by_deleted:
+        newest_success = (
+            select(func.max(ended))
+            .join(Occurrence, Occurrence.result_id == JobResult.id)
+            .where(
+                Occurrence.job_id == JobStateRecord.job_id,
+                Occurrence.state == "verified",
+            )
+            .scalar_subquery()
+        )
+        await db.execute(
+            update(JobStateRecord)
+            .where(
+                tuple_(JobStateRecord.job_id, JobStateRecord.last_success_at).in_(
+                    set_by_deleted
+                )
+            )
+            .values(last_success_at=newest_success)
+        )
+    return len(deleted)
 
 
 class RawMessageRepository(Repository):
@@ -142,34 +179,7 @@ class RawMessageRepository(Repository):
         await self.db.execute(
             select(RawMessage.id).where(RawMessage.id == message.id).with_for_update()
         )
-        ended = func.coalesce(JobResult.finished_at, JobResult.received_at)
-        deleted = (
-            await self.db.execute(
-                delete(JobResult)
-                .where(JobResult.raw_message_id == message.id)
-                .returning(JobResult.job_id, ended)
-            )
-        ).all()
-        set_by_deleted = {(job_id, at) for job_id, at in deleted if job_id is not None}
-        if set_by_deleted:
-            newest_success = (
-                select(func.max(ended))
-                .join(Occurrence, Occurrence.result_id == JobResult.id)
-                .where(
-                    Occurrence.job_id == JobStateRecord.job_id,
-                    Occurrence.state == "verified",
-                )
-                .scalar_subquery()
-            )
-            await self.db.execute(
-                update(JobStateRecord)
-                .where(
-                    tuple_(JobStateRecord.job_id, JobStateRecord.last_success_at).in_(
-                        set_by_deleted
-                    )
-                )
-                .values(last_success_at=newest_success)
-            )
+        gone = await delete_results(self.db, JobResult.raw_message_id == message.id)
         inbox_id, received_at = message.inbox_id, message.received_at
         await self.db.delete(message)
         await self.db.flush()
@@ -184,7 +194,7 @@ class RawMessageRepository(Repository):
                 .where(Inbox.id == inbox_id, Inbox.last_message_at == received_at)
                 .values(last_message_at=newest_message)
             )
-        return len(deleted)
+        return gone
 
     @guarded("parse")
     async def next_pending(self, principal: Principal) -> RawMessage | None:

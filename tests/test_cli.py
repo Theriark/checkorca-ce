@@ -19,6 +19,7 @@ from app.db.models import Channel, Inbox
 from app.repos.inboxes import InboxRepository
 from app.repos.notifications import ChannelRepository
 from app.security.crypto import SecretBox
+from app.seed.demo import ResetReport
 from app.settings import Settings, load_settings
 from helpers import DATABASE_URL, TABLES, TEST_FERNET_KEY
 
@@ -53,7 +54,7 @@ def test_migrate_upgrades_the_database_to_head() -> None:
     scripts = ScriptDirectory.from_config(cli.alembic_config(load_settings()))
     assert cli.main(["migrate"]) == 0
     head = scripts.get_current_head()
-    assert asyncio.run(current_revision()) == head == "c12_pack_values"
+    assert asyncio.run(current_revision()) == head == "c12_seed_results"
     # A second run finds nothing to do.
     assert cli.main(["migrate"]) == 0
 
@@ -229,3 +230,24 @@ def test_rotate_fernet_refuses_without_the_old_key(
     for text_ in (captured.out, captured.err, caplog.text):
         _assert_nothing_secret(text_)
     assert asyncio.run(_stored()) == (rotation_rows, None)
+
+
+def test_seed_demo_reports_what_it_removed(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """seed demo says how many clients, messages and results went (the
+    results count includes those whose mail the purge took), on stdout and
+    in the log."""
+
+    async def reset(settings: Settings) -> ResetReport:
+        return ResetReport(clients=20, messages=7, results=1)
+
+    monkeypatch.setenv("DEV_DEMO_DATA", "1")
+    monkeypatch.setattr(cli, "reseed_demo", reset)
+    with caplog.at_level(logging.INFO, logger="app"):
+        assert cli.main(["seed", "demo"]) == 0
+    out = capsys.readouterr().out
+    assert "removed 20 demo clients, 7 demo messages and 1 results" in out
+    assert "removed 20 demo clients, 7 demo messages and 1 results" in caplog.text

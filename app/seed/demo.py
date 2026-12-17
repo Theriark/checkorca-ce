@@ -35,12 +35,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Final, Literal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import defer
 
 from app.access import SYSTEM, AccessPolicy
-from app.db.models import Client, Inbox, Job, RawMessage, name_key
+from app.db.models import Client, Inbox, Job, JobResult, RawMessage, name_key
 from app.evaluator.tick import Evaluator
 from app.ext.audit import AuditRecord, DatabaseAuditSink
 from app.ingest.receive import accept_message
@@ -50,7 +50,7 @@ from app.repos.clients import ClientRepository
 from app.repos.heartbeat import HeartbeatRepository
 from app.repos.inboxes import InboxRepository
 from app.repos.jobs import JobRepository
-from app.repos.messages import RawMessageRepository
+from app.repos.messages import RawMessageRepository, delete_results
 from app.repos.settings import SettingsRepository
 from app.schedule import occurrences, parse_spec
 from app.security.crypto import SecretBox
@@ -573,6 +573,22 @@ async def seed_demo(context: WorkerContext, now: datetime) -> DemoReport:
             if job is not None:
                 await repository.update(SYSTEM, job, enabled=False, updated_at=now)
         await db.commit()
+    async with context.sessionmaker() as db:
+        # Every result the replay made: from the seed's mails or pings to
+        # its jobs. The marker lets seed demo find them after the purge has
+        # taken their mail.
+        seeded_mail = select(RawMessage.id).where(RawMessage.inbox_id == inbox.id)
+        await db.execute(
+            update(JobResult)
+            .where(
+                or_(
+                    JobResult.raw_message_id.in_(seeded_mail),
+                    JobResult.job_id.in_([job.id for job in jobs.values()]),
+                )
+            )
+            .values(seed_data=True)
+        )
+        await db.commit()
     report.seeded = True
     async with context.sessionmaker() as db:
         settings = SettingsRepository(db, context.policy, context.secret_box)
@@ -614,6 +630,7 @@ class ResetReport:
 
     clients: int = 0
     messages: int = 0
+    results: int = 0
 
 
 async def reset_demo(
@@ -628,7 +645,9 @@ async def reset_demo(
     to that moment (python -m app seed demo). Only the demo clients (marked
     client.seed_data) with every row of the client delete map, and the inbox the
     seed marked (inbox.seed_data) with its messages and their results (the
-    Unmatched demo mails) go; nothing else is touched.
+    Unmatched demo mails), and every other result the seed made
+    (job_result.seed_data, those whose mail the purge took) go; nothing else
+    is touched.
     SeedError when the host is not a seed host."""
     check_demo_host(base_url)
     report = ResetReport()
@@ -656,6 +675,10 @@ async def reset_demo(
                 await messages.delete_with_results(SYSTEM, message)
                 report.messages += 1
             await InboxRepository(db, policy).delete(SYSTEM, inbox)
+        # Results the seed made whose mail the retention purge took
+        # (raw_message_id NULL, so no message above reached them); bound to
+        # a real job meanwhile, that job's last_success_at is derived again.
+        report.results = await delete_results(db, JobResult.seed_data.is_(True))
         await SettingsRepository(db, policy, secret_box).clear_demo_seeded(SYSTEM)
         await DatabaseAuditSink().record(
             db,
@@ -663,7 +686,11 @@ async def reset_demo(
                 at=now,
                 actor="system",
                 action="seed.demo_reset",
-                details={"clients": report.clients, "messages": report.messages},
+                details={
+                    "clients": report.clients,
+                    "messages": report.messages,
+                    "results": report.results,
+                },
             ),
         )
         await db.commit()

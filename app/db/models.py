@@ -5,7 +5,8 @@ heartbeat), C5 (parser packs), C7 (occurrences, job states, flips) and C9
 
 Revisions c1_auth, c3_jobs, c4_ingest, c5_packs, c7_eval and c9_notify create
 them (c11_ingest adds raw_message.parse_skipped and inbox.seed_data,
-c11_seed_marker client.seed_data); later phases add
+c11_seed_marker client.seed_data, c12_seed_results job_result.seed_data);
+later phases add
 their tables here. Primary keys are UUIDs, timestamps UTC.
 No table stores a secret in clear text: sessions, API tokens and webhook
 inbox tokens keep a SHA-256 hash, passwords an Argon2id hash, and stored
@@ -392,6 +393,10 @@ class JobResult(Base):
     status: Mapped[str] = mapped_column(String(16))
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
+    # True only for a result the demo seed made (phase C11): python -m app
+    # seed demo removes those even after the retention purge took their mail
+    # (raw_message_id NULL); never a real result. Not in the API.
+    seed_data: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     received_at: Mapped[datetime] = mapped_column(index=True)
     raw_message_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("raw_message.id"), index=True

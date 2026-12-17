@@ -202,10 +202,24 @@ def load_settings(**overrides: Any) -> Settings:
         return Settings(**overrides)
     except ValidationError as error:
         problems = [
-            "_".join(str(part) for part in item["loc"]).upper() + ": " + item["msg"]
+            _problem(item["loc"], item["msg"])
             for item in error.errors(include_url=False, include_input=False)
         ]
     raise SettingsError("invalid configuration: " + "; ".join(problems))
+
+
+# The prefixes pydantic puts before a validator's own text.
+_PYDANTIC_PREFIXES = ("Value error, ", "Assertion failed, ")
+
+
+def _problem(loc: tuple[int | str, ...], message: str) -> str:
+    """One problem as a sentence: the variable's name and pydantic's text
+    without its own prefix. A check of several settings together has no
+    location; its text names the variables itself."""
+    for prefix in _PYDANTIC_PREFIXES:
+        message = message.removeprefix(prefix)
+    name = "_".join(str(part) for part in loc).upper()
+    return f"{name}: {message}" if name else message
 
 
 @lru_cache(maxsize=1)
