@@ -16,9 +16,12 @@ import httpx
 import jsonschema
 from aiosmtpd.smtp import SMTP, AuthResult, Envelope, LoginPassword, Session
 from fastapi import FastAPI
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute, iter_route_contexts
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.access import Role
+from app.api.deps import require_admin, require_reader, require_session
 from app.db.models import AppUser
 from app.security.passwords import PasswordService
 
@@ -95,6 +98,48 @@ async def running(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
         client = httpx.AsyncClient(transport=transport, base_url="https://test")
         async with client:
             yield client
+
+
+@dataclass(frozen=True, slots=True)
+class ApiRoute:
+    """One method of one route, with the guards its dependencies carry:
+    admin (require_admin), session (require_session), reader (require_reader:
+    a read token or a session) and token (require_token)."""
+
+    method: str
+    path: str
+    guards: frozenset[str]
+
+
+def _guards(dependant: Dependant) -> set[str]:
+    found: set[str] = set()
+    for sub in dependant.dependencies:
+        call = sub.call
+        if call is require_admin:
+            found.add("admin")
+        elif call is require_session:
+            found.add("session")
+        elif call is require_reader:
+            found.add("reader")
+        elif getattr(call, "__qualname__", "").startswith("require_token."):
+            found.add("token")
+        found |= _guards(sub)
+    return found
+
+
+def api_routes(app: FastAPI) -> list[ApiRoute]:
+    """Every method of every route the app's router serves, read from the
+    router itself (included routers too), so a route added later is listed
+    without a change in the tests that use this."""
+    found: list[ApiRoute] = []
+    for context in iter_route_contexts(app.routes):
+        route = context.route
+        if not isinstance(route, APIRoute):
+            continue
+        guards = frozenset(_guards(route.dependant))
+        for method in sorted(route.methods or ()):
+            found.append(ApiRoute(method, str(context.path), guards))
+    return found
 
 
 def another_browser(app: FastAPI) -> httpx.AsyncClient:
