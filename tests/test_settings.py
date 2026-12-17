@@ -1,6 +1,7 @@
 """Settings: required variables, validation, and no values in errors."""
 
 import base64
+from pathlib import Path
 
 import pytest
 
@@ -172,3 +173,30 @@ def test_known_secrets_cover_the_operations_settings(
     values = known_secrets(load_settings())
     assert "ci-metrics-token" in values
     assert "https://dead-man.example.com/ping" in values
+
+
+def test_configuration_errors_are_clean_sentences(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A check of several settings together reads as its own sentence, a
+    single setting as 'NAME: text': no empty field name, no pydantic prefix
+    such as 'Value error,', and never a value that was given."""
+    certificate = tmp_path / "fullchain.pem"
+    certificate.write_text("not a real certificate")
+    monkeypatch.setenv("SMTP_TLS_CERT_FILE", str(certificate))
+    secret = "short-secret-value"
+    monkeypatch.setenv("SECRET_KEY", secret)
+    with pytest.raises(SettingsError) as caught:
+        load_settings()
+    text = str(caught.value)
+    assert text.startswith("invalid configuration: ")
+    assert "SECRET_KEY: must be at least" in text
+    assert "Value error" not in text and ": :" not in text
+    assert secret not in text
+    monkeypatch.setenv("SECRET_KEY", "s" * 40)
+    with pytest.raises(SettingsError) as caught:
+        load_settings()
+    assert str(caught.value) == (
+        "invalid configuration: "
+        "SMTP_TLS_CERT_FILE and SMTP_TLS_KEY_FILE must be set together"
+    )

@@ -409,3 +409,74 @@ def test_c11_seed_marker_marks_the_seeded_clients_and_clears_the_note() -> None:
     ]
     labels = execute(SOURCE, "SELECT label FROM inbox")[0]
     assert labels == [("Backup alerts",)]
+
+
+@pytest.mark.usefixtures("scratch")
+def test_c12_seed_results_marks_only_the_earlier_seeds_results() -> None:
+    """Results tied to the marked inbox or a marked client's job, and the
+    earlier seed's purged Unmatched result (every field as the seed wrote
+    it), are marked; a real orphaned result with the same names but another
+    time stays unmarked."""
+    migrate(SOURCE, "c12_pack_values")
+    at = "2026-11-22T08:00:00+00:00"
+    inbox, client, job, mail = (uuid.uuid4() for _ in range(4))
+    by_mail, by_job, orphan, real = (uuid.uuid4() for _ in range(4))
+    orphan_at = "2026-11-13T05:12:00+00:00"
+    real_at = "2026-11-13T09:40:00+00:00"
+
+    def result(rid: uuid.UUID, received: str, run_id: str, **link: str) -> str:
+        columns = ", ".join(
+            [
+                "id",
+                "status",
+                "received_at",
+                "job_name",
+                "client_hint",
+                "run_id",
+                "details",
+                *link,
+            ]
+        )
+        values = ", ".join(
+            [
+                f"'{rid}'",
+                "'failed'",
+                f"'{received}'",
+                "'Tape rotation backup'",
+                "'Example Archive Services'",
+                f"'{run_id}'",
+                '\'{"host": "FS-01"}\'',
+                *(f"'{v}'" for v in link.values()),
+            ]
+        )
+        return f"INSERT INTO job_result ({columns}) VALUES ({values})"
+
+    execute(
+        SOURCE,
+        "INSERT INTO inbox (id, kind, label, code, created_at, updated_at, "
+        f"seed_data) VALUES ('{inbox}', 'smtp', 'Backup alerts', '{'d' * 24}', "
+        f"'{at}', '{at}', true)",
+        "INSERT INTO client (id, name, name_key, created_at, seed_data) VALUES "
+        f"('{client}', 'Quillfern Dental Studio', 'quillfern dental studio', "
+        f"'{at}', true)",
+        "INSERT INTO job (id, client_id, name, name_key, kind, schedule_kind, "
+        "schedule_expr, timezone, ping_token, created_at, updated_at) VALUES "
+        f"('{job}', '{client}', 'VM backup', 'vm backup', 'backup', 'daily', "
+        f"'23:00', 'Europe/Lisbon', '{'p' * 24}', '{at}', '{at}')",
+        "INSERT INTO raw_message (id, inbox_id, received_at, sha256, "
+        "body_sha256, size, body_zlib, purge_after) VALUES "
+        f"('{mail}', '{inbox}', '{at}', '{'a' * 64}', '{'b' * 64}', 1, "
+        f"'\\x00', '{at}')",
+        result(by_mail, at, "x", raw_message_id=str(mail)),
+        result(by_job, at, "y", job_id=str(job)),
+        result(orphan, orphan_at, "run-20261113-0502"),
+        result(real, real_at, "run-20261113-0930"),
+    )
+    migrate(SOURCE, "c12_seed_results")
+    marked = dict(execute(SOURCE, "SELECT id, seed_data FROM job_result")[0])
+    assert {str(rid): flag for rid, flag in marked.items()} == {
+        str(by_mail): True,
+        str(by_job): True,
+        str(orphan): True,
+        str(real): False,
+    }

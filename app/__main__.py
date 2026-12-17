@@ -175,14 +175,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif name == "seed" and args.target == "demo":
             reset = asyncio.run(reseed_demo(settings))
             logger.info(
-                "seed demo: removed %d demo clients and %d demo messages",
+                "seed demo: removed %d demo clients, %d demo messages and %d results",
                 reset.clients,
                 reset.messages,
+                reset.results,
             )
             print(
-                f"checkorca: removed {reset.clients} demo clients and "
-                f"{reset.messages} demo messages; the worker seeds the demo "
-                "data again on its next tick"
+                f"checkorca: removed {reset.clients} demo clients, "
+                f"{reset.messages} demo messages and {reset.results} results; "
+                "the worker seeds the demo data again on its next tick"
             )
         elif name == "seed":
             seed(settings)
