@@ -102,6 +102,30 @@ class TokenOut(BaseModel):
     revoked_at: datetime | None
 
 
+class TokenRef(BaseModel):
+    """A token named in another answer: enough to find and revoke it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    label: str
+    scope: TokenScope
+
+
+class UserChanged(UserOut):
+    """The changed user. While the user is disabled, active_tokens lists the
+    API tokens they created that still work (C11-S info 4); else it is empty."""
+
+    active_tokens: list[TokenRef]
+
+
+class UserDeleted(BaseModel):
+    """The API tokens the deleted user created that still work (C11-S info
+    4); they keep working, now without a creator, until an admin revokes them."""
+
+    active_tokens: list[TokenRef]
+
+
 class CreatedToken(TokenOut):
     """The new token with its value. The value is shown this once only."""
 

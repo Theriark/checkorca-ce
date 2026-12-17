@@ -38,7 +38,7 @@ For the strongest setup, receive through a mail system that checks SPF, DKIM and
 
 Columns ending in `_enc` hold Fernet ciphertext made with `FERNET_KEY` (`app/security/crypto.py`): the IMAP password of an inbox, the external heartbeat URL and, from phase C9, the secret of a notification channel (`channel.secret_enc`: the relay password, or the URL of a slack, teams or webhook channel, whose path is often the credential). They are write-only:
 
-- No API answer carries one: forms get `secret_set` and a masked hint (for an inbox `****` and the last four characters of a secret of 12 or more characters; for a channel `****` only, see below).
+- No API answer carries one, nor any part of one: forms get `secret_set` and `secret_hint`, which is `****` when a secret is stored (inbox IMAP passwords and channel secrets alike).
 - Audit events name changed fields (`secret`), never values.
 - A delivery error stored in `notification.error` or `channel.last_error` has the channel's secret replaced by `****`; the e-mail kind's errors are fixed sentences that never repeat the relay's answer.
 - Logs carry ids, classes and counts (`app/logging.py`); an exception keeps its class and stack, not its text.
@@ -79,7 +79,7 @@ Any signed-in user can set the IMAP host of an inbox, and the worker connects to
 
 The relay of an e-mail channel (`host`, `port`) is **not** checked by the SSRF guard. MSPs usually send through an internal relay (an Exchange or Postfix server on their own network, a smart host on a private address), so refusing private addresses would make the e-mail channel unusable for them. Only an admin can set or change a relay, the connection speaks SMTP only (no HTTP request is made to it), and the stored relay password only goes to the host it was entered for (see above). Use `starttls: true` with a relay outside a trusted network; the server then requires a certificate the system trusts before it logs in. With `starttls: false` and a user name, the relay password crosses the network in clear text: use that only for a relay on a trusted network.
 
-Channel answers show `secret_hint` as `****` only: a relay password is chosen by a person, so even its last four characters are not shown to technicians or read tokens (inbox IMAP passwords keep the last-four hint).
+Channel and inbox answers show `secret_hint` as `****` only: a relay or IMAP password is chosen by a person, so even its last four characters are not shown to technicians or read tokens.
 
 ## Notifications
 

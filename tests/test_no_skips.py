@@ -1,10 +1,11 @@
 """The skip guard of CI job 2 (.github/scripts/no_skips.py) and its allow-list.
 
-ALLOWED_XFAILS must name exactly the xfail tests in tests/ (today C11-S
-finding 2 of docs/security-review.md; findings 1 and 3 are fixed), so adding
-or removing an expected failure is a deliberate edit of the script. The fix
-task of a finding removes the test's xfail mark and its ALLOWED_XFAILS entry
-in the same change; this test fails until both are gone.
+ALLOWED_XFAILS must name exactly the xfail tests in tests/ (today none: the
+three C11-S findings of docs/security-review.md are fixed), so adding or
+removing an expected failure is a deliberate edit of the script. The fix task
+of a finding removes the test's xfail mark and its ALLOWED_XFAILS entry in the
+same change; this test fails until both are gone. The guard's own tests below
+use a stand-in id, so they hold with an empty list.
 """
 
 import ast
@@ -54,11 +55,10 @@ def xfail_tests() -> dict[str, ast.Call | ast.expr]:
     return found
 
 
-# The open C11-S findings. Findings 1 (the IMAP host) and 3 (the generic-keywords
-# negated-success rule) are fixed: their tests pass and are no longer listed.
-OPEN_FINDINGS = frozenset(
-    {"tests.security.test_secret_canary::test_no_part_of_an_imap_password_is_shown"}
-)
+# The open C11-S findings: none. Findings 1 (the IMAP host), 2 (the IMAP password
+# hint) and 3 (the generic-keywords negated-success rule) are fixed: their tests
+# pass and are no longer listed.
+OPEN_FINDINGS: frozenset[str] = frozenset()
 
 
 def test_the_allow_list_is_exactly_the_xfail_tests() -> None:
@@ -99,7 +99,8 @@ def case(classname: str, name: str, inner: str = "") -> str:
     return f'<testcase classname="{classname}" name="{name}">{inner}</testcase>'
 
 
-ALLOWED_ID = sorted(ALLOWED)[0]
+# A stand-in for an allowed finding: the list itself may be empty.
+ALLOWED_ID = "tests.security.test_example::test_a_held_finding"
 ALLOWED_CLASS, ALLOWED_NAME = ALLOWED_ID.split("::")
 XFAIL = '<skipped type="pytest.xfail" message="C11-S finding" />'
 SKIP = '<skipped type="pytest.skip" message="no database">/x.py:1</skipped>'
@@ -118,12 +119,17 @@ def run_guard(tmp_path: Path, report: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_an_allowed_xfail_passes(tmp_path: Path) -> None:
-    report = junit(PASSED, case(ALLOWED_CLASS, f"{ALLOWED_NAME}[param]", XFAIL))
-    done = run_guard(tmp_path, report)
-    assert done.returncode == 0, done.stdout
-    assert "1 allowed expected failures" in done.stdout
-    assert "::error::" not in done.stdout
+def test_an_allowed_xfail_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """In process, with the stand-in on the list: every parametrization of an
+    allowed function passes."""
+    guard = load_script()
+    monkeypatch.setattr(guard, "ALLOWED_XFAILS", frozenset({ALLOWED_ID}))
+    path = tmp_path / "junit.xml"
+    path.write_text(junit(PASSED, case(ALLOWED_CLASS, f"{ALLOWED_NAME}[param]", XFAIL)))
+    assert guard.problems(path) == []
+    assert "1 allowed expected failures" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

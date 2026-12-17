@@ -34,6 +34,19 @@ class TokenRepository(Repository):
         query = self.policy.scope(principal, self.resource, query)
         return (await self.db.scalars(query)).one_or_none()
 
+    @guarded("list")
+    async def active_by_creator(
+        self, principal: Principal, user_id: uuid.UUID
+    ) -> list[ApiToken]:
+        """The tokens user_id created that are not revoked, oldest first."""
+        query = (
+            select(ApiToken)
+            .where(ApiToken.created_by == user_id, ApiToken.revoked_at.is_(None))
+            .order_by(ApiToken.created_at, ApiToken.id)
+        )
+        query = self.policy.scope(principal, self.resource, query)
+        return list((await self.db.scalars(query)).all())
+
     @guarded("read")
     async def find_active(
         self, principal: Principal, token_sha256: str

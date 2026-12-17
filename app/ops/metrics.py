@@ -103,6 +103,9 @@ HEARTBEAT_AGE: Final = Gauge(
 )
 
 router = APIRouter()
+# The exposition names counts of the installation; neither it nor the refusal
+# may be kept by a browser or a proxy (C11-S info 7).
+NO_STORE = {"Cache-Control": "no-store"}
 
 # Session.info key of the counts that wait for the session's commit.
 _PENDING: Final = "checkorca_metrics_pending"
@@ -155,12 +158,16 @@ async def metrics(request: Request, services: ServicesDep) -> Response:
         return _refused()
     async with services.sessionmaker() as db:
         await refresh_gauges(db, services)
-    return Response(content=generate_latest(registry), media_type=CONTENT_TYPE_LATEST)
+    return Response(
+        content=generate_latest(registry),
+        media_type=CONTENT_TYPE_LATEST,
+        headers=NO_STORE,
+    )
 
 
 def _refused() -> Response:
     return Response(
         content="Not authorized.\n",
         status_code=401,
-        headers={"WWW-Authenticate": "Bearer"},
+        headers={"WWW-Authenticate": "Bearer", **NO_STORE},
     )

@@ -435,7 +435,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserOut"
+                  "$ref": "#/components/schemas/UserChanged"
                 }
               }
             }
@@ -457,7 +457,7 @@
           "users"
         ],
         "summary": "Delete User",
-        "description": "Delete an account and its sessions; its tokens stay, without a creator.",
+        "description": "Delete an account and its sessions; its tokens stay, without a creator,\nand the answer lists the ones still active.",
         "operationId": "delete_user_api_v1_users__user_id__delete",
         "parameters": [
           {
@@ -472,8 +472,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDeleted"
+                }
+              }
+            }
           },
           "4XX": {
             "description": "Problem details (RFC 9457)",
@@ -10345,6 +10352,35 @@
         ],
         "title": "TokenPage"
       },
+      "TokenRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "ingest",
+              "read"
+            ],
+            "title": "Scope"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "scope"
+        ],
+        "title": "TokenRef",
+        "description": "A token named in another answer: enough to find and revoke it."
+      },
       "Trend": {
         "properties": {
           "items": {
@@ -10489,6 +10525,84 @@
           "next_cursor"
         ],
         "title": "UnmatchedPage"
+      },
+      "UserChanged": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "technician"
+            ],
+            "title": "Role"
+          },
+          "disabled": {
+            "type": "boolean",
+            "title": "Disabled"
+          },
+          "locked_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked Until"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "active_tokens": {
+            "items": {
+              "$ref": "#/components/schemas/TokenRef"
+            },
+            "type": "array",
+            "title": "Active Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "role",
+          "disabled",
+          "locked_until",
+          "created_at",
+          "active_tokens"
+        ],
+        "title": "UserChanged",
+        "description": "The changed user. While the user is disabled, active_tokens lists the\nAPI tokens they created that still work (C11-S info 4); else it is empty."
+      },
+      "UserDeleted": {
+        "properties": {
+          "active_tokens": {
+            "items": {
+              "$ref": "#/components/schemas/TokenRef"
+            },
+            "type": "array",
+            "title": "Active Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active_tokens"
+        ],
+        "title": "UserDeleted",
+        "description": "The API tokens the deleted user created that still work (C11-S info\n4); they keep working, now without a creator, until an admin revokes them."
       },
       "UserOut": {
         "properties": {

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.access import SYSTEM, AllowAllPolicy
 from app.repos.settings import SettingsRepository
-from app.security.crypto import SecretBox, SecretBoxError, mask_hint
+from app.security.crypto import SecretBox, SecretBoxError
 from helpers import TEST_FERNET_KEY
 
 OTHER_KEY = base64.urlsafe_b64encode(bytes(range(32))).decode()
@@ -46,19 +46,6 @@ def test_older_keys_still_decrypt_after_a_rotation() -> None:
 def test_a_box_needs_a_key() -> None:
     with pytest.raises(ValueError):
         SecretBox()
-
-
-@pytest.mark.parametrize(
-    ("secret", "hint"),
-    [
-        (None, None),
-        ("", None),
-        ("short-value", "****"),
-        ("long-synthetic-value-wxyz", "****wxyz"),
-    ],
-)
-def test_masked_hints(secret: str | None, hint: str | None) -> None:
-    assert mask_hint(secret) == hint
 
 
 async def test_the_database_holds_only_ciphertext(db_engine: AsyncEngine) -> None:

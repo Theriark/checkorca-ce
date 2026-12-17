@@ -257,8 +257,10 @@ export interface paths {
       };
       requestBody?: never;
       responses: {
-        "204": {
-          content: never;
+        "200": {
+          content: {
+            "application/json": components["schemas"]["UserDeleted"];
+          };
         };
         "4XX": {
           content: {
@@ -283,7 +285,7 @@ export interface paths {
       responses: {
         "200": {
           content: {
-            "application/json": components["schemas"]["UserOut"];
+            "application/json": components["schemas"]["UserChanged"];
           };
         };
         "4XX": {
@@ -3050,6 +3052,12 @@ and why it is allowed. A refused URL answers 422 with the reason. */
       items: components["schemas"]["TokenOut"][];
       next_cursor: string | null;
     };
+    /** A token named in another answer: enough to find and revoke it. */
+    TokenRef: {
+      id: string;
+      label: string;
+      scope: "ingest" | "read";
+    };
     /** Oldest day first; the last day is today (so far). */
     Trend: {
       items: components["schemas"]["TrendDay"][];
@@ -3073,6 +3081,22 @@ and why it is allowed. A refused URL answers 422 with the reason. */
     UnmatchedPage: {
       items: components["schemas"]["UnmatchedOut"][];
       next_cursor: string | null;
+    };
+    /** The changed user. While the user is disabled, active_tokens lists the
+API tokens they created that still work (C11-S info 4); else it is empty. */
+    UserChanged: {
+      id: string;
+      email: string;
+      role: "admin" | "technician";
+      disabled: boolean;
+      locked_until: string | null;
+      created_at: string;
+      active_tokens: components["schemas"]["TokenRef"][];
+    };
+    /** The API tokens the deleted user created that still work (C11-S info
+4); they keep working, now without a creator, until an admin revokes them. */
+    UserDeleted: {
+      active_tokens: components["schemas"]["TokenRef"][];
     };
     UserOut: {
       id: string;

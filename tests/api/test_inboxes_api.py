@@ -24,14 +24,12 @@ from helpers import (
     CSRF_HEADER,
     TECHNICIAN_EMAIL,
     TECHNICIAN_PASSWORD,
-    TEST_FERNET_KEY,
     FakeClock,
     sign_in,
 )
 
 # A password nobody would type: if it shows up anywhere, a secret leaked.
 CANARY = "Canary-" + "i" * 16
-CANARY_HINT = "****iiii"
 IMAP = {
     "host": "imap.example.com",
     "username": "alerts@example.com",
@@ -143,7 +141,7 @@ async def test_imap_secrets_never_come_back(
         "poll_seconds": 300,
         "tls": True,
         "secret_set": True,
-        "secret_hint": CANARY_HINT,
+        "secret_hint": MASK,
     }
     assert inbox["address"] is None and inbox["ingest_url"] is None
     path = f"/api/v1/inboxes/{inbox['id']}"
@@ -209,7 +207,7 @@ async def test_a_new_imap_server_needs_the_password_again(
         path, json={"imap": {"poll_seconds": 600}}, headers=headers
     )
     assert kept.status_code == 200
-    assert kept.json()["imap"]["secret_hint"] == CANARY_HINT
+    assert kept.json()["imap"]["secret_hint"] == MASK
     moved = await client.patch(
         path,
         json={"imap": {"host": "mail.example.net", "password": "New-" + CANARY}},
@@ -363,9 +361,8 @@ async def test_a_session_is_needed_to_change_inboxes(
     assert (await client.get("/api/v1/inboxes")).status_code == 401
 
 
-def test_the_imap_password_hint_survives_a_key_change() -> None:
-    other = SecretBox(Fernet.generate_key().decode())
-    sealed = other.encrypt(CANARY)
-    assert secret_hint(SecretBox(TEST_FERNET_KEY), sealed) == MASK
-    assert secret_hint(other, sealed) == CANARY_HINT
-    assert secret_hint(other, None) is None
+def test_the_imap_password_hint_is_the_mask_only() -> None:
+    """No part of the password, whatever its length or key (C11-S finding 2)."""
+    sealed = SecretBox(Fernet.generate_key().decode()).encrypt(CANARY)
+    assert secret_hint(sealed) == MASK
+    assert secret_hint(None) is None
