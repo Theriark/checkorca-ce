@@ -8,7 +8,7 @@ findings, each held as an xfail(strict=True) test until its fix lands
 (XPASS) and any other skip fail the job. pyproject.toml sets xfail_strict, so an
 XPASS also fails pytest itself.
 
-tests/test_repository_files.py pins ALLOWED_XFAILS to exactly the xfail tests in
+tests/test_no_skips.py pins ALLOWED_XFAILS to exactly the xfail tests in
 tests/: the fix task of a finding removes its entry here together with the test's
 xfail mark, in the same change.
 Usage: python .github/scripts/no_skips.py <junit.xml>
