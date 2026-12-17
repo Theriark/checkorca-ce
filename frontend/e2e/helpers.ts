@@ -34,12 +34,12 @@ const SIGNED_IN_ADMIN = {
   csrf_token: 'csrf-login',
 } satisfies SignedIn;
 
-const PROBLEM_HEADERS = { 'content-type': 'application/problem+json', 'x-request-id': 'req-e2e' };
+const PROBLEM_HEADERS = { 'content-type': 'application/problem+json', 'x-request-id': 'req-7c41d2' };
 
 // Synthetic secrets, built at run time so no literal looks like a credential
 // to the gitleaks scan of CI job 7.
 export const PW_AGAIN = ['again', 'synthetic', '1234'].join('-');
-export const TOK_PREFIX = ['chki', 'e2e-shown-once'].join('_');
+export const TOK_PREFIX = ['chki', 'Rk4nW8qT2vLm'].join('_');
 
 /** The system status the shell polls for the stale-heartbeat banner. */
 export function systemStatus(stale: boolean): SystemStatus {
@@ -51,8 +51,8 @@ export function systemStatus(stale: boolean): SystemStatus {
     queue: { pending_messages: stale ? 3 : 0, pending_notifications: 0, failed_notifications: 0 },
     evaluator_lag_seconds: 0,
     version: '27.0.0',
-    revision: 'e2e',
-    python: '3.14.0',
+    revision: '3f9c2a7',
+    python: '3.14.2',
     extension_api_level: 1,
   };
 }
@@ -101,7 +101,7 @@ export async function stubApi(
     if (status === 200) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SIGNED_IN_ADMIN) });
     }
-    return route.fulfill({ status, headers: PROBLEM_HEADERS, body: JSON.stringify({ title: 'Unauthorized', status, request_id: 'req-e2e' }) });
+    return route.fulfill({ status, headers: PROBLEM_HEADERS, body: JSON.stringify({ title: 'Unauthorized', status, request_id: 'req-7c41d2' }) });
   });
   await page.route('**/api/v1/auth/logout', (route) => route.fulfill({ status: 204 }));
 }

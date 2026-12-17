@@ -49,6 +49,9 @@ describe('/parsers', () => {
     const badge = within(builtin).getByText(strings.parsers.status.unverified).closest('.co-badge') as HTMLElement;
     expect(badge.querySelector('svg')).toBeTruthy();
     expect(badge.getAttribute('data-status')).toBe('unverified');
+    expect(badge.textContent).toBe('Unverified');
+    // The icon is hidden from assistive tech; the word is the badge's name.
+    expect(badge.querySelector('svg.lucide-circle-dashed')?.getAttribute('aria-hidden')).toBe('true');
     const custom = within(table).getByText('acme-backup').closest('tr') as HTMLElement;
     expect(within(custom).getByText(strings.parsers.source.custom)).toBeTruthy();
     expect((within(custom).getByRole('switch', { name: 'Enabled: acme-backup' }) as HTMLInputElement).checked).toBe(false);

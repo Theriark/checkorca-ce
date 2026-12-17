@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { HARBOURSIDE, installFakeApi } from './fakeApi';
 import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
 
-const CSV = ['client,job,kind,schedule_kind,schedule_expr,timezone', 'Blue Fern Studio (fictional),Acronis cloud,backup,daily,23:00,Europe/Lisbon', 'Blue Fern Studio (fictional),Files sync,backup,daily,not-a-time,Europe/Lisbon', 'Blue Fern Studio (fictional),DB dump,script,cron,30 1 * * *,Europe/Lisbon'].join('\r\n');
+const CSV = ['client,job,kind,schedule_kind,schedule_expr,timezone', 'Blue Fern Studio,Acronis cloud,backup,daily,23:00,Europe/Lisbon', 'Blue Fern Studio,Files sync,backup,daily,not-a-time,Europe/Lisbon', 'Blue Fern Studio,DB dump,script,cron,30 1 * * *,Europe/Lisbon'].join('\r\n');
 
 for (const scheme of SCHEMES) {
   for (const width of WIDTHS) {

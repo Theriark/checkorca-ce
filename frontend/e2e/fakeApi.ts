@@ -13,7 +13,7 @@ type SchedulePreview = components['schemas']['SchedulePreview'];
 type ImportResult = components['schemas']['ImportResult'];
 type Problem = components['schemas']['Problem'];
 
-const PROBLEM_HEADERS = { 'content-type': 'application/problem+json', 'x-request-id': 'req-e2e' };
+const PROBLEM_HEADERS = { 'content-type': 'application/problem+json', 'x-request-id': 'req-7c41d2' };
 const NOW = '2026-11-19T12:00:00Z';
 
 function client(id: string, name: string, extra: Partial<ClientOut> = {}): ClientOut {
@@ -49,7 +49,7 @@ function job(id: string, clientId: string, clientName: string, name: string, ext
     attribution_basis: 'finished',
     warning_policy: 'warning_is_attention',
     consecutive_failures_to_alert: 1,
-    ping_url: `https://ce-dev.example.com/api/v1/ping/token${id}`,
+    ping_url: `https://checkorca.example.com/api/v1/ping/token${id}`,
     enabled: true,
     paused_until: null,
     archived: false,
@@ -63,15 +63,15 @@ function job(id: string, clientId: string, clientName: string, name: string, ext
   };
 }
 
-export const HARBOURSIDE = client('c1000000-0000-4000-8000-000000000001', 'Harbourside Dental (fictional)', { notes: 'Contract renews in March. Call before 09:00.', aliases: ['Harbourside', 'HD Clinic'] });
-export const NORTHWIND = client('c1000000-0000-4000-8000-000000000002', 'Northwind Legal (fictional)');
-export const ORCHARD = client('c1000000-0000-4000-8000-000000000003', 'Orchard Clinic (fictional)', { archived: true });
+export const HARBOURSIDE = client('c1000000-0000-4000-8000-000000000001', 'Harbourside Dental', { notes: 'Contract renews in March. Call before 09:00.', aliases: ['Harbourside', 'HD Clinic'] });
+export const WHITMORE = client('c1000000-0000-4000-8000-000000000002', 'Whitmore Legal');
+export const ORCHARD = client('c1000000-0000-4000-8000-000000000003', 'Orchard Clinic', { archived: true });
 
 export const SEED_JOBS: readonly JobOut[] = [
   job('j1000000-0000-4000-8000-000000000001', HARBOURSIDE.id, HARBOURSIDE.name, 'Veeam nightly'),
   job('j1000000-0000-4000-8000-000000000002', HARBOURSIDE.id, HARBOURSIDE.name, 'SQL dump script', { kind: 'script', schedule_kind: 'cron', schedule_expr: '30 1 * * 1-5' }),
-  job('j1000000-0000-4000-8000-000000000003', NORTHWIND.id, NORTHWIND.name, 'Synology ABB', { schedule_kind: 'interval', schedule_expr: '6h', timezone: 'UTC', enabled: true, paused_until: '2027-01-05T09:30:00Z', state: 'paused' }),
-  job('j1000000-0000-4000-8000-000000000004', NORTHWIND.id, NORTHWIND.name, 'Cove server', { enabled: false, state: 'paused' }),
+  job('j1000000-0000-4000-8000-000000000003', WHITMORE.id, WHITMORE.name, 'Synology ABB', { schedule_kind: 'interval', schedule_expr: '6h', timezone: 'UTC', enabled: true, paused_until: '2027-01-05T09:30:00Z', state: 'paused' }),
+  job('j1000000-0000-4000-8000-000000000004', WHITMORE.id, WHITMORE.name, 'Cove server', { enabled: false, state: 'paused' }),
 ];
 
 export interface FakeStore {
@@ -97,7 +97,7 @@ function ok(route: Route, body: unknown, status = 200) {
 }
 
 function problem(route: Route, status: number, title: string, detail?: string, errors?: Problem['errors']) {
-  const body: Problem = { type: 'about:blank', title, status, detail: detail ?? null, request_id: 'req-e2e', errors: errors ?? null };
+  const body: Problem = { type: 'about:blank', title, status, detail: detail ?? null, request_id: 'req-7c41d2', errors: errors ?? null };
   return route.fulfill({ status, headers: PROBLEM_HEADERS, body: JSON.stringify(body) });
 }
 
@@ -194,7 +194,7 @@ export function importResultOf(body: string, dryRun: boolean): ImportResult {
  *  an assign, a key replaced), and tests of one worker share the module. */
 export async function installFakeApi(page: Page, seed: { readonly clients?: readonly ClientOut[]; readonly jobs?: readonly JobOut[] } = {}): Promise<FakeStore> {
   const store: FakeStore = {
-    clients: structuredClone([...(seed.clients ?? [HARBOURSIDE, NORTHWIND, ORCHARD])]),
+    clients: structuredClone([...(seed.clients ?? [HARBOURSIDE, WHITMORE, ORCHARD])]),
     jobs: structuredClone([...(seed.jobs ?? SEED_JOBS)]),
     calls: [],
   };
@@ -394,7 +394,7 @@ export async function installFakeApi(page: Page, seed: { readonly clients?: read
     }
     const result = importResultOf(text, dryRun);
     if (!dryRun) {
-      const name = 'Blue Fern Studio (fictional)';
+      const name = 'Blue Fern Studio';
       if (!store.clients.some((item) => item.name === name)) {
         store.clients.push(client(newId('c'), name));
       }
@@ -423,8 +423,8 @@ function inbox(id: string, kind: InboxOut['kind'], label: string, extra: Partial
     id,
     kind,
     label,
-    address: kind === 'smtp' ? `${code}@ce-dev.example.com` : null,
-    ingest_url: kind === 'smtp' || kind === 'webhook' ? `https://ce-dev.example.com/api/v1/ingest/email/${code}` : null,
+    address: kind === 'smtp' ? `${code}@checkorca.example.com` : null,
+    ingest_url: kind === 'smtp' || kind === 'webhook' ? `https://checkorca.example.com/api/v1/ingest/email/${code}` : null,
     imap: null,
     webhook_token_set: kind === 'webhook',
     sender_allowlist: [],
@@ -440,17 +440,17 @@ export const SMTP_INBOX = inbox('i1000000-0000-4000-8000-000000000001', 'smtp', 
 export const WEBHOOK_INBOX = inbox('i1000000-0000-4000-8000-000000000002', 'webhook', 'Script results', { created_at: '2026-11-11T09:00:00Z', last_message_at: '2026-11-19T22:10:00Z' });
 export const IMAP_INBOX = inbox('i1000000-0000-4000-8000-000000000003', 'imap', 'Alerts mailbox', {
   created_at: '2026-11-12T09:00:00Z',
-  imap: { host: 'imap.example.test', port: 993, username: 'alerts@example.test', folder: 'INBOX', poll_seconds: 300, tls: true, secret_set: true, secret_hint: '****x7Qz' },
-  sender_allowlist: ['@veeam.example.test', 'backup@example.test'],
+  imap: { host: 'imap.example.com', port: 993, username: 'alerts@example.com', folder: 'INBOX', poll_seconds: 300, tls: true, secret_set: true, secret_hint: '****x7Qz' },
+  sender_allowlist: ['@veeam.example.com', 'backup@example.com'],
   require_auth_results: true,
 });
 
 const VEEAM_TEXT = [
   'Backup job: Nightly server backup',
   'Status: Success',
-  'Client: Harbourside Dental (fictional)',
+  'Client: Harbourside Dental',
   '<script>window.__pwned = 1</script>',
-  '<b>Bold</b> and <a href="https://example.test">a link</a> stay text.',
+  '<b>Bold</b> and <a href="https://example.com">a link</a> stay text.',
   '',
   ...Array.from({ length: 60 }, (_, index) => `VM ${String(index + 1).padStart(2, '0')}: processed, 12.4 GB transferred, 00:0${index % 10}:12`),
 ].join('\n');
@@ -463,7 +463,7 @@ function message(id: string, inboxId: string | null, extra: Partial<MessageDetai
     inbox_id: inboxId,
     client_id: null,
     received_at: '2026-11-19T23:05:00Z',
-    message_id: `<msg-${id.slice(-4)}@backup.example.test>`,
+    message_id: `<msg-${id.slice(-4)}@backup.example.com>`,
     size: 18_432,
     parse_state: 'pending',
     parsed_at: null,
@@ -471,8 +471,8 @@ function message(id: string, inboxId: string | null, extra: Partial<MessageDetai
     parse_reason: null,
     parse_path: null,
     parse_skipped: [],
-    subject: '[Success] Nightly server backup - Harbourside Dental (fictional)',
-    sender: 'Veeam Backup <veeam@backup.example.test>',
+    subject: '[Success] Nightly server backup - Harbourside Dental',
+    sender: 'Veeam Backup <veeam@backup.example.com>',
     ...Object.fromEntries(Object.entries(extra).filter(([key]) => !['headers', 'text', 'text_truncated', 'results'].includes(key))),
   };
   return {
@@ -496,19 +496,19 @@ export const SEED_MESSAGES: readonly MessageDetail[] = [
   message('m1000000-0000-4000-8000-000000000001', SMTP_INBOX.id),
   message('m1000000-0000-4000-8000-000000000002', WEBHOOK_INBOX.id, {
     received_at: '2026-11-19T22:10:00Z',
-    message_id: '<abb-2026-11-19@nas.example.test>',
+    message_id: '<abb-2026-11-19@nas.example.com>',
     subject: 'Synology Active Backup: task finished',
-    sender: 'nas@example.test',
+    sender: 'nas@example.com',
     parse_state: 'parsed',
-    client_id: NORTHWIND.id,
+    client_id: WHITMORE.id,
     text: 'Task: Daily file backup\nResult: finished with 2 warnings\n',
     results: [
-      { id: 'r1000000-0000-4000-8000-000000000001', job_id: 'j1000000-0000-4000-8000-000000000003', client_hint: 'Northwind Legal (fictional)', job_name: 'Synology ABB', status: 'warning', started_at: '2026-11-19T21:00:00Z', finished_at: '2026-11-19T22:09:00Z', received_at: '2026-11-19T22:10:00Z', raw_message_id: 'm1000000-0000-4000-8000-000000000002', run_id: 'run-4411', details: { warnings: 2 } },
+      { id: 'r1000000-0000-4000-8000-000000000001', job_id: 'j1000000-0000-4000-8000-000000000003', client_hint: 'Whitmore Legal', job_name: 'Synology ABB', status: 'warning', started_at: '2026-11-19T21:00:00Z', finished_at: '2026-11-19T22:09:00Z', received_at: '2026-11-19T22:10:00Z', raw_message_id: 'm1000000-0000-4000-8000-000000000002', run_id: 'run-4411', details: { warnings: 2 } },
     ],
   }),
   // The Veeam mail also reached the IMAP mailbox: a duplicate pair across inboxes.
-  message('m1000000-0000-4000-8000-000000000003', IMAP_INBOX.id, { received_at: '2026-11-19T23:06:00Z', message_id: '<msg-0001@backup.example.test>', parse_state: 'unmatched' }),
-  message('m1000000-0000-4000-8000-000000000004', SMTP_INBOX.id, { received_at: '2026-11-18T23:05:00Z', message_id: '<msg-0004@backup.example.test>', subject: '[Failed] Nightly server backup - Harbourside Dental (fictional)', parse_state: 'error', size: 2_048, text: 'Backup job: Nightly server backup\nStatus: Failed\nError: VSS writer timed out.\n' }),
+  message('m1000000-0000-4000-8000-000000000003', IMAP_INBOX.id, { received_at: '2026-11-19T23:06:00Z', message_id: '<msg-0001@backup.example.com>', parse_state: 'unmatched' }),
+  message('m1000000-0000-4000-8000-000000000004', SMTP_INBOX.id, { received_at: '2026-11-18T23:05:00Z', message_id: '<msg-0004@backup.example.com>', subject: '[Failed] Nightly server backup - Harbourside Dental', parse_state: 'error', size: 2_048, text: 'Backup job: Nightly server backup\nStatus: Failed\nError: VSS writer timed out.\n' }),
 ];
 
 export interface IngestStore {
@@ -804,7 +804,7 @@ function packOf(id: string, vendor: string, version: number, source: PackOut['so
 }
 
 export const GENERIC_PACK = packOf('generic-keywords', 'Generic', 3, 'builtin');
-export const ACME_PACK = packOf('acme-backup', 'Acme Backup (fictional)', 1, 'custom', { enabled: false, created_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-20T10:00:00Z' });
+export const HALDEN_PACK = packOf('halden-backup', 'Halden Backup', 1, 'custom', { enabled: false, created_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-20T10:00:00Z' });
 
 function resultOf(id: string, messageId: string | null, jobName: string, clientHint: string | null, status: ResultOut['status'], receivedAt: string, extra: Partial<ResultOut> = {}): ResultOut {
   return {
@@ -829,10 +829,10 @@ function resultOf(id: string, messageId: string | null, jobName: string, clientH
  *  mailbox at 23:06) carries the times, run id and details the split view
  *  shows first. */
 export const SEED_UNMATCHED: readonly ResultOut[] = [
-  resultOf('r1000000-0000-4000-8000-000000000001', 'm1000000-0000-4000-8000-000000000001', 'Nightly server backup', 'Harbourside Dental (fictional)', 'success', '2026-11-19T23:05:00Z'),
-  resultOf('r1000000-0000-4000-8000-000000000004', 'm1000000-0000-4000-8000-000000000003', 'Nightly server backup', 'Harbourside Dental (fictional)', 'success', '2026-11-19T23:06:00Z', { started_at: '2026-11-19T22:00:00Z', finished_at: '2026-11-19T23:04:00Z', run_id: 'run-9001', details: { vms: 12 } }),
-  resultOf('r1000000-0000-4000-8000-000000000002', 'm1000000-0000-4000-8000-000000000004', 'Nightly server backup', 'Harbourside Dental (fictional)', 'failed', '2026-11-18T23:05:00Z', { details: { error: 'VSS writer timed out.' } }),
-  resultOf('r1000000-0000-4000-8000-000000000003', null, 'Archive copy', 'Blue Fern Studio (fictional)', 'warning', '2026-11-17T04:10:00Z', { details: { warnings: 2 } }),
+  resultOf('r1000000-0000-4000-8000-000000000001', 'm1000000-0000-4000-8000-000000000001', 'Nightly server backup', 'Harbourside Dental', 'success', '2026-11-19T23:05:00Z'),
+  resultOf('r1000000-0000-4000-8000-000000000004', 'm1000000-0000-4000-8000-000000000003', 'Nightly server backup', 'Harbourside Dental', 'success', '2026-11-19T23:06:00Z', { started_at: '2026-11-19T22:00:00Z', finished_at: '2026-11-19T23:04:00Z', run_id: 'run-9001', details: { vms: 12 } }),
+  resultOf('r1000000-0000-4000-8000-000000000002', 'm1000000-0000-4000-8000-000000000004', 'Nightly server backup', 'Harbourside Dental', 'failed', '2026-11-18T23:05:00Z', { details: { error: 'VSS writer timed out.' } }),
+  resultOf('r1000000-0000-4000-8000-000000000003', null, 'Archive copy', 'Blue Fern Studio', 'warning', '2026-11-17T04:10:00Z', { details: { warnings: 2 } }),
 ];
 
 export interface ParserStore {
@@ -844,7 +844,7 @@ export interface ParserStore {
 }
 
 function packProblem(route: Route, issues: readonly PackProblem[]) {
-  const body: Problem = { type: 'about:blank', title: 'Pack does not load', status: 422, detail: `The pack has ${issues.length} issue${issues.length === 1 ? '' : 's'}.`, request_id: 'req-e2e', errors: null, issues: [...issues] };
+  const body: Problem = { type: 'about:blank', title: 'Pack does not load', status: 422, detail: `The pack has ${issues.length} issue${issues.length === 1 ? '' : 's'}.`, request_id: 'req-7c41d2', errors: null, issues: [...issues] };
   return route.fulfill({ status: 422, headers: PROBLEM_HEADERS, body: JSON.stringify(body) });
 }
 
@@ -936,7 +936,7 @@ function benchAnswer(raw: string, packs: readonly PackDetail[], edited: string |
     path: null,
     candidates: [],
     results: [{ status, job_name: jobName, client_hint: clientHint, started_at: null, finished_at: null, run_id: null, details, spans }],
-    skipped: /SKIP-ACME/.test(raw) ? [{ pack_id: 'acme-backup', reason: 'timeout', path: '/match/any/0/subject' }] : [],
+    skipped: /SKIP-HALDEN/.test(raw) ? [{ pack_id: 'halden-backup', reason: 'timeout', path: '/match/any/0/subject' }] : [],
   };
 }
 
@@ -948,7 +948,7 @@ export async function installParserApi(
   seed: { readonly packs?: readonly PackDetail[]; readonly results?: readonly ResultOut[] } = {},
 ): Promise<ParserStore> {
   const store: ParserStore = {
-    packs: structuredClone([...(seed.packs ?? [GENERIC_PACK, ACME_PACK])]),
+    packs: structuredClone([...(seed.packs ?? [GENERIC_PACK, HALDEN_PACK])]),
     results: structuredClone([...(seed.results ?? SEED_UNMATCHED)]),
     busyRuns: 0,
     calls: [],
@@ -1131,7 +1131,7 @@ export async function installParserApi(
       if (store.busyRuns > 0) {
         store.busyRuns -= 1;
         // Three seconds: wide enough for the specs to read the busy note before the retry.
-        return route.fulfill({ status: 503, headers: { ...PROBLEM_HEADERS, 'retry-after': '3' }, body: JSON.stringify({ type: 'about:blank', title: 'Bench busy', status: 503, detail: 'Two tests already run.', request_id: 'req-e2e' }) });
+        return route.fulfill({ status: 503, headers: { ...PROBLEM_HEADERS, 'retry-after': '3' }, body: JSON.stringify({ type: 'about:blank', title: 'Bench busy', status: 503, detail: 'Two tests already run.', request_id: 'req-7c41d2' }) });
       }
       const raw = String(body.raw ?? '');
       if (raw.length > 1024 * 1024) {
@@ -1184,7 +1184,7 @@ function channel(id: string, kind: ChannelOut['kind'], label: string, extra: Par
     kind,
     label,
     enabled: true,
-    config: kind === 'email' ? { host: 'relay.example.test', port: 587, starttls: true, username: 'alerts', from_address: 'checkorca@example.test', to: ['crew@example.test'] } : { url_set: true, url_host: 'hooks.example.test' },
+    config: kind === 'email' ? { host: 'relay.example.com', port: 587, starttls: true, username: 'alerts', from_address: 'checkorca@example.com', to: ['crew@example.com'] } : { url_set: true, url_host: 'hooks.example.com' },
     available: true,
     secret_label: kind === 'email' ? 'Relay password' : `${label} URL`,
     secret_set: true,
@@ -1198,9 +1198,9 @@ function channel(id: string, kind: ChannelOut['kind'], label: string, extra: Par
   };
 }
 
-export const EMAIL_CHANNEL = channel('ch100000-0000-4000-8000-000000000001', 'email', 'Night crew (fictional)', { last_status: 'sent', last_status_at: '2026-11-20T08:07:00Z' });
-export const WEBHOOK_CHANNEL = channel('ch100000-0000-4000-8000-000000000002', 'webhook', 'Ops hook (fictional)');
-export const SLACK_CHANNEL = channel('ch100000-0000-4000-8000-000000000003', 'slack', 'MSP Slack (fictional)', { last_status: 'failed', last_status_at: '2026-11-20T09:31:00Z', last_error: 'The target answered 404 and no 2xx counts as sent.' });
+export const EMAIL_CHANNEL = channel('ch100000-0000-4000-8000-000000000001', 'email', 'Night crew', { last_status: 'sent', last_status_at: '2026-11-20T08:07:00Z' });
+export const WEBHOOK_CHANNEL = channel('ch100000-0000-4000-8000-000000000002', 'webhook', 'Ops hook');
+export const SLACK_CHANNEL = channel('ch100000-0000-4000-8000-000000000003', 'slack', 'MSP Slack', { last_status: 'failed', last_status_at: '2026-11-20T09:31:00Z', last_error: 'The target answered 404 and no 2xx counts as sent.' });
 
 function rule(id: string, channelId: string, extra: Partial<RuleOut> = {}): RuleOut {
   return { id, channel_id: channelId, scope: 'all', scope_id: null, scope_name: null, events: ['failing', 'missed'], created_at: '2026-11-18T10:00:00Z', ...extra };
@@ -1210,7 +1210,7 @@ export const EMAIL_RULE = rule('cr100000-0000-4000-8000-000000000001', EMAIL_CHA
 export const WEBHOOK_RULE = rule('cr100000-0000-4000-8000-000000000002', WEBHOOK_CHANNEL.id, {
   scope: 'client',
   scope_id: HARBOURSIDE.id,
-  scope_name: 'Harbourside Dental (fictional)',
+  scope_name: 'Harbourside Dental',
   events: ['missed', 'recovered'],
 });
 
@@ -1228,7 +1228,7 @@ function notification(id: string, extra: Partial<NotificationOut> = {}): Notific
     job_id: 'j1000000-0000-4000-8000-000000000001',
     job_name: 'Veeam nightly',
     client_id: 'c1000000-0000-4000-8000-000000000001',
-    client_name: 'Harbourside Dental (fictional)',
+    client_name: 'Harbourside Dental',
     digest_day: null,
     created_at: '2026-11-20T08:07:00Z',
     last_attempt_at: '2026-11-20T08:07:04Z',
@@ -1248,7 +1248,7 @@ export const SEED_NOTIFICATIONS: readonly NotificationOut[] = [
     event: 'failing',
     status: 'retrying',
     attempts: 2,
-    error: 'The connection to the target dropped (hooks.example.test:443).',
+    error: 'The connection to the target dropped (hooks.example.com:443).',
     sent_at: null,
     next_attempt_at: '2026-11-20T09:10:00Z',
     last_attempt_at: '2026-11-20T09:05:00Z',
@@ -1542,9 +1542,9 @@ export const SEED_TOKENS: readonly TokenOut[] = [
   token('t1000000-0000-4000-8000-000000000003', 'Old laptop script', { created_by: null, created_at: '2026-11-02T16:00:00Z', revoked_at: '2026-11-18T08:00:00Z', last_used_at: '2026-11-17T22:30:00Z' }),
 ];
 
-/** A synthetic token value, built at run time so no literal looks like a
- *  credential to the gitleaks scan; FAKE in the middle says what it is. */
-export const FAKE_TOKEN_VALUE = ['chk', 'FAKE', 'e2e', 'shown', 'once', 'Zx81Qp'].join('_');
+/** A made-up token value, built at run time so no literal looks like a
+ *  credential to the gitleaks scan; it reads like a real one on screen. */
+export const FAKE_TOKEN_VALUE = ['chk', 'q7LmVb94Rt0Xn5Kd', 'Zx81Qp'].join('_');
 
 export interface AccessStore {
   users: UserOut[];

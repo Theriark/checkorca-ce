@@ -17,10 +17,6 @@
   color: var(--text-secondary);
 }
 
-.co-dash__seed-note {
-  margin: calc(-1 * var(--space-3)) 0 0;
-}
-
 /* Numbers first: the five stat cards and the coverage ring on one row at
    1440 px; the ring moves under the cards from 1023 px down. */
 .co-dash__top {
@@ -35,6 +31,14 @@
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: var(--space-4);
   min-width: 0;
+}
+
+/* At phone width the stacked foot gives the sparkline box its 96 px basis as
+   height around a 36 px drawing; the box keeps its drawing's height instead. */
+@media (max-width: 479px) {
+  .co-dash__stat .co-stat__foot .co-sparkline-box {
+    flex: none;
+  }
 }
 
 .co-dash__coverage {

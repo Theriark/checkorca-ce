@@ -43,7 +43,7 @@ afterEach(() => {
 });
 
 describe('/ (morning check)', () => {
-  it('shows loading cards, then the five numbers with change and sparkline, the coverage ring, the Seed data label and the time', async () => {
+  it('shows loading cards, then the five numbers with change and sparkline, the coverage ring and the time', async () => {
     stubFetch(routes());
     const release = holdFetch('/dashboard/today');
     renderApp('/');
@@ -61,8 +61,16 @@ describe('/ (morning check)', () => {
     expect(within(cards).getAllByRole('img', { name: /last 14 days: 14 points/ }).length).toBe(4);
     expect(within(cards).getByText(strings.dashboard.pausedNoHistory)).toBeTruthy();
     expect(screen.getByRole('img', { name: /Coverage: 71 percent, 12 of 17 verified/ })).toBeTruthy();
-    expect(screen.getByTestId('seed-label').textContent).toContain(strings.dashboard.seedData);
     expect(screen.getByText(/As of \d\d:\d\d/)).toBeTruthy();
+  });
+
+  it('shows no seed label or note when the API says demo_seeded', async () => {
+    stubFetch(routes(makeToday({ demo_seeded: true })));
+    renderApp('/');
+    await within(await screen.findByTestId('stat-cards')).findByText('12');
+    expect(screen.queryByTestId('seed-label')).toBeNull();
+    expect(document.querySelector('.co-dash__seed-note')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/seed|demo|simulated/i);
   });
 
   it('lists the attention items silent first with acknowledge, pause and open message; a hostile name stays text; acknowledge posts and shows the time', async () => {

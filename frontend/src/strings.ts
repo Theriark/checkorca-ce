@@ -111,7 +111,6 @@ export const strings = {
     offlineTitle: 'No answer from the server',
     emptyTitle: 'Nothing here yet',
     noHistory: 'No history yet',
-    simulated: 'Simulated',
   },
 
   placeholder: {
@@ -892,7 +891,7 @@ export const strings = {
   bench: {
     title: 'Test bench',
     lead: 'Paste or upload a mail and see which pack claims it and what it reads. Nothing is stored.',
-    leadEdited: 'The bench runs the YAML in the editor in place of the stored pack, so you can test before saving.',
+    leadEdited: 'The bench runs the YAML in the editor in place of the stored pack, so you can try it before saving.',
     mail: 'Mail',
     mailHint: 'RFC 822 text: headers, a blank line, then the body. Up to 1 MB.',
     mailPlaceholder: 'From: backup@example.com\nSubject: Nightly backup failed\n\nJob: Nightly backup\nStatus: Failed',
@@ -903,10 +902,10 @@ export const strings = {
     mailRequired: 'Paste or upload a mail first.',
     run: 'Run the packs',
     running: 'Running',
-    sample: 'Use a sample mail',
-    sampleLead: 'A sample failure report, to see the bench at work.',
+    sample: 'Load a failure report',
+    sampleLead: 'Fills the box with a failure report from a file backup, to see the bench at work.',
     busyTitle: 'The bench is busy',
-    busyLead: 'Two tests already run. Trying again in {seconds} s.',
+    busyLead: 'Two bench runs are already going. Trying again in {seconds} s.',
     busyRetry: 'Try again now',
     busyGaveUp: 'Still busy. Try again in a moment.',
     resultTitle: 'What the packs made of it',
@@ -959,8 +958,6 @@ export const strings = {
     refreshing: 'Refreshing',
     staleData: 'Last refresh failed: showing the numbers from {time}',
     attentionUnavailable: 'The list loads with the numbers above.',
-    seedData: 'Seed data',
-    seedLead: 'Demo clients and jobs fed with simulated mail and pings; delete them when you add your own.',
     stats: { verified: 'Verified', failed: 'Failed', silent: 'Silent', unmatched: 'Unmatched', paused: 'Paused' },
     statHints: {
       verified: 'Runs that reported well in the last 24 hours',
@@ -1181,6 +1178,7 @@ export const strings = {
     version: 'Version',
     revision: 'Revision',
     noRevision: 'Not set',
+    python: 'Python',
     extensionApi: 'Extension API level',
     edition: 'Edition',
   },

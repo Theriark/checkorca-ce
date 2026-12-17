@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-import { NORTHWIND, SEED_MESSAGES, SMTP_INBOX, installFakeApi, installIngestApi } from './fakeApi';
+import { WHITMORE, SEED_MESSAGES, SMTP_INBOX, installFakeApi, installIngestApi } from './fakeApi';
 import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
 
-const EML = ['From: Veeam Backup <veeam@backup.example.test>', `To: ${SMTP_INBOX.address}`, 'Subject: [Warning] Nightly server backup - Harbourside Dental (fictional)', 'Date: Fri, 20 Nov 2026 01:05:00 +0000', 'Message-ID: <upload-e2e-0001@backup.example.test>', 'Content-Type: text/plain; charset=utf-8', '', 'Backup job: Nightly server backup', 'Status: Warning', '1 of 1 VMs processed, 1 warning.', ''].join('\r\n');
+const EML = ['From: Veeam Backup <veeam@backup.example.com>', `To: ${SMTP_INBOX.address}`, 'Subject: [Warning] Nightly server backup - Harbourside Dental', 'Date: Fri, 20 Nov 2026 01:05:00 +0000', 'Message-ID: <upload-0001@backup.example.com>', 'Content-Type: text/plain; charset=utf-8', '', 'Backup job: Nightly server backup', 'Status: Warning', '1 of 1 VMs processed, 1 warning.', ''].join('\r\n');
 
 for (const scheme of SCHEMES) {
   for (const width of WIDTHS) {
@@ -23,7 +23,7 @@ for (const scheme of SCHEMES) {
       const parsed = table.locator('tbody tr').filter({ hasText: 'Synology Active Backup' });
       await expect(parsed).toContainText('Parsed');
       await expect(parsed.locator('.co-badge svg')).toHaveCount(1);
-      await expect(parsed.getByRole('link', { name: NORTHWIND.name })).toBeVisible();
+      await expect(parsed.getByRole('link', { name: WHITMORE.name })).toBeVisible();
       // The Veeam mail stored in two inboxes carries the duplicate flag on both rows.
       await expect(table.getByText('Duplicate')).toHaveCount(2);
       await expectNoHorizontalOverflow(page);
@@ -36,7 +36,7 @@ for (const scheme of SCHEMES) {
       await expect(body).toBeVisible();
       // The script tag is text, not an element, and never ran.
       await expect(body).toContainText('<script>window.__pwned = 1</script>');
-      await expect(body).toContainText('<b>Bold</b> and <a href="https://example.test">a link</a> stay text.');
+      await expect(body).toContainText('<b>Bold</b> and <a href="https://example.com">a link</a> stay text.');
       expect(await body.locator('script, b, a').count()).toBe(0);
       expect(await page.locator('iframe').count()).toBe(0);
       expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
@@ -66,10 +66,10 @@ test('messages: loading, empty and error states are designed; the inbox filter a
   await page.screenshot({ path: 'screenshots/messages-empty-1440-light.png' });
 
   await page.route('**/api/v1/messages?**', (route) =>
-    route.fulfill({ status: 500, headers: { 'content-type': 'application/problem+json' }, body: JSON.stringify({ title: 'Internal Server Error', status: 500, detail: 'The database did not answer in time.', request_id: 'req-e2e-500' }) }),
+    route.fulfill({ status: 500, headers: { 'content-type': 'application/problem+json' }, body: JSON.stringify({ title: 'Internal Server Error', status: 500, detail: 'The database did not answer in time.', request_id: 'req-7c41d2-500' }) }),
   );
   await page.reload();
-  await expect(page.getByRole('alert')).toContainText('req-e2e-500');
+  await expect(page.getByRole('alert')).toContainText('req-7c41d2-500');
   await page.unroute('**/api/v1/messages?**');
   await page.reload();
   await page.getByRole('combobox', { name: 'Inbox' }).click();
@@ -143,9 +143,9 @@ test(`messages: .eml upload refuses an oversize file and a non-mail file, stores
   await dialog.getByRole('button', { name: 'Upload' }).click();
   await expect(page.locator('.co-toast--success').last()).toContainText('Message stored');
   await expect(page).toHaveURL(/\/messages\/m0000000-/);
-  await expect(page.getByRole('heading', { level: 1, name: '[Warning] Nightly server backup - Harbourside Dental (fictional)' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '[Warning] Nightly server backup - Harbourside Dental' })).toBeVisible();
   await expect(page.getByTestId('message-body')).toContainText('1 of 1 VMs processed, 1 warning.');
-  const upload = store.calls.find((call) => call.url === '/api/v1/messages/upload' && call.body?.includes('upload-e2e-0001'));
+  const upload = store.calls.find((call) => call.url === '/api/v1/messages/upload' && call.body?.includes('upload-0001'));
   expect(upload?.body).toContain(`name="inbox_id"`);
   // The same Message-ID a second time: one row, said as a duplicate.
   await page.goto('/messages');

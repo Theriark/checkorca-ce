@@ -18,7 +18,7 @@ export interface StatCardProps {
   readonly goodWhen?: 'up' | 'down';
   readonly icon?: ReactNode;
   readonly loading?: boolean;
-  /** Shown under the label, for example "Seed data". */
+  /** Shown under the label, for example "Pauses keep no history". */
   readonly note?: ReactNode;
   readonly className?: string;
 }

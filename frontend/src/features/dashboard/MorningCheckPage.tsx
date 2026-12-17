@@ -8,7 +8,7 @@
  * nothing expected yet gets the checklist instead of empty charts.
  */
 import { Link } from '@tanstack/react-router';
-import { AlertTriangle, Briefcase, CircleCheck, CircleDashed, CircleX, Download, HelpCircle, Mail, PauseCircle, Sprout, Sunrise, Users } from 'lucide-react';
+import { AlertTriangle, Briefcase, CircleCheck, CircleDashed, CircleX, Download, HelpCircle, Mail, PauseCircle, Sunrise, Users } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { ACTIVITY_KINDS, STAT_KEYS, TREND_DAYS, type ActivityKind, type BreakdownBy, type DashboardToday, type Ribbon, type StatKey } from '../../api/dashboard';
@@ -203,14 +203,6 @@ export function MorningCheckPage() {
             {today.isFetching && !today.isPending ? <span className="co-dash__refreshing">{copy.refreshing}</span> : <StaleNote queries={[today, ribbon, trend, breakdown, activity]} />}
           </span>
         }
-        badges={
-          data?.demo_seeded ? (
-            <span className="co-chip co-chip--icon" title={copy.seedLead} data-testid="seed-label">
-              <Sprout size={12} aria-hidden="true" />
-              {copy.seedData}
-            </span>
-          ) : undefined
-        }
         actions={
           <>
             <Button variant="secondary" iconStart={<Download size={16} />} onClick={() => void onExport('day')} loading={exporting === 'day'} loadingLabel={strings.exports.preparing} title={strings.exports.dayLead}>
@@ -225,15 +217,6 @@ export function MorningCheckPage() {
           </>
         }
       />
-
-      {data?.demo_seeded && (
-        <p className="co-note co-dash__seed-note">
-          <Sprout size={16} aria-hidden="true" />
-          <span>
-            <strong>{copy.seedData}.</strong> {copy.seedLead}
-          </span>
-        </p>
-      )}
 
       {today.isLoadingError ? (
         <ErrorState error={today.error} onRetry={() => void today.refetch()} retrying={today.isFetching} />

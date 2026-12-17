@@ -25,6 +25,7 @@ describe('/system', () => {
       queue: { pending_messages: 3, pending_notifications: 0, failed_notifications: 0 },
       evaluator_lag_seconds: 75,
       revision: 'abc1234def5678',
+      python: '3.14.2',
     });
     stubFetch({ ...ME, 'GET /api/v1/system/status': { status: 200, body: status } });
     renderApp('/system');
@@ -46,6 +47,20 @@ describe('/system', () => {
     expect(screen.getByTestId('system-revision').textContent).toBe('abc1234def5678');
     expect(screen.getByText(strings.system.extensionApi)).toBeTruthy();
     expect(screen.queryByTestId('stale-worker-banner')).toBeNull();
+  });
+
+  it('shows the Python version on the Build card', async () => {
+    stubFetch({ ...ME, 'GET /api/v1/system/status': { status: 200, body: makeStatus({ python: '3.14.2' }) } });
+    renderApp('/system');
+    const python = await screen.findByTestId('system-python');
+    expect(python.textContent).toBe('3.14.2');
+    expect(python.previousElementSibling?.textContent).toBe(strings.system.python);
+  });
+
+  it('shows Not set on the Build card when the server names no Python version', async () => {
+    stubFetch({ ...ME, 'GET /api/v1/system/status': { status: 200, body: makeStatus({ python: '' }) } });
+    renderApp('/system');
+    expect((await screen.findByTestId('system-python')).textContent).toBe(strings.system.noRevision);
   });
 
   it('links the notification counts to the history: the failed count filtered on failed', async () => {

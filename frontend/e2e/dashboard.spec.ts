@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 
 import { installFakeApi } from './fakeApi';
-import { DIGEST, HOSTILE_CLIENT_NAME, HOSTILE_JOB_NAME, HOSTILE_LINK, installDashboardApi } from './fakeDashboard';
+import { CLEAN_CLIENT_NAME, CLEAN_DIGEST, CLEAN_JOB_NAME, DIGEST, HOSTILE_CLIENT_NAME, HOSTILE_JOB_NAME, HOSTILE_LINK, installDashboardApi } from './fakeDashboard';
 import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoContainerOverflow, expectNoHorizontalOverflow, expectNothingRan, setView, shot, stubApi, watchConsole } from './helpers';
 
-// The digest fixture carries a script on purpose; the sandboxed frame refuses
-// to run it and Chromium says so on the console. Nothing else may log.
+// The sandboxed digest frame refuses every script (the hostile digest carries
+// some on purpose) and Chromium says so on the console. Nothing else may log.
 const SANDBOX_REFUSAL = [/Blocked script execution in 'about:srcdoc'/, /sandboxed and the 'allow-scripts' permission is not set/];
 
 for (const scheme of SCHEMES) {
@@ -25,7 +25,9 @@ for (const scheme of SCHEMES) {
       await expect(cards.first()).toContainText('+2 vs yesterday');
       await expect(page.getByTestId('stat-cards').locator('.co-sparkline')).toHaveCount(5);
       await expect(page.getByRole('img', { name: /Coverage: 69 percent, 9 of 13 verified/ })).toBeVisible();
-      await expect(page.getByTestId('seed-label')).toContainText('Seed data');
+      // The fixture says demo_seeded; the page never says so.
+      await expect(page.getByTestId('seed-label')).toHaveCount(0);
+      await expect(page.locator('main')).not.toContainText(/seed data|demo|simulated/i);
       // The ribbon: SVG rows with hollow rings and gap lines above the phone
       // width, status chips at 390 px.
       if (width > 390) {
@@ -67,8 +69,8 @@ for (const scheme of SCHEMES) {
       await expect(rows.nth(1)).toHaveAttribute('data-state', 'overdue');
       await expect(rows.nth(2)).toHaveAttribute('data-state', 'failed');
       await expect(rows.nth(3)).toHaveAttribute('data-state', 'warning');
-      await expect(rows.nth(0)).toContainText(HOSTILE_JOB_NAME);
-      await expect(rows.nth(0)).toContainText(HOSTILE_CLIENT_NAME);
+      await expect(rows.nth(0)).toContainText(CLEAN_JOB_NAME);
+      await expect(rows.nth(0)).toContainText(CLEAN_CLIENT_NAME);
       await expect(rows.nth(2)).toContainText('Acknowledged');
       await expect(rows.nth(2).getByRole('link', { name: 'Open message' })).toBeVisible();
       // The buttons never squeeze the job and client names (66 px at 768 once).
@@ -83,25 +85,47 @@ for (const scheme of SCHEMES) {
       await expect(page.getByRole('list', { name: /Breakdown/ }).locator('.co-bd__row')).toHaveCount(3);
       const activity = page.getByRole('list', { name: 'Activity' });
       await expect(activity.getByRole('listitem')).toHaveCount(3);
-      // Every hostile text has rendered now (attention, ribbon, activity with a
-      // javascript: link): all of it is text, nothing ran.
-      await expect(activity).toContainText(HOSTILE_JOB_NAME);
-      await expect(activity).toContainText(HOSTILE_CLIENT_NAME);
-      await expect(activity).toContainText(HOSTILE_LINK);
-      await expectNothingRan(page);
+      await expect(activity).toContainText(`${CLEAN_JOB_NAME} (${CLEAN_CLIENT_NAME}): ok to missed`);
       await expectNoHorizontalOverflow(page);
       await expectNoContainerOverflow(page, ['.co-stat', '.co-ring', '.co-dash__card']);
       await expectAccessible(page);
       await page.screenshot({ path: shot('morning-check', width, scheme), fullPage: width > 390 });
-      // The breakdown by client names the hostile client, as text too.
       await page.getByRole('group', { name: 'Group by' }).getByRole('button', { name: 'Client', exact: true }).click();
       const byClient = page.getByRole('list', { name: 'Breakdown: Client' });
       await expect(byClient.locator('.co-bd__row')).toHaveCount(3);
-      await expect(byClient).toContainText(HOSTILE_CLIENT_NAME);
-      await expectNothingRan(page);
+      await expect(byClient).toContainText(CLEAN_CLIENT_NAME);
       expect(errors()).toEqual([]);
     });
   }
+}
+
+// The hostile names (script tag, img onerror, javascript: link) in the
+// attention list, the ribbon, the activity and the breakdown: all text,
+// nothing runs. Screenshots of this data say hostile in their name.
+for (const width of [1440, 390]) {
+  test(`morning check with hostile names at ${width} px: every one renders as text, nothing runs`, async ({ page }) => {
+    const errors = watchConsole(page);
+    await stubApi(page, { me: ADMIN });
+    const fake = await installFakeApi(page);
+    await installDashboardApi(page, { fake, hostile: true });
+    await setView(page, width, 'light');
+    await page.goto('/');
+    const rows = page.getByRole('list', { name: 'Needs attention' }).getByRole('listitem');
+    await expect(rows).toHaveCount(4);
+    await expect(rows.nth(0)).toContainText(HOSTILE_JOB_NAME);
+    await expect(rows.nth(0)).toContainText(HOSTILE_CLIENT_NAME);
+    const activity = page.getByRole('list', { name: 'Activity' });
+    await expect(activity).toContainText(HOSTILE_JOB_NAME);
+    await expect(activity).toContainText(HOSTILE_CLIENT_NAME);
+    await expect(activity).toContainText(HOSTILE_LINK);
+    await expectNothingRan(page);
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: `screenshots/morning-check-hostile-${width}-light.png`, fullPage: width > 390 });
+    await page.getByRole('group', { name: 'Group by' }).getByRole('button', { name: 'Client', exact: true }).click();
+    await expect(page.getByRole('list', { name: 'Breakdown: Client' })).toContainText(HOSTILE_CLIENT_NAME);
+    await expectNothingRan(page);
+    expect(errors()).toEqual([]);
+  });
 }
 
 test('morning check: problems only narrows the ribbon, acknowledge posts and shows the time, the day export downloads', async ({ page }) => {
@@ -155,7 +179,7 @@ test('morning check: problems only narrows the ribbon, acknowledge posts and sho
 
 for (const scheme of SCHEMES) {
   for (const width of WIDTHS) {
-    test(`digest preview at ${width} px, ${scheme}: a sandboxed frame without script permission renders the e-mail, the subject and the text tab escape`, async ({ page }) => {
+    test(`digest preview at ${width} px, ${scheme}: the e-mail in a sandboxed frame, the subject and the text tab`, async ({ page }) => {
       const errors = watchConsole(page, [], SANDBOX_REFUSAL);
       await stubApi(page, { me: ADMIN });
       const fake = await installFakeApi(page);
@@ -170,34 +194,57 @@ for (const scheme of SCHEMES) {
       const firstPreview = store.calls.find((call) => call.url.includes('/digest/preview'));
       expect(firstPreview?.url).toBeDefined();
       expect(firstPreview?.url).not.toContain('date=');
-      // The subject carries a script tag and an img onerror: shown as text.
-      await expect(dialog.locator('.co-digest__subject-text')).toHaveText(DIGEST.subject);
-      expect(await dialog.locator('script, [onerror], a[href^="javascript:"]').count()).toBe(0);
+      await expect(dialog.locator('.co-digest__subject-text')).toHaveText(CLEAN_DIGEST.subject);
       const frame = dialog.getByTestId('digest-frame');
-      // An empty sandbox: no allow-scripts, no allow-same-origin, nothing else.
       await expect(frame).toHaveAttribute('sandbox', '');
-      await expect(frame).not.toHaveAttribute('src', /./);
       const inner = page.frameLocator('[data-testid="digest-frame"]');
       await expect(inner.locator('body')).toContainText('Morning check');
-      await expect(inner.locator('body')).toContainText(HOSTILE_JOB_NAME);
-      // The fixture's script, onerror and javascript: link would replace the
-      // whole body with the word pwned (the job name itself contains it as
-      // text), so the table must stay, even after the link is clicked.
-      await expect(inner.locator('table')).toHaveCount(1);
-      await inner.getByRole('link', { name: 'Open the dashboard' }).click();
-      await expect(inner.locator('table')).toHaveCount(1);
-      await expect(inner.locator('body')).toContainText('9 verified, 1 failed, 2 silent, 1 warning.');
-      await expectNothingRan(page);
-      // The frame runs no script, so axe checks the dialog and the frame element only.
+      await expect(inner.locator('table')).toContainText(CLEAN_JOB_NAME);
       await expectAccessible(page, { frames: false });
       await page.screenshot({ path: shot('digest-preview', width, scheme) });
       await dialog.getByRole('tab', { name: 'As text' }).click();
-      await expect(dialog.getByTestId('digest-text')).toContainText('<script>alert(1)</script>');
-      expect(await dialog.locator('script').count()).toBe(0);
+      await expect(dialog.getByTestId('digest-text')).toContainText(`${CLEAN_JOB_NAME} (${CLEAN_CLIENT_NAME}): missed`);
       expect(errors()).toEqual([]);
     });
   }
 }
+
+test('digest preview with a hostile digest: a sandboxed frame without script permission renders the e-mail, the subject and the text tab escape', async ({ page }) => {
+  const errors = watchConsole(page, [], SANDBOX_REFUSAL);
+  await stubApi(page, { me: ADMIN });
+  const fake = await installFakeApi(page);
+  await installDashboardApi(page, { fake, hostile: true });
+  await setView(page, 1440, 'light');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Preview the digest' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Morning digest' });
+  await expect(dialog).toBeVisible();
+  // The subject carries a script tag and an img onerror: shown as text.
+  await expect(dialog.locator('.co-digest__subject-text')).toHaveText(DIGEST.subject);
+  expect(await dialog.locator('script, [onerror], a[href^="javascript:"]').count()).toBe(0);
+  const frame = dialog.getByTestId('digest-frame');
+  // An empty sandbox: no allow-scripts, no allow-same-origin, nothing else.
+  await expect(frame).toHaveAttribute('sandbox', '');
+  await expect(frame).not.toHaveAttribute('src', /./);
+  const inner = page.frameLocator('[data-testid="digest-frame"]');
+  await expect(inner.locator('body')).toContainText('Morning check');
+  await expect(inner.locator('body')).toContainText(HOSTILE_JOB_NAME);
+  // The fixture's script, onerror and javascript: link would replace the
+  // whole body with the word pwned (the job name itself contains it as
+  // text), so the table must stay, even after the link is clicked.
+  await expect(inner.locator('table')).toHaveCount(1);
+  await inner.getByRole('link', { name: 'Open the dashboard' }).click();
+  await expect(inner.locator('table')).toHaveCount(1);
+  await expect(inner.locator('body')).toContainText('9 verified, 1 failed, 2 silent, 1 warning.');
+  await expectNothingRan(page);
+  // The frame runs no script, so axe checks the dialog and the frame element only.
+  await expectAccessible(page, { frames: false });
+  await page.screenshot({ path: 'screenshots/digest-preview-hostile-1440-light.png' });
+  await dialog.getByRole('tab', { name: 'As text' }).click();
+  await expect(dialog.getByTestId('digest-text')).toContainText('<script>alert(1)</script>');
+  expect(await dialog.locator('script').count()).toBe(0);
+  expect(errors()).toEqual([]);
+});
 
 test('morning check: the first-run checklist, then the error state with a retry', async ({ page }) => {
   const errors = watchConsole(page, [503]);
@@ -214,11 +261,11 @@ test('morning check: the first-run checklist, then the error state with a retry'
 
   await page.unroute('**/api/v1/dashboard/today');
   await page.route('**/api/v1/dashboard/today', (route) =>
-    route.fulfill({ status: 503, headers: { 'content-type': 'application/problem+json' }, body: JSON.stringify({ title: 'Service Unavailable', status: 503, detail: 'The database did not answer in time.', request_id: 'req-e2e-503' }) }),
+    route.fulfill({ status: 503, headers: { 'content-type': 'application/problem+json' }, body: JSON.stringify({ title: 'Service Unavailable', status: 503, detail: 'The database did not answer in time.', request_id: 'req-7c41d2-503' }) }),
   );
   await page.reload();
   await expect(page.getByRole('alert').first()).toContainText('The database did not answer in time.');
-  await expect(page.getByRole('alert').first()).toContainText('req-e2e-503');
+  await expect(page.getByRole('alert').first()).toContainText('req-7c41d2-503');
   await expect(page.getByRole('button', { name: 'Try again' }).first()).toBeVisible();
   await expectAccessible(page);
   await page.screenshot({ path: 'screenshots/morning-check-error-1440-light.png' });
