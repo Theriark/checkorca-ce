@@ -9,9 +9,14 @@ const FORBIDDEN = /\b(?:test|qa\b|crew|dev|demo|acceptance|seed|sim|sample|synth
 const ALLOWED: readonly RegExp[] = [
   // Parsers: the Test bench page, where a mail is run against the packs.
   /\btest bench\b/gi,
-  // Notifications: "Send a test" sends one test message to a channel.
-  /\b(?:send a|sending the|dismiss the|a) test\b/gi,
-  /\btest (?:delivered|failed|result)\b/gi,
+  // Notifications: "Send a test" sends one test message to a channel; these
+  // are its exact phrases in strings.ts (button, progress, outcome, lead).
+  /\bsend a test\b/gi,
+  /\bsending the test\b/gi,
+  /\btest (?:delivered|failed)\b/gi,
+  /\btest result of\b/gi,
+  /\bdismiss the test result\b/gi,
+  /\ba test goes out\b/gi,
 ];
 
 /** True when the text, minus the allowed phrases, holds a forbidden word. */

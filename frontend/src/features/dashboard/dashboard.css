@@ -33,6 +33,14 @@
   min-width: 0;
 }
 
+/* At phone width the stacked foot gives the sparkline box its 96 px basis as
+   height around a 36 px drawing; the box keeps its drawing's height instead. */
+@media (max-width: 479px) {
+  .co-dash__stat .co-stat__foot .co-sparkline-box {
+    flex: none;
+  }
+}
+
 .co-dash__coverage {
   display: flex;
   align-items: center;

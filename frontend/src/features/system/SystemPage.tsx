@@ -165,7 +165,7 @@ function BuildCard({ status }: { readonly status: SystemStatus }) {
         <div className="co-kv__item">
           <dt className="co-kv__label">{copy.python}</dt>
           <dd className="co-kv__value tabular" data-testid="system-python">
-            {status.python}
+            {status.python ? status.python : <span className="co-summary__muted">{copy.noRevision}</span>}
           </dd>
         </div>
         <div className="co-kv__item">

@@ -75,6 +75,12 @@ describe('strings', () => {
     expect(readsLikeTestContent('Seed data')).toBe(true);
     expect(readsLikeTestContent('Test client, synthetic.')).toBe(true);
     expect(readsLikeTestContent('Send a test')).toBe(false);
+    // The allowlist holds exact feature phrases only: a loose "a test" is caught.
+    expect(readsLikeTestContent('Add a test client')).toBe(true);
+    expect(readsLikeTestContent('This is a test inbox')).toBe(true);
+    for (const real of [copy.strings.channels.test, copy.strings.channels.testing, copy.strings.channels.testOk, copy.strings.channels.testFailed, copy.strings.channels.testResultFor, copy.strings.channels.testLead, copy.strings.channels.dismissTest, copy.strings.bench.title]) {
+      expect(readsLikeTestContent(real)).toBe(false);
+    }
     walk(copy, 'strings');
     expect(hits).toEqual([]);
   });

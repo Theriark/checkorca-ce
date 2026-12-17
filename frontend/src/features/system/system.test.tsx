@@ -57,6 +57,12 @@ describe('/system', () => {
     expect(python.previousElementSibling?.textContent).toBe(strings.system.python);
   });
 
+  it('shows Not set on the Build card when the server names no Python version', async () => {
+    stubFetch({ ...ME, 'GET /api/v1/system/status': { status: 200, body: makeStatus({ python: '' }) } });
+    renderApp('/system');
+    expect((await screen.findByTestId('system-python')).textContent).toBe(strings.system.noRevision);
+  });
+
   it('links the notification counts to the history: the failed count filtered on failed', async () => {
     const status = makeStatus({ queue: { pending_messages: 0, pending_notifications: 5, failed_notifications: 2 } });
     stubFetch({ ...ME, 'GET /api/v1/system/status': { status: 200, body: status } });
