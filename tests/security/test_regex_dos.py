@@ -7,12 +7,17 @@ Timing: the regex module counts CPU time of the process. The shipped-pack
 sweep runs on 32 KiB inputs with the full 50 ms per pattern, several times
 the cost a linear pattern has there, and checks the growth from 8 to 32 KiB,
 so a slower CI runner does not make it flaky while a backtracking pattern
-(quadratic or worse) still fails it. Mail and packs are synthetic.
+(quadratic or worse) still fails it. The built-in patterns are also held
+to a cost bound on full-size bodies, as a ratio to a baseline pattern timed
+on the same body, so the bound does not depend on the runner's speed. Mail
+and packs are synthetic.
 """
 
+import random
 import re
 import time
 from math import isqrt
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -21,7 +26,7 @@ import regex
 import yaml
 
 from app.db.models import AppUser
-from app.ingest.mime import MAX_TEXT
+from app.ingest.mime import MAX_DECODED_INPUT, MAX_TEXT
 from app.parsers.engine import (
     DEADLINE,
     REGEX_TIMEOUT,
@@ -29,6 +34,7 @@ from app.parsers.engine import (
     Parsed,
     ParseFailed,
     Unmatched,
+    mail_from_raw,
     parse,
 )
 from app.parsers.loader import builtin_packs, parse_pack
@@ -233,99 +239,273 @@ def test_every_shipped_pattern_stays_linear_on_adversarial_input(
     assert slow == []
 
 
-def top_level_alternatives(pattern: str) -> list[str]:
-    """The alternatives of pattern at depth 0 (escapes, groups and character
-    classes respected)."""
-    parts: list[str] = []
-    depth, in_class, start, index = 0, False, 0, 0
-    while index < len(pattern):
-        char = pattern[index]
-        if char == "\\":
-            index += 2
-            continue
-        if in_class:
-            in_class = char != "]"
-        elif char == "[":
-            in_class = True
-        elif char == "(":
-            depth += 1
-        elif char == ")":
-            depth -= 1
-        elif char == "|" and depth == 0:
-            parts.append(pattern[start:index])
-            start = index + 1
-        index += 1
-    parts.append(pattern[start:])
-    return parts
+# The cost of every built-in pattern against a baseline on the same body,
+# so the bound holds on a slow runner and a fast one alike (finding 3 of
+# docs/security-review.md). The baseline does one look-ahead per character
+# and finds nothing: about 19 ms of CPU on a full-size body on the reference
+# machine (VM-05), where the bound, 1.5, is about 28 ms against the 50 ms each
+# pattern gets. A subject is never longer than mime.MAX_DECODED_INPUT, so a
+# subject pattern runs on that much of the body and is measured against the
+# full-size baseline, like the share of a full search it is.
+BASELINE = regex.compile(r"(?s).(?=\x00)")
+COST_BOUND = 1.5
+FAILURE_WORDS = (
+    "fail failed failure failing fails unsuccessful abort aborted error errors "
+    "critical warn warning warnings partial partially degraded"
+).split()
+SUCCESS_WORDS = (
+    "success successful successfully succeeded succeed succeeds complete "
+    "completed completes finish finished ok done passed run started running"
+).split()
+NEGATION_WORDS = [
+    "not",
+    "never",
+    "cannot",
+    "unable to",
+    "no",
+    "without",
+    "zero",
+    "0",
+    "did",
+    "did not",
+    "knot",
+    "xnever",
+    "xunable to",
+]
+CONTRACTIONS = ["n't", "'t", "’t", "didn't", "didn’t", "wasn't", "wasn’t", "can't"]
+FILLERS = (
+    "be been yet fully completely entirely quite always actually properly "
+    "correctly recent"
+).split()
 
 
-LOOK_BEHIND = regex.compile(r"\(\?<[=!]")
-# The words a look-behind of the rule may need before a keyword.
-NEGATIONS = regex.compile(
-    r"(?i)\b(?:not|never|cannot|unable[ \t]+to|\w+n['’]t|no|without|zero|0|did)\b"
-)
+def cost_units() -> list[str]:
+    """Each word of the status rules and each letter alone, then every
+    negation followed by every filler (one and two of them) and by the first
+    letters of a keyword: the bodies on which a rule starts the most matches
+    it cannot finish."""
+    singles = [*FAILURE_WORDS, *SUCCESS_WORDS, *NEGATION_WORDS, *CONTRACTIONS]
+    letters = list("abcdefghijklmnopqrstuvwxyz")
+    units = [f"{word} " for word in [*singles, *FILLERS, *letters]]
+    for negation in [*NEGATION_WORDS, *CONTRACTIONS]:
+        units += [f"{negation} {filler} " for filler in FILLERS]
+        units += [f"{negation} be {filler} " for filler in ("be", "fully", "yet")]
+        units += [f"{negation} c ", f"{negation} co ", f"{negation} s "]
+    for failure in ("failed", "errors", "warning", "degraded"):
+        units += [f"no {failure} ", f"0 {failure} ", f"without {failure} "]
+        units += [f"{failure}: 0 "]
+    for success in ("successfully", "succeeded", "completed"):
+        units += [f"{filler} {success} " for filler in ("be", "been", "fully")]
+        units += [f"no {success} ", f"knot {success} "]
+    return list(dict.fromkeys(units))
 
 
-def look_behinds_run(pattern: regex.Pattern[str], body: str) -> int:
-    """How many look-behinds the pattern evaluates on body, counted without a
-    clock: each alternative that matches its words first and looks behind
-    them after evaluates its look-behind once per match of those words (its
-    trigger, the part before the look-behind), whether a negation is there or
-    not. Alternatives without a look-behind count nothing."""
-    flags, _, rest = pattern.pattern.partition(")")
-    assert flags.startswith("(?")
-    total = 0
-    for alternative in top_level_alternatives(rest):
-        found = LOOK_BEHIND.search(alternative)
-        if found is None:
-            continue
-        trigger = regex.compile(f"{flags})" + alternative[: found.start()])
-        total += sum(1 for _ in trigger.finditer(body))
-    return total
+COST_UNITS = cost_units()
 
 
-def test_the_look_behind_count_follows_the_words_of_the_body() -> None:
-    """The counter itself: a body without the rule's words runs no
-    look-behind, each success word runs those of its alternatives."""
-    rule = body_keyword_rule()
-    assert look_behinds_run(rule, run("backup ", 4096)) == 0
-    assert look_behinds_run(rule, "the copy was not completed") == 1
-    assert look_behinds_run(rule, "finished successfully") == 3
+def scoped_patterns() -> list[tuple[str, regex.Pattern[str], bool]]:
+    """Every pattern of every built-in pack, read from the packs, and whether
+    it reads a header (at most MAX_DECODED_INPUT characters)."""
+    found: list[tuple[str, regex.Pattern[str], bool]] = []
+    for pack in BUILTIN:
+        for condition in (*pack.match_all, *pack.match_any):
+            found.append(
+                (
+                    f"{pack.id}{condition.path}",
+                    condition.pattern,
+                    condition.where in HEADERS,
+                )
+            )
+        if pack.split is not None:
+            found.append((f"{pack.id}/split", pack.split, False))
+        for extractor in (*pack.fields, *pack.details):
+            if extractor.pattern is not None:
+                found.append(
+                    (
+                        f"{pack.id}{extractor.path}",
+                        extractor.pattern,
+                        extractor.where in HEADERS,
+                    )
+                )
+        for rule in pack.status_rules:
+            found.append((f"{pack.id}{rule.path}", rule.pattern, rule.where in HEADERS))
+    return found
 
 
-def body_keyword_rule() -> regex.Pattern[str]:
+HEADERS = {"subject", "from", "to"}
+SCOPED = scoped_patterns()
+
+
+def cpu_ms(pattern: regex.Pattern[str], text: str) -> float:
+    """CPU milliseconds of one search (the clock of the regex timeout); a
+    search past a second counts as infinite."""
+    started = time.process_time()
+    try:
+        pattern.search(text, concurrent=True, timeout=1.0)
+    except TimeoutError:
+        return float("inf")
+    return (time.process_time() - started) * 1000
+
+
+def best_ratio(pattern: regex.Pattern[str], text: str, body: str) -> float:
+    """Best of 5 of the pattern on text over best of 5 of the baseline on
+    body, measured in turns so a busy moment touches both alike."""
+    mine, base = float("inf"), float("inf")
+    for _ in range(5):
+        base = min(base, cpu_ms(BASELINE, body))
+        mine = min(mine, cpu_ms(pattern, text))
+    return mine / base
+
+
+def test_the_cost_bodies_hold_every_negation_and_filler() -> None:
+    assert len(BUILTIN) >= 8 and len(SCOPED) > 150
     generic = next(pack for pack in BUILTIN if pack.id == "generic-keywords")
-    return next(
-        rule.pattern
-        for rule in generic.status_rules
-        if rule.path == "/status_rules/8/regex"
+    assert len(generic.status_rules) >= 20
+    for unit in ("not be ", "cannot yet ", "n't fully ", "didn't be be ", "no failed "):
+        assert unit in COST_UNITS
+    assert len(run("not be ", MAX_TEXT)) == MAX_TEXT
+
+
+def test_a_subject_is_never_longer_than_the_decoded_input_cap() -> None:
+    raw = (
+        b"From: a@example.com\r\nSubject: " + b"backup " * 50_000 + b"\r\n\r\nbody\r\n"
     )
+    assert len(mail_from_raw(raw).subject) <= MAX_DECODED_INPUT
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "C11-S finding 3: generic-keywords /status_rules/8 runs a look-behind "
-        "per success word, about 2.4 times its 50 ms on a 256 KiB body of them"
-    ),
+@pytest.mark.parametrize("unit", COST_UNITS)
+def test_every_builtin_pattern_costs_at_most_the_bound_on_a_full_size_body(
+    unit: str,
+) -> None:
+    """Finding 3: on a full-size body (MAX_TEXT) of one word or one negation
+    and filler repeated, no pattern of any built-in pack costs more than
+    COST_BOUND times the baseline. Up to generic-keywords version 5 the
+    negated-success rule cost 3 to 4 times the baseline on bodies such as
+    'not ' and "didn't " (60 to 75 ms on VM-05, past the 50 ms timeout)."""
+    body = run(unit, MAX_TEXT)
+    head = body[:MAX_DECODED_INPUT]
+    base = min(cpu_ms(BASELINE, body) for _ in range(3))
+    slow = []
+    for where, pattern, header in SCOPED:
+        text = head if header else body
+        if cpu_ms(pattern, text) <= COST_BOUND * base / 2:
+            continue
+        ratio = best_ratio(pattern, text, body)
+        if ratio > COST_BOUND:
+            slow.append((where, round(ratio, 2)))
+    assert slow == []
+
+
+@pytest.mark.parametrize(
+    ("body", "status", "span"),
+    [
+        ("the copy was not completed", "failed", "completed"),
+        ("The backup could not be fully completed.", "failed", "completed"),
+        ("Backup wasn’t finished", "failed", "finished"),
+        ("there was no recent successful backup", "failed", "successful"),
+        ("the job did not run", "failed", "run"),
+        ("the job didn't run", "failed", "run"),
+        ("The copy cannot yet be completed", "failed", "completed"),
+        ("unable to complete the copy", "failed", "complete"),
+        ("the copy never finished", "failed", "finished"),
+        ("finished successfully", "success", "finished successfully"),
+        ("it should be successful next time", "unknown", None),
+        ("not a word about it; completed", "unknown", None),
+        ("the casino success", "unknown", None),
+        ("knot completed", "unknown", None),
+    ],
 )
-def test_the_body_keyword_rule_looks_behind_only_after_a_negation() -> None:
-    """Finding 3, counted instead of timed. The rule's success alternatives
-    match the keyword first and then look behind it for a negation, so every
-    success word costs a variable-length look-behind, negation or not. On a
-    full-size body (MAX_TEXT) of 'successfully' that is 40,330 look-behinds;
-    measured at about 3 microseconds each, about 120 ms of CPU against the 50
-    ms each pattern gets, and the mail fails as a timeout. The count does not
-    depend on the runner's speed, so this test cannot pass by a faster CPU.
+def test_a_negated_success_word_fails_the_mail_on_the_word_itself(
+    body: str, status: str, span: str | None
+) -> None:
+    """The negation rules fail the same mail as generic-keywords 4 did, and
+    the span the UI highlights covers only the keyword."""
+    outcome = parse(BUILTIN, mail(body, subject="Nightly backup"))
+    assert isinstance(outcome, Parsed) and outcome.pack_id == "generic-keywords"
+    (result,) = outcome.results
+    assert result.status == status
+    found = [s for s in result.spans if s.field == "status"]
+    assert [body[s.start : s.end] for s in found] == ([span] if span else [])
 
-    The fix the review names (docs/security-review.md, finding 3) matches the
-    negation first and the keyword after it: then a look-behind, if any, runs
-    only where a negation is, the count below is at most the number of
-    negations in the body (none here), this test passes, xfail_strict turns
-    that into a failure, and the fix task removes the xfail mark and its
-    ALLOWED_XFAILS entry (.github/scripts/no_skips.py) together. A different
-    fix must make this property hold, or change this test with the review."""
-    body = run("successfully ", MAX_TEXT)
-    negations = sum(1 for _ in NEGATIONS.finditer(body))
-    assert negations == 0
-    assert look_behinds_run(body_keyword_rule(), body) <= negations
+
+# generic-keywords version 4, the last version with one combined rule per
+# status and scope: its statuses are the reference.
+V4 = parse_pack(
+    (Path(__file__).parent / "data" / "generic-keywords-v4.yaml").read_text("utf-8")
+)
+FUZZ_WORDS = [
+    *FAILURE_WORDS,
+    *SUCCESS_WORDS,
+    *NEGATION_WORDS,
+    *CONTRACTIONS,
+    *FILLERS,
+    "casino",
+    "the",
+    "x",
+    "backup",
+    "Errors:",
+    "Error:",
+    "none",
+    "no.",
+    ",",
+    ";",
+    ":",
+    "=",
+    "(",
+    ")",
+    "Errors: 0",
+    "Status: ok",
+    "Result: failed",
+]
+
+
+def fuzz_mail(rnd: random.Random) -> Mail:
+    words = [rnd.choice(FUZZ_WORDS) for _ in range(rnd.randint(1, 14))]
+    gaps = [rnd.choice([" ", " ", " ", "  ", "\t", "\n", ""]) for _ in words]
+    subject = " ".join(rnd.choice(FUZZ_WORDS) for _ in range(rnd.randint(0, 6)))
+    body = "".join(word + gap for word, gap in zip(words, gaps, strict=True))
+    return mail(body, subject=f"Nightly backup {subject}")
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_split_rules_give_the_statuses_of_version_4(seed: int) -> None:
+    """Statuses are those of version 4 on every mail. The status span is too,
+    except where version 4 found several failures in one text: a rule per
+    negation then marks the first failure its rule finds, which version 4
+    also matches there, but later in the text than the leftmost one it
+    marked."""
+    rnd = random.Random(seed)
+    generic = next(pack for pack in BUILTIN if pack.id == "generic-keywords")
+    moved = 0
+    for _ in range(2500):
+        sent = fuzz_mail(rnd)
+        before = parse([V4], sent)
+        after = parse([generic], sent)
+        assert isinstance(before, Parsed) and isinstance(after, Parsed)
+        (old,), (new,) = before.results, after.results
+        assert new.status == old.status, sent
+        old_span = [s for s in old.spans if s.field == "status"]
+        new_span = [s for s in new.spans if s.field == "status"]
+        if new_span == old_span:
+            continue
+        moved += 1
+        (was,), (now,) = old_span, new_span
+        text = sent.subject if now.source == "subject" else sent.body
+        where = "subject" if now.source == "subject" else "record"
+        same = [
+            r for r in V4.status_rules if r.status == new.status and r.where == where
+        ]
+        keyword_rule = same[0] if where == "subject" else same[-1]
+        again = keyword_rule.pattern.match(text, now.start)
+        assert new.status == "failed" and was.source == now.source, sent
+        assert was.start < now.start and again and again.end() == now.end, sent
+    assert moved < 100
+
+
+def test_a_full_size_body_of_success_words_parses_in_time() -> None:
+    """The mail of finding 3 now gives a result instead of a timeout."""
+    outcome = parse(
+        BUILTIN, mail(run("successfully ", MAX_TEXT), subject="Nightly backup")
+    )
+    assert isinstance(outcome, Parsed), outcome
+    assert outcome.pack_id == "generic-keywords"

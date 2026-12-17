@@ -54,6 +54,8 @@ When the alerts already land in a mailbox (a shared `backups@` mailbox, say), ad
 
 Use a mailbox account that can read only what Checkorca needs. TLS on port 993 checks the server's certificate; plain IMAP (TLS off) sends the password unencrypted and is meant only for a server on your own network.
 
+The host may be a name, a public address or one of your own network; a link-local or cloud metadata address (such as `169.254.169.254`) is refused, and so is a name that resolves to one ([security.md](security.md#the-imap-host-of-an-inbox)).
+
 **Microsoft 365 and Exchange Online:** Microsoft has turned off password sign-in (basic authentication) for IMAP in Exchange Online, and IMAP there needs OAuth 2.0. The Community Edition does not have OAuth sign-in for IMAP. With Microsoft 365, use an Exchange mail flow rule or an Outlook rule that forwards the alerts to an SMTP inbox address (way 1) or to a forwarder (way 3). Google Workspace and Gmail accounts behave the same way where password sign-in for IMAP is off: forward instead.
 
 ## 3. A forwarder through the ingest URL

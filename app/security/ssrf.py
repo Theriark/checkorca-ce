@@ -30,6 +30,11 @@ the query of the URL (they may hold a webhook secret).
 
 The SMTP relay of an e-mail channel is not checked here: an MSP often sends
 through an internal relay, and only an admin can set it (docs/security.md).
+The IMAP host of an inbox is held to the never set only (C11-S finding 1):
+the inbox schema refuses a literal address of it, and the poller refuses a
+host that resolves to one and connects to the addresses it checked
+(app/ingest/imap.py). Private addresses stay allowed there: an MSP's own
+mail server.
 """
 
 import asyncio
@@ -71,6 +76,10 @@ ADVICE: Final = (
 NEVER: Final = (
     "Link-local and metadata addresses are never called, whatever "
     "OUTBOUND_ALLOWED_HOSTS and ALLOW_PRIVATE_TARGETS say."
+)
+IMAP_NEVER: Final = (
+    "An IMAP inbox never connects to a link-local or metadata address; use "
+    "the name or address of the mail server."
 )
 
 type IpAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
@@ -195,6 +204,29 @@ def parse_address(value: str) -> IpAddress | None:
     if isinstance(address, ipaddress.IPv6Address) and address.scope_id:
         return ipaddress.IPv6Address(int(address))
     return address
+
+
+def host_literal(host: str) -> IpAddress | None:
+    """The address host names without DNS: an IP address, or an IPv4 address
+    in a numeric spelling the system resolver accepts (2130706433,
+    0x7f000001, 0177.0.0.1, 127.1); None when host is a name."""
+    address = parse_address(host)
+    if address is not None or not host.isascii() or not host.isprintable():
+        return address
+    try:
+        return ipaddress.IPv4Address(socket.inet_aton(host))
+    except OSError:
+        return None
+
+
+def never_refusal(host: str, address: IpAddress, advice: str) -> str | None:
+    """The sentence that refuses address for host when the address is in the
+    never set, or None. host is the name or the spelling that was given."""
+    if not is_never(address):
+        return None
+    reason = refusal(address) or "a link-local address"
+    literal = address if parse_address(host) == address else None
+    return refused_text(host, literal, address, reason, advice)
 
 
 async def check_target(

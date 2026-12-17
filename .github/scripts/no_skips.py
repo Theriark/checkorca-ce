@@ -22,14 +22,8 @@ from pathlib import Path
 # parametrization of an allowed function is allowed.
 ALLOWED_XFAILS = frozenset(
     {
-        # C11-S finding 1 (Low, Integration): the IMAP host and the SSRF never set.
-        "tests.security.test_ssrf_outbound"
-        "::test_an_imap_inbox_never_names_a_link_local_or_metadata_host",
         # C11-S finding 2 (Low, Backend): the last four characters of an IMAP password.
         "tests.security.test_secret_canary::test_no_part_of_an_imap_password_is_shown",
-        # C11-S finding 3 (Low, Integration): generic-keywords /status_rules/8.
-        "tests.security.test_regex_dos"
-        "::test_the_body_keyword_rule_looks_behind_only_after_a_negation",
     }
 )
 XFAIL_TYPE = "pytest.xfail"

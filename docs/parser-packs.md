@@ -15,7 +15,7 @@ The worker writes the built-in packs into the `parser_pack` table on its next ti
 | `acronis-cp-cloud` | Acronis Cyber Protect Cloud | 2 | unverified | backup alert per workload, and the daily recap (a digest, split per workload) | the workload | <https://www.acronis.com/en-us/support/documentation/CyberProtectionService/> |
 | `nable-cove` | N-able Cove Data Protection | 2 | unverified | session report per device, and the daily summary (a digest, split per device) | the device | <https://documentation.n-able.com/covedp/userguide/documentation/Content/home.htm> |
 | `msp360` | MSP360 Backup (formerly CloudBerry) | 2 | unverified | backup plan notification, one per plan run | the plan | <https://help.msp360.com/> |
-| `generic-keywords` | Generic | 4 | unverified | any backup or job alert no other pack claims | the subject | (none: keywords) |
+| `generic-keywords` | Generic | 6 | unverified | any backup or job alert no other pack claims | the subject | (none: keywords) |
 
 **unverified** means the pack was written from the vendor's public documentation and tested against fixtures written from that documentation (`origin: public-documentation`); no real mail of that vendor has been checked yet. **verified** means it was checked against permitted, redacted real mails of at least 3 result classes (the loader refuses `verified` without `docs_url` and fixtures of 3 classes). The documentation links are the vendor entry points each pack follows; a maintainer opens them again when the pack is verified. No pack is verified yet: wording that differs from the documentation (a localised DSM, a customised subject template, a newer product version) can leave a mail to `generic-keywords` or to Unmatched, never to a wrong success.
 
