@@ -10,7 +10,7 @@ const SAMPLE = [
   'Date: Fri, 20 Nov 2026 02:14:00 +0000',
   'Message-ID: <bench-e2e-0001@example.com>',
   '',
-  'Synthetic sample for the test bench.',
+  'Sample mail for the test bench.',
   'Job: Nightly file backup',
   'Client: Blue Fern Studio (fictional)',
   'Status: Failed',
@@ -55,7 +55,7 @@ for (const scheme of SCHEMES) {
       const generic = table.locator('tbody tr').filter({ hasText: 'generic-keywords' });
       await expect(generic).toContainText('Generic');
       await expect(generic).toContainText('Built-in');
-      await expect(generic).toContainText('Unverified-synthetic');
+      await expect(generic).toContainText('Unverified');
       await expect(generic.locator('.co-badge svg')).toHaveCount(1);
       await expect(generic.getByRole('switch', { name: 'Enabled: generic-keywords' })).toBeChecked();
       const acme = table.locator('tbody tr').filter({ hasText: 'acme-backup' });

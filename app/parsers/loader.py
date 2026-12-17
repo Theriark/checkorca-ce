@@ -19,6 +19,11 @@ a field gives regex or literal, a literal is plain text that a result keeps as
 it is, a time format reads back what it writes, fixture names are unique and a
 verified pack has fixtures of at least VERIFIED_CLASSES classes.
 
+Status and fixture origin names of earlier builds (unverified-synthetic,
+synthetic) are read as the current ones (unverified, public-documentation)
+before the schema check; upgrade_text gives a pack's text with the current
+names, which is what a save stores.
+
 Every problem is a PackIssue: a JSON Pointer path into the pack ("" for the
 whole document) and a message. C5-B returns them from the API and C5-F shows
 them beside the editor.
@@ -26,6 +31,7 @@ them beside the editor.
 
 import functools
 import json
+import logging
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -39,6 +45,8 @@ from jsonschema import Draft202012Validator
 from app.ingest.results import RESULT_STATUSES, ParsedResult
 from app.parsers.model import (
     FIELDS,
+    LEGACY_ORIGINS,
+    LEGACY_STATUSES,
     TIME_FIELDS,
     Condition,
     Extractor,
@@ -67,6 +75,8 @@ _SAMPLE_TIME: Final = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 PACKS_DIR: Final = Path(__file__).parent / "packs"
 FIXTURES_DIR: Final = PACKS_DIR / "fixtures"
 SCHEMA_PATH: Final = Path(__file__).parent / "schema" / "pack.schema.json"
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,6 +207,103 @@ def read_yaml(text: str) -> object:
         # ReaderError (a character YAML does not allow) and ValueError (an
         # integer of more than 4,300 digits) carry no position worth showing.
         raise PackInvalid([PackIssue("", "the text is not valid YAML")]) from None
+
+
+# The top-level status line and a fixture's origin with an earlier name, in
+# block or flow style, plain or quoted, before a comment or the line end.
+_LEGACY_STATUS_LINE: Final = regex.compile(
+    r"(?m)^(status:[ \t]*)(['\"]?)unverified-synthetic\2(?=[ \t]*(?:#.*)?$)"
+)
+_LEGACY_ORIGIN: Final = regex.compile(
+    r"(\borigin:[ \t]*)(['\"]?)synthetic\2(?=[ \t]*(?:[,}#]|$))", regex.MULTILINE
+)
+
+# A pack id as pack.schema.json allows it, the only id that is logged.
+_LOGGED_ID: Final = regex.compile(r"[a-z0-9][a-z0-9._-]{0,99}")
+
+
+def upgrade_document(document: object) -> object:
+    """The document with the status and fixture origin names of earlier
+    builds replaced by the current ones; anything else as it is."""
+    if not isinstance(document, dict):
+        return document
+    upgraded = dict(document)
+    status = upgraded.get("status")
+    if isinstance(status, str) and status in LEGACY_STATUSES:
+        upgraded["status"] = LEGACY_STATUSES[status]
+    fixtures = upgraded.get("fixtures")
+    if isinstance(fixtures, list):
+        items: list[object] = []
+        for item in fixtures:
+            origin = item.get("origin") if isinstance(item, dict) else None
+            if isinstance(origin, str) and origin in LEGACY_ORIGINS:
+                item = {**item, "origin": LEGACY_ORIGINS[origin]}
+            items.append(item)
+        upgraded["fixtures"] = items
+    return upgraded
+
+
+def upgrade_text(text: str) -> str:
+    """The Pack YAML text with the current status and origin names. The
+    lines are rewritten in place (comments and layout kept); a text where that
+    does not give the upgraded document is written out again as plain YAML.
+    The text must be valid YAML (PackInvalid otherwise)."""
+    document = read_yaml(text)
+    upgraded = upgrade_document(document)
+    if upgraded == document:
+        return text
+    rewritten = _LEGACY_STATUS_LINE.sub(r"\1\2unverified\2", text)
+    rewritten = _LEGACY_ORIGIN.sub(r"\1\2public-documentation\2", rewritten)
+    try:
+        if read_yaml(rewritten) == upgraded:
+            return rewritten
+        reason = "reads differently"
+    except PackInvalid:
+        reason = "not readable"
+    _log_plain_rewrite(document, upgraded, reason)
+    return yaml.safe_dump(upgraded, sort_keys=False, allow_unicode=True)
+
+
+def _renamed(document: object, upgraded: object) -> list[tuple[str, str]]:
+    """The field and JSON Pointer of each name upgrade_document changed."""
+    if not isinstance(document, dict) or not isinstance(upgraded, dict):
+        return []
+    changed: list[tuple[str, str]] = []
+    if document.get("status") != upgraded.get("status"):
+        changed.append(("status", _pointer(["status"])))
+    before, after = document.get("fixtures"), upgraded.get("fixtures")
+    if isinstance(before, list) and isinstance(after, list):
+        changed += [
+            ("origin", _pointer(["fixtures", index, "origin"]))
+            for index, (old, new) in enumerate(zip(before, after, strict=True))
+            if old != new
+        ]
+    return changed
+
+
+def _log_plain_rewrite(document: object, upgraded: object, reason: str) -> None:
+    """Log that the line rewrite was dropped for plain YAML (comments lost):
+    the pack id, the renamed fields and their JSON Pointers and why, never
+    a value or the YAML text (app/logging.py)."""
+    pack_id = upgraded.get("id") if isinstance(upgraded, dict) else None
+    if not isinstance(pack_id, str) or not _LOGGED_ID.fullmatch(pack_id):
+        pack_id = None  # not a pack id the schema allows: maybe content
+    changed = _renamed(document, upgraded)
+    fields = sorted({field for field, _ in changed})
+    paths = [path for _, path in changed]
+    logger.debug(
+        "pack names rewritten as plain YAML: pack %s, fields %s at %s (%s)",
+        pack_id,
+        ", ".join(fields),
+        ", ".join(paths),
+        reason,
+        extra={
+            "pack_id": pack_id,
+            "fields": fields,
+            "paths": paths,
+            "reason": reason,
+        },
+    )
 
 
 @functools.cache
@@ -366,7 +473,7 @@ class _Compiler:
 
 def parse_pack(text: str) -> Pack:
     """The compiled pack of a Pack YAML text. Raises PackInvalid."""
-    document = read_yaml(text)
+    document = upgrade_document(read_yaml(text))
     issues = schema_issues(document)
     if issues:
         raise PackInvalid(issues)

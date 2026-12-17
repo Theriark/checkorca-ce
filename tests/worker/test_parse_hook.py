@@ -139,7 +139,7 @@ async def save_pack(engine: AsyncEngine, clock: FakeClock, **document: Any) -> N
             "id": "example-tool",
             "version": 1,
             "vendor": "Example Tool",
-            "status": "unverified-synthetic",
+            "status": "unverified",
             "match": {"all": [{"from": r"@example\.org$"}]},
             "status_rules": [{"status": "failed", "regex": "(?i)failed"}],
         }
@@ -474,7 +474,7 @@ async def test_disabled_and_broken_packs_parse_nothing(
                 id="broken-tool",
                 version=1,
                 vendor="Example Tool",
-                status="unverified-synthetic",
+                status="unverified",
                 source="custom",
                 yaml="id: [",
                 enabled=True,
@@ -528,7 +528,7 @@ def write_pack(folder: Path, pack_id: str, version: int = 1) -> None:
         "id": pack_id,
         "version": version,
         "vendor": "Example Tool",
-        "status": "unverified-synthetic",
+        "status": "unverified",
         "match": {"all": [{"from": r"@example\.com$"}]},
         "status_rules": [{"status": "success", "regex": "(?i)success"}],
     }

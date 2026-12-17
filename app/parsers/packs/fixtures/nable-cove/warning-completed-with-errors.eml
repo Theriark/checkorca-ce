@@ -8,7 +8,7 @@ Content-Type: text/plain; charset=utf-8
 Content-Transfer-Encoding: quoted-printable
 
 Cove Data Protection session report
-(Synthetic fixture written from public documentation; not a real mail.)
+(Sample mail written from the vendor's public documentation.)
 
 Device: WS-ACCT-03
 Customer: Fictional Law Office
@@ -20,5 +20,4 @@ Duration: 00:18:42
 Selected size: 88.0 GB
 Processed size: 1.2 GB
 Errors: 3
-Last error: Access is denied to C:\Users\Public\Locked\ledger.db (synthe=
-tic)
+Last error: Access is denied to C:\Users\Public\Locked\ledger.db

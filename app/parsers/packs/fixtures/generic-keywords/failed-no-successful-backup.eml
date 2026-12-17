@@ -6,7 +6,7 @@ Message-ID: <gk-failed-no-successful@example.com>
 MIME-Version: 1.0
 Content-Type: text/plain; charset=utf-8
 
-Synthetic fixture.
+Sample mail.
 Client: Fictional Dental Clinic
 Host: FS-01
 There was no successful backup in the last 3 days.

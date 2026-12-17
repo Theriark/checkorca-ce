@@ -8980,7 +8980,7 @@
             "type": "string",
             "enum": [
               "verified",
-              "unverified-synthetic"
+              "unverified"
             ],
             "title": "Status"
           },
@@ -9043,7 +9043,7 @@
             "type": "string",
             "enum": [
               "verified",
-              "unverified-synthetic"
+              "unverified"
             ],
             "title": "Status"
           },

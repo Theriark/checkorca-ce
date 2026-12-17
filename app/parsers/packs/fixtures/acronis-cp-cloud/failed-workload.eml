@@ -7,7 +7,7 @@ MIME-Version: 1.0
 Content-Type: text/html; charset=utf-8
 
 <html><body>
-<!-- Synthetic fixture written from public documentation; not a real mail. -->
+<!-- Sample mail written from the vendor's public documentation. -->
 <h2>Backup failed</h2>
 <table>
 <tr><td>Customer:</td><td>Fictional Dental Clinic</td></tr>
@@ -16,7 +16,7 @@ Content-Type: text/html; charset=utf-8
 <tr><td>Status:</td><td>Failed</td></tr>
 <tr><td>Started:</td><td>Nov 24, 2026, 11:00:03 PM</td></tr>
 <tr><td>Finished:</td><td>Nov 24, 2026, 11:04:31 PM</td></tr>
-<tr><td>Error:</td><td>The cloud storage quota of the customer has been exceeded (synthetic)</td></tr>
+<tr><td>Error:</td><td>The cloud storage quota of the customer has been exceeded</td></tr>
 </table>
-<div>Acronis Cyber Protect Cloud (synthetic fixture for Checkorca-CE)</div>
+<div>Acronis Cyber Protect Cloud (sample mail for Checkorca-CE)</div>
 </body></html>

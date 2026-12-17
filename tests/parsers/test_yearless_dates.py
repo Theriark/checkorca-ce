@@ -29,7 +29,7 @@ def user_pack_text(time_format: str = DAY_MONTH) -> str:
         "id": "example-tool",
         "version": 1,
         "vendor": "Example Tool",
-        "status": "unverified-synthetic",
+        "status": "unverified",
         "match": {"all": [{"from": r"@example\.com"}]},
         "extract": {
             "started_at": {"regex": "Started: (?P<at>[^\\n]+)", "format": time_format}

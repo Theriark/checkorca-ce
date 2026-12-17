@@ -11,7 +11,7 @@
       "duration": "0:39:47",
       "processed": "96.5 GB",
       "transferred": "6.9 GB",
-      "issue": "Warning: Restore point is older than the copy interval (synthetic)"
+      "issue": "Warning: Restore point is older than the copy interval"
     }
   }
 ]

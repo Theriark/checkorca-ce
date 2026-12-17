@@ -75,15 +75,15 @@ def test_ce_ships_no_datto_and_no_veeam_m365_pack() -> None:
 
 
 @pytest.mark.parametrize("pack", VENDOR_PACKS, ids=lambda pack: pack.id)
-def test_a_vendor_pack_is_unverified_synthetic_with_its_docs(pack: Pack) -> None:
-    assert pack.status == "unverified-synthetic"
+def test_a_vendor_pack_is_unverified_with_its_docs(pack: Pack) -> None:
+    assert pack.status == "unverified"
     assert pack.docs_url is not None and pack.docs_url.startswith("https://")
     assert pack.version >= 1 and pack.vendor
     # Two or more conditions, so it outscores generic-keywords (one).
     assert len(pack.match_all) + len(pack.match_any) >= 2
     kinds = {ref.kind for ref in pack.fixtures}
     assert {"success", "warning", "failed"} <= kinds
-    assert {ref.origin for ref in pack.fixtures} == {"synthetic"}
+    assert {ref.origin for ref in pack.fixtures} == {"public-documentation"}
 
 
 @pytest.mark.parametrize("fixture", VENDOR_FIXTURES, ids=fixture_id)

@@ -53,7 +53,7 @@ def test_migrate_upgrades_the_database_to_head() -> None:
     scripts = ScriptDirectory.from_config(cli.alembic_config(load_settings()))
     assert cli.main(["migrate"]) == 0
     head = scripts.get_current_head()
-    assert asyncio.run(current_revision()) == head == "c11_seed_marker"
+    assert asyncio.run(current_revision()) == head == "c12_pack_values"
     # A second run finds nothing to do.
     assert cli.main(["migrate"]) == 0
 

@@ -8,7 +8,7 @@
     "run_id": null,
     "details": {
       "plan": "SQL nightly",
-      "issue": "The cloud storage quota of the customer has been exceeded (synthetic)"
+      "issue": "The cloud storage quota of the customer has been exceeded"
     }
   }
 ]

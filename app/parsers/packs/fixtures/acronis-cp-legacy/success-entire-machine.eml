@@ -7,7 +7,7 @@ MIME-Version: 1.0
 Content-Type: text/html; charset=utf-8
 
 <html><body>
-<!-- Synthetic fixture written from public documentation; not a real mail. -->
+<!-- Sample mail written from the vendor's public documentation. -->
 <h2>Backup succeeded</h2>
 <table>
 <tr><td>Device:</td><td>SRV-FILES-01</td></tr>
@@ -19,5 +19,5 @@ Content-Type: text/html; charset=utf-8
 <tr><td>Backed up:</td><td>64.2 GB</td></tr>
 <tr><td>Management server:</td><td>ams.example.test</td></tr>
 </table>
-<div>Acronis Cyber Protect 16 (synthetic fixture for Checkorca-CE)</div>
+<div>Acronis Cyber Protect 16 (sample mail for Checkorca-CE)</div>
 </body></html>

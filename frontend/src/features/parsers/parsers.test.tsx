@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe('/parsers', () => {
-  it('shows a loading table, then the packs with vendor, version, source, the Unverified-synthetic badge (icon and word) and the enabled switch', async () => {
+  it('shows a loading table, then the packs with vendor, version, source, the Unverified badge (icon and word) and the enabled switch', async () => {
     const user = userEvent.setup();
     let disabled = 0;
     const { calls } = stubFetch({
@@ -46,9 +46,9 @@ describe('/parsers', () => {
     expect(within(builtin).getByText('Generic')).toBeTruthy();
     expect(within(builtin).getByText('3')).toBeTruthy();
     expect(within(builtin).getByText(strings.parsers.source.builtin)).toBeTruthy();
-    const badge = within(builtin).getByText(strings.parsers.status['unverified-synthetic']).closest('.co-badge') as HTMLElement;
+    const badge = within(builtin).getByText(strings.parsers.status.unverified).closest('.co-badge') as HTMLElement;
     expect(badge.querySelector('svg')).toBeTruthy();
-    expect(badge.getAttribute('data-status')).toBe('unverified-synthetic');
+    expect(badge.getAttribute('data-status')).toBe('unverified');
     const custom = within(table).getByText('acme-backup').closest('tr') as HTMLElement;
     expect(within(custom).getByText(strings.parsers.source.custom)).toBeTruthy();
     expect((within(custom).getByRole('switch', { name: 'Enabled: acme-backup' }) as HTMLInputElement).checked).toBe(false);
@@ -187,7 +187,7 @@ describe('/parsers/packs/:id', () => {
     const summary = screen.getByRole('heading', { level: 2, name: strings.clients.detail.summary }).closest('section') as HTMLElement;
     expect(within(summary).getByText('Generic')).toBeTruthy();
     expect(within(summary).getByText(strings.parsers.source.builtin)).toBeTruthy();
-    expect(within(summary).getByText(strings.parsers.statusHint['unverified-synthetic'])).toBeTruthy();
+    expect(within(summary).getByText(strings.parsers.statusHint.unverified)).toBeTruthy();
     // The editor is CodeMirror, bundled: a content element with the label, not editable.
     const editor = screen.getByTestId('yaml-editor');
     await waitFor(() => expect(editor.querySelector('.cm-content')).toBeTruthy());

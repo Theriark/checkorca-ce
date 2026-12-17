@@ -1,4 +1,4 @@
-"""Synthetic alert mails for the demo data (app/seed/demo.py).
+"""Fictional alert mails for the demo data (app/seed/demo.py).
 
 One template per CE parser pack, in the shape of that pack's own fixtures
 (app/parsers/packs/fixtures; legal R-11: example.com and .test addresses,

@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -465,3 +466,33 @@ class HttpCapture:
                 writer.close()
             except OSError:
                 pass
+
+
+# Words that give test or demo data away (operator rule, 11 Dec): none may
+# appear anywhere a user or admin sees the seeded data or a shipped pack.
+# "example" is allowed only as the reserved domain (legal R-11), never as a
+# word.
+GIVEAWAY = re.compile(
+    r"\b(tests?|testing|qa|crew|dev|demo|acceptance|seed|seeded|sim|simulated|"
+    r"samples?|synthetic|fake|dummy)\b|\bexample\b(?!\.(?:com|net|org|test)\b)",
+    re.IGNORECASE,
+)
+
+
+def giveaways(where: str, value: object) -> list[str]:
+    """Each match of GIVEAWAY in value (a text, or the texts in a list or
+    object), named by where it was found."""
+    if isinstance(value, str):
+        return [
+            f"{where}: {m.group(0)!r} in {value[:80]!r}"
+            for m in GIVEAWAY.finditer(value)
+        ]
+    if isinstance(value, dict):
+        return [
+            hit
+            for key, item in value.items()
+            for hit in giveaways(f"{where}.{key}", item)
+        ]
+    if isinstance(value, list | tuple):
+        return [hit for item in value for hit in giveaways(where, item)]
+    return []

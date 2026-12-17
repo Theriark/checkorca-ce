@@ -8,7 +8,7 @@ Content-Type: text/html; charset=utf-8
 Content-Transfer-Encoding: quoted-printable
 
 <html><body>
-<!-- Synthetic fixture written from public documentation; not a real mail. -->
+<!-- Sample mail written from the vendor's public documentation. -->
 <h2>Backup plan "Image Weekly" failed</h2>
 <table>
 <tr><td>Plan:</td><td>Image Weekly</td></tr>
@@ -18,8 +18,7 @@ Content-Transfer-Encoding: quoted-printable
 <tr><td>Start time:</td><td>11/24/2026 1:00:00 AM</td></tr>
 <tr><td>End time:</td><td>11/24/2026 1:19:31 AM</td></tr>
 <tr><td>Duration:</td><td>00:19:31</td></tr>
-<tr><td>Error:</td><td>Unable to connect to the storage account backup.example.test (sy=
-nthetic)</td></tr>
+<tr><td>Error:</td><td>Unable to connect to the storage account backup.example.test</td></tr>
 </table>
-<div>MSP360 Managed Backup (synthetic fixture for Checkorca-CE)</div>
+<div>MSP360 Managed Backup (sample mail for Checkorca-CE)</div>
 </body></html>

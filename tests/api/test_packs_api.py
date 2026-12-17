@@ -67,7 +67,7 @@ def pack_text(pack_id: str = "example-tool", version: int = 1, **changes: Any) -
         "id": pack_id,
         "version": version,
         "vendor": "Example Tool",
-        "status": "unverified-synthetic",
+        "status": "unverified",
         "match": {"all": [{"from": r"@example\.com"}, {"subject": "Nightly"}]},
         "status_rules": [{"status": "failed", "regex": "(?i)status: failed"}],
     }
@@ -104,7 +104,7 @@ async def test_the_built_in_packs_are_listed_and_read(
     assert [item["id"] for item in items] == BUILTIN_IDS
     for item in items:
         assert (item["source"], item["enabled"]) == ("builtin", True)
-        assert item["status"] == "unverified-synthetic" and "yaml" not in item
+        assert item["status"] == "unverified" and "yaml" not in item
     detail = await client.get("/api/v1/packs/generic-keywords")
     assert detail.json()["yaml"] == GENERIC
     assert (await client.get("/api/v1/packs/no-such-pack")).status_code == 404
@@ -202,7 +202,7 @@ async def test_the_second_of_two_new_saves_of_an_id_gets_409(
 async def test_a_built_in_pack_cannot_be_changed(
     client: httpx.AsyncClient, csrf: str
 ) -> None:
-    copy = GENERIC.replace("version: 3", "version: 4")
+    copy = GENERIC.replace("version: 4", "version: 5")
     response = await put(client, csrf, "generic-keywords", copy)
     assert response.status_code == 409
     stored = await client.get("/api/v1/packs/generic-keywords")
@@ -235,6 +235,58 @@ async def test_a_pack_is_exported_and_imported(
     assert too_large.json()["issues"][0]["path"] == ""
     not_text = await upload(b"\xff\xfe id: x")
     assert not_text.status_code == 422
+
+
+async def test_a_pack_with_the_old_names_is_stored_with_the_new_ones(
+    client: httpx.AsyncClient, csrf: str
+) -> None:
+    legacy = (
+        pack_text("legacy-tool", status="unverified-synthetic")
+        + "fixtures:\n- {name: sample, origin: synthetic, class: success}\n"
+    )
+    imported = await client.post(
+        "/api/v1/packs/import",
+        files={"file": ("pack.yaml", legacy.encode(), "application/yaml")},
+        headers={CSRF_HEADER: csrf},
+    )
+    assert imported.status_code == 201, imported.text
+    assert imported.json()["status"] == "unverified"
+    stored = (await client.get("/api/v1/packs/legacy-tool")).json()
+    document = yaml.safe_load(stored["yaml"])
+    assert document["status"] == "unverified"
+    assert document["fixtures"][0]["origin"] == "public-documentation"
+    assert "synthetic" not in json.dumps(stored)
+    exported = await client.get("/api/v1/packs/legacy-tool/export")
+    assert "synthetic" not in exported.text
+    # PUT with the old names: the same pack, so nothing changes.
+    again = await put(client, csrf, "legacy-tool", legacy)
+    assert again.status_code == 200 and again.json()["yaml"] == stored["yaml"]
+
+
+async def test_a_pack_with_the_new_names_round_trips(
+    client: httpx.AsyncClient, csrf: str
+) -> None:
+    current = (
+        pack_text("current-tool")
+        + "fixtures:\n- {name: sample, origin: public-documentation, class: success}\n"
+    )
+    saved = await put(client, csrf, "current-tool", current)
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["yaml"] == current
+    exported = await client.get("/api/v1/packs/current-tool/export")
+    assert exported.text == current
+
+
+async def test_no_pack_answer_says_synthetic(
+    client: httpx.AsyncClient, csrf: str
+) -> None:
+    listed = await client.get("/api/v1/packs", params={"limit": 100})
+    assert "synthetic" not in listed.text.lower()
+    for pack_id in BUILTIN_IDS:
+        detail = await client.get(f"/api/v1/packs/{pack_id}")
+        assert "synthetic" not in detail.text.lower(), pack_id
+        exported = await client.get(f"/api/v1/packs/{pack_id}/export")
+        assert "synthetic" not in exported.text.lower(), pack_id
 
 
 async def test_any_pack_is_disabled_and_enabled(

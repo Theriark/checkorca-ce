@@ -7,7 +7,7 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset=utf-8
 
 Cove Data Protection daily summary
-(Synthetic fixture written from public documentation; not a real mail.)
+(Sample mail written from the vendor's public documentation.)
 
 Device: FS-02
 Customer: Fictional Plus Ltd
@@ -28,4 +28,4 @@ Data source: MS SQL
 Last session status: OverQuota
 Last session start: 2026-11-24 23:00:00
 Last session end: 2026-11-24 23:01:12
-Last error: The storage quota of the device is exceeded (synthetic)
+Last error: The storage quota of the device is exceeded

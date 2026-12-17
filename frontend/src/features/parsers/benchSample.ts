@@ -1,7 +1,7 @@
 /** Seconds to wait before the one automatic retry of a busy bench (503). */
 export const BUSY_RETRY_SECONDS = 5;
 
-/** A synthetic failure report (example.com, fictional company) for the
+/** A sample failure report (example.com, fictional company) for the
  *  "Use a sample mail" button of the test bench. */
 export const SAMPLE_MAIL = [
   'From: Backup Robot <backup@example.com>',
@@ -11,7 +11,7 @@ export const SAMPLE_MAIL = [
   'Message-ID: <sample-bench-0001@example.com>',
   'Content-Type: text/plain; charset=utf-8',
   '',
-  'Synthetic sample for the test bench.',
+  'Sample mail for the test bench.',
   'Job: Nightly file backup',
   'Client: Blue Fern Studio (fictional)',
   'Host: FS-01',

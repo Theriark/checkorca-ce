@@ -5,15 +5,33 @@ app/parsers/packs/fixtures/<id>/: <name>.eml and <name>.expected.json, listed
 in the pack. New packs (C6-I) only add files; this module finds them.
 """
 
+import email
+import re
 from dataclasses import replace
+from email import policy
+from pathlib import Path
 
 import pytest
 
 from app.parsers.engine import Parsed, apply, mail_from_raw, parse
-from app.parsers.loader import FIXTURES_DIR, Fixture, builtin_packs, pack_fixtures
+from app.parsers.loader import (
+    FIXTURES_DIR,
+    PACKS_DIR,
+    Fixture,
+    builtin_packs,
+    pack_fixtures,
+)
 from app.parsers.model import Pack
+from helpers import giveaways
 
 PACKS = builtin_packs()
+# Plan, task and card references of the crew's work (C6-I, dev-work-plan,
+# legal R-11, Jira THE-2225, Orca task ids), which mean nothing to an admin.
+PLAN_ID = re.compile(
+    r"\b(?:C\d+-[A-Z]+|R-\d+|THE-\d+|task_[0-9a-f]{6,})\b|work-plan"
+    r"|\bplan amendment\b",
+    re.IGNORECASE,
+)
 FIXTURES = [fixture for pack in PACKS for fixture in pack_fixtures(pack)]
 
 
@@ -77,11 +95,46 @@ def test_every_fixture_file_is_listed_by_its_pack(pack: Pack) -> None:
 
 
 @pytest.mark.parametrize("pack", PACKS, ids=lambda pack: pack.id)
-def test_an_unverified_pack_has_synthetic_fixtures_only(pack: Pack) -> None:
-    if pack.status == "unverified-synthetic":
-        assert {ref.origin for ref in pack.fixtures} <= {"synthetic"}
+def test_an_unverified_pack_has_documentation_fixtures_only(pack: Pack) -> None:
+    if pack.status == "unverified":
+        assert {ref.origin for ref in pack.fixtures} <= {"public-documentation"}
 
 
-def test_every_fixture_is_synthetic_or_real() -> None:
+def test_every_fixture_comes_from_documentation_or_real_mail() -> None:
     assert FIXTURES
-    assert {fixture.origin for fixture in FIXTURES} <= {"synthetic", "real"}
+    assert {fixture.origin for fixture in FIXTURES} <= {"public-documentation", "real"}
+
+
+def test_no_shipped_pack_file_says_synthetic() -> None:
+    """Admins see the pack YAML; nothing shipped reads as test data, in the
+    files as written nor in a mail's decoded text (base64, quoted-printable)."""
+    found: list[str] = []
+    for path in sorted(PACKS_DIR.rglob("*")):
+        if not path.is_file():
+            continue
+        texts = [path.read_text("utf-8")]
+        if path.suffix == ".eml":
+            mail = email.message_from_bytes(path.read_bytes(), policy=policy.default)
+            texts += [
+                part.get_content()
+                for part in mail.walk()
+                if part.get_content_maintype() == "text"
+            ]
+        if any("synthetic" in text.lower() for text in texts):
+            found.append(str(path.relative_to(PACKS_DIR)))
+    assert found == []
+
+
+@pytest.mark.parametrize("path", sorted(PACKS_DIR.glob("*.yaml")), ids=str)
+def test_no_shipped_pack_reads_as_test_data(path: Path) -> None:
+    """Technicians and admins see each shipped pack's YAML on the pack page,
+    comments included: none of #48's giveaway words, and no plan or task id."""
+    text = path.read_text("utf-8")
+    assert giveaways(path.name, text) == []
+    assert PLAN_ID.findall(text) == []
+
+
+def test_the_pack_check_finds_a_plan_id() -> None:
+    assert PLAN_ID.findall("# Vendor X notifications (dev-work-plan C6-I).")
+    assert PLAN_ID.findall("# See THE-2225 and legal R-11.")
+    assert not PLAN_ID.findall("# MSP360 Managed Backup, ISO-8601 times, NAS-01")

@@ -1,10 +1,10 @@
-# Synology Hyper Backup task notifications (dev-work-plan C6-I). Written from
-# Synology's public DSM and Hyper Backup documentation, not from a real mail:
-# unverified-synthetic until an MSP sends a redacted sample
-# (docs/parser-packs.md). DSM sends one plain-text mail per backup task event
-# (completed, partially completed, failed, cancelled), from the sender the NAS
-# was given and signed by the NAS ("Synology DiskStation"), so the claim rests
-# on the product name and the signature.
+# Synology Hyper Backup task notifications. Written from Synology's public DSM
+# and Hyper Backup documentation, not from a real mail: unverified until an
+# MSP sends a redacted real mail (docs/parser-packs.md). DSM sends one
+# plain-text mail per backup task event (completed, partially completed,
+# failed, cancelled), from the sender the NAS was given and signed by the NAS
+# ("Synology DiskStation"), so the claim rests on the product name and the
+# signature.
 #
 # Rules look for a failure first, then a partial completion (warning), then
 # completion: "partially completed" never reads as success. A negated
@@ -12,9 +12,9 @@
 # succeeded") is a failure, and success needs "has", "was" or "is" right
 # before the word, so a task named "Completed Projects" is not a success.
 id: synology-hyperbackup
-version: 1
+version: 2
 vendor: Synology Hyper Backup
-status: unverified-synthetic
+status: unverified
 docs_url: https://kb.synology.com/en-global/DSM/help/HyperBackup/data_backup
 description: >-
   Backup task notification of Synology Hyper Backup: result from the subject
@@ -59,6 +59,6 @@ status_rules:
   - status: success
     regex: '(?im)^[ \t]*+(?:The[ \t]+)?(?:data[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}?\b(?:has|was|is)[ \t]+(?:been[ \t]+)?(?:completed|succeeded)\b'
 fixtures:
-  - {name: success-offsite-task, origin: synthetic, class: success}
-  - {name: warning-partially-completed, origin: synthetic, class: warning}
-  - {name: failed-destination-offline, origin: synthetic, class: failed}
+  - {name: success-offsite-task, origin: public-documentation, class: success}
+  - {name: warning-partially-completed, origin: public-documentation, class: warning}
+  - {name: failed-destination-offline, origin: public-documentation, class: failed}

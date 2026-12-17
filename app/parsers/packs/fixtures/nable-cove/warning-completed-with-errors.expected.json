@@ -12,7 +12,7 @@
       "selected": "88.0 GB",
       "processed": "1.2 GB",
       "errors": "3",
-      "error": "Access is denied to C:\\Users\\Public\\Locked\\ledger.db (synthetic)"
+      "error": "Access is denied to C:\\Users\\Public\\Locked\\ledger.db"
     }
   }
 ]

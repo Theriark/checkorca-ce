@@ -767,7 +767,7 @@ export function packYaml(id: string, version: number, vendor: string, extraRule 
     `id: ${id}`,
     `version: ${version}`,
     `vendor: ${vendor}`,
-    'status: unverified-synthetic',
+    'status: unverified',
     'match:',
     '  any:',
     "    - subject: '(?i)\\b(?:backup|job)\\b'",
@@ -783,7 +783,7 @@ export function packYaml(id: string, version: number, vendor: string, extraRule 
     "  - {status: failed, regex: '(?i)\\bfailed\\b'}",
     "  - {status: success, regex: '(?i)\\bsuccess\\b'}",
     'fixtures:',
-    '  - {name: failed-plain, origin: synthetic, class: failed}',
+    '  - {name: failed-plain, origin: public-documentation, class: failed}',
     '',
   ].join('\n');
 }
@@ -793,7 +793,7 @@ function packOf(id: string, vendor: string, version: number, source: PackOut['so
     id,
     version,
     vendor,
-    status: 'unverified-synthetic',
+    status: 'unverified',
     source,
     enabled: true,
     created_at: '2026-11-20T09:00:00Z',

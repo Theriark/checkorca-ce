@@ -1,9 +1,9 @@
 # Generic keywords: the fallback for backup and scheduled-job alerts that no
-# vendor pack claims (dev-work-plan C5-I). It claims mail whose subject names
-# a backup, job or task; the status comes from words such as failed, warning
-# and success, in the subject first and then in the body; the other values
-# from "Label: value" lines. It has a single match condition, so a vendor pack
-# with two or more matching conditions always wins over it.
+# vendor pack claims. It claims mail whose subject names a backup, job or
+# task; the status comes from words such as failed, warning and success, in
+# the subject first and then in the body; the other values from "Label: value"
+# lines. It has a single match condition, so a vendor pack with two or more
+# matching conditions always wins over it.
 #
 # Patterns use possessive quantifiers (*+) and bounded values ({0,199}), so a
 # long line or a run of spaces in a hostile mail costs linear time. Status
@@ -11,9 +11,9 @@
 # allows variable-length lookbehind), so a 256 KiB body stays far inside the
 # 50 ms timeout.
 id: generic-keywords
-version: 3
+version: 4
 vendor: Generic
-status: unverified-synthetic
+status: unverified
 description: >-
   Fallback for alert mail of any backup or job tool: the status from keywords,
   the job name from the subject, and the client, times, run id and details
@@ -81,12 +81,12 @@ status_rules:
   - status: success
     regex: '(?i)\b(?:(?:completed|finished)[ \t]+successfully|succeeded|successful(?:ly)?)\b(?<!\b(?:not|never|no|without|cannot|unable[ \t]+to|be|been|\w+n[''’]t)[ \t]+(?:(?:be|been|yet|fully|completely|entirely|quite|always|actually|properly|correctly)[ \t]+){0,2}\w+)'
 fixtures:
-  - {name: success-plain, origin: synthetic, class: success}
-  - {name: warning-html, origin: synthetic, class: warning}
-  - {name: failed-quoted-printable, origin: synthetic, class: failed}
-  - {name: started-plain, origin: synthetic, class: started}
-  - {name: unknown-no-keyword, origin: synthetic, class: unknown}
-  - {name: unmatched-not-a-job, origin: synthetic, class: unmatched}
-  - {name: failed-negated-success, origin: synthetic, class: failed}
-  - {name: failed-no-successful-backup, origin: synthetic, class: failed}
-  - {name: failed-error-after-colon, origin: synthetic, class: failed}
+  - {name: success-plain, origin: public-documentation, class: success}
+  - {name: warning-html, origin: public-documentation, class: warning}
+  - {name: failed-quoted-printable, origin: public-documentation, class: failed}
+  - {name: started-plain, origin: public-documentation, class: started}
+  - {name: unknown-no-keyword, origin: public-documentation, class: unknown}
+  - {name: unmatched-not-a-job, origin: public-documentation, class: unmatched}
+  - {name: failed-negated-success, origin: public-documentation, class: failed}
+  - {name: failed-no-successful-backup, origin: public-documentation, class: failed}
+  - {name: failed-error-after-colon, origin: public-documentation, class: failed}

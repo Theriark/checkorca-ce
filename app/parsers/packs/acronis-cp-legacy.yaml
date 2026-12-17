@@ -1,20 +1,19 @@
-# Acronis Cyber Protect on-premises (15, 16; Acronis Cyber Backup 12.5)
-# backup alert mails from the management server (dev-work-plan C6-I). Written
-# from Acronis's public documentation of e-mail notifications, not from a real
-# mail: unverified-synthetic until an MSP sends a redacted sample
-# (docs/parser-packs.md). One mail per backup activity of one device; the
-# subject names the result, the body is a table of "Label:" rows. The sender
-# is whatever the management server was given, so the claim rests on the
-# product name with its version (Cyber Protect Cloud is acronis-cp-cloud) and
-# the subject or the Plan row.
+# Acronis Cyber Protect on-premises (15, 16; Acronis Cyber Backup 12.5) backup
+# alert mails from the management server. Written from Acronis's public
+# documentation of e-mail notifications, not from a real mail: unverified
+# until an MSP sends a redacted real mail (docs/parser-packs.md). One mail per
+# backup activity of one device; the subject names the result, the body is a
+# table of "Label:" rows. The sender is whatever the management server was
+# given, so the claim rests on the product name with its version (Cyber
+# Protect Cloud is acronis-cp-cloud) and the subject or the Plan row.
 #
-# The job name is the device: one plan runs on many devices, and each run is
-# a result of its own. Rules look for a failure first, then "succeeded with
+# The job name is the device: one plan runs on many devices, and each run is a
+# result of its own. Rules look for a failure first, then "succeeded with
 # warnings", then plain success.
 id: acronis-cp-legacy
-version: 1
+version: 2
 vendor: Acronis Cyber Protect (on-premises)
-status: unverified-synthetic
+status: unverified
 docs_url: https://www.acronis.com/en-us/support/documentation/CyberProtect_16/
 description: >-
   Backup alert of Acronis Cyber Protect 15 and 16 on-premises (and Acronis
@@ -63,6 +62,6 @@ status_rules:
   - status: success
     regex: '(?im)^[ \t]*+Status[ \t]*+:[ \t]*+Succeeded\b(?![ \t]++with)'
 fixtures:
-  - {name: success-entire-machine, origin: synthetic, class: success}
-  - {name: warning-succeeded-with-warnings, origin: synthetic, class: warning}
-  - {name: failed-destination-unavailable, origin: synthetic, class: failed}
+  - {name: success-entire-machine, origin: public-documentation, class: success}
+  - {name: warning-succeeded-with-warnings, origin: public-documentation, class: warning}
+  - {name: failed-destination-unavailable, origin: public-documentation, class: failed}

@@ -51,7 +51,13 @@ from app.api.v1.pack_schemas import (
     PackTestAnswer,
     PackTestRequest,
 )
-from app.parsers.loader import MAX_PACK_BYTES, PackInvalid, PackIssue, parse_pack
+from app.parsers.loader import (
+    MAX_PACK_BYTES,
+    PackInvalid,
+    PackIssue,
+    parse_pack,
+    upgrade_text,
+)
 from app.parsers.model import Pack
 from app.repos.packs import PackRepository
 
@@ -134,8 +140,14 @@ async def save_pack(
     pack_id: str | None,
 ) -> PackDetail:
     """Save a custom pack: 422 for a pack that does not load or an id other
-    than pack_id, 409 for a built-in id, 201 when it is new."""
+    than pack_id, 409 for a built-in id, 201 when it is new. The text is
+    stored with the current status and origin names (upgrade_text)."""
     pack = await load_pack(text)
+    upgraded = await asyncio.to_thread(upgrade_text, text)
+    if upgraded != text:
+        # The longer names can take a pack over the size limit.
+        text = upgraded
+        pack = await load_pack(text)
     if pack_id is not None and pack.id != pack_id:
         message = f"must be {pack_id!r}, the id in the URL"
         raise pack_invalid((PackIssue("/id", message),))
