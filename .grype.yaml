@@ -9,81 +9,94 @@
 #       name: example
 #
 # Prefer bumping the pinned base image digest (Dependabot proposes it).
-ignore: []
+ignore:
+  # C11-S review, 2026-12-17: the CPython 3.14.11 findings of the
+  # python:3.14-slim image (C11-P0 draft, #44 c9012ad). Each is fixed only in
+  # CPython 3.15 or 3.16, so no newer 3.14 digest removes it, and none is high
+  # or critical. Each reason was checked against the code at this review
+  # (docs/security-review.md, "Grype decisions"); revisit when the image moves
+  # to CPython 3.15.
+  #
+  # CVE-2026-107784 (medium, fixed in 3.16.0): tarfile extraction filters on
+  # Windows accept "C:foo" names. Reason: Windows-only path handling.
+  # Reachability: not reachable; the image is Linux, app/ never imports
+  # tarfile, and no runtime package does (pip, the only other user, is
+  # removed from the image). Reviewer: Application Security Engineer,
+  # 2026-12-17.
+  - vulnerability: CVE-2026-107784
+    package:
+      name: python
 
-# DRAFT, NOT LOADED (C11-P0, 2026-12-11). Everything below is a comment, so it
-# suppresses nothing; the list above stays empty. These are the findings with a
-# fix (--only-fixed) in the python:3.14-slim image (CPython 3.14.11). Each is
-# fixed only in CPython 3.15 or 3.16, so no newer 3.14 digest removes it. None
-# is high or critical, so the scan passes without them. The Application
-# Security Engineer reviews each reason in C11-S and decides which, if any, to
-# move into the list above; CVE-2026-107784 stays unsuppressed until then.
-#
-# # CVE-2026-107784 (medium, fixed in 3.16.0): tarfile extraction filters on
-# # Windows accept "C:foo" names. Not reachable: Linux image, app/ never imports
-# # tarfile. Reviewer: Application Security Engineer, pending (C11-S).
-# - vulnerability: CVE-2026-107784
-#   package:
-#     name: python
-#
-# # CVE-2025-15367 (medium, fixed in 3.15.0a6): poplib command injection with
-# # newlines. Not reachable: app/ never imports poplib (IMAP and SMTP only).
-# # Reviewer: Application Security Engineer, pending (C11-S).
-# - vulnerability: CVE-2025-15367
-#   package:
-#     name: python
-#
-# # CVE-2026-116566 (medium, fixed in 3.16.0): getaddrinfo() truncates a host
-# # at a null byte. Contained: webhook URLs are refused by host_of
-# # (app/notify/webhook.py, non-printable URLs never stored); check-url
-# # (POST /api/v1/channels/check-url) and the heartbeat (EXTERNAL_HEARTBEAT_URL)
-# # reach getaddrinfo but every resolved address is checked (loopback,
-# # link-local and metadata refused; OUTBOUND_ALLOWED_HOSTS compares the whole
-# # host; connections go only to checked addresses); check_target refuses
-# # control characters (AppSec PR, follows #44). Reviewer: Application
-# # Security Engineer, pending (C11-S).
-# - vulnerability: CVE-2026-116566
-#   package:
-#     name: python
-#
-# # CVE-2026-115559 (medium, fixed in 3.16.0): imaplib keeps plaintext read
-# # ahead across STARTTLS. Not reachable: app/ingest/imap.py uses implicit TLS
-# # (IMAP4_SSL) or plain IMAP and never calls starttls(). Reviewer: Application
-# # Security Engineer, pending (C11-S).
-# - vulnerability: CVE-2026-115559
-#   package:
-#     name: python
-#
-# # CVE-2026-16052 (low, fixed in 3.16.0): http.cookies.Morsel keeps ";" in
-# # attribute values. Not reachable: the only cookie (app/security/sessions.py),
-# # set through Starlette set_cookie/delete_cookie, has fixed attributes and a
-# # server-generated value. Reviewer: Application
-# # Security Engineer, pending (C11-S).
-# - vulnerability: CVE-2026-16052
-#   package:
-#     name: python
-#
-# # CVE-2026-103995 (low, fixed in 3.16.0): http.client chunk-size parsing. Not
-# # reachable: app/ does not use http.client; webhook, Slack, Teams and
-# # heartbeat requests are raw asyncio streams with a hand-parsed status line
-# # (app/notify/webhook.py) that never read a chunked body. The only
-# # http.client user is the image HEALTHCHECK against our own
-# # 127.0.0.1:8080/healthz. Reviewer: Application Security Engineer, pending
-# # (C11-S).
-# - vulnerability: CVE-2026-103995
-#   package:
-#     name: python
-#
-# # CVE-2026-115791 (medium, fixed in 3.16.0): the tarfile and zipfile command
-# # line interfaces. Not reachable: never run in the image. Reviewer:
-# # Application Security Engineer, pending (C11-S).
-# - vulnerability: CVE-2026-115791
-#   package:
-#     name: python
-#
-# # CVE-2026-19552 (negligible, fixed in 3.16.0a2): ssl.get_server_certificate()
-# # with ca_certs. Not reachable: app/ never calls it. Reviewer: Application
-# # Security Engineer, pending (C11-S).
-# - vulnerability: CVE-2026-19552
-#   package:
-#     name: python
+  # CVE-2025-15367 (medium, fixed in 3.15.0a6): poplib command injection with
+  # newlines. Reason: poplib only. Reachability: not reachable; app/ and the
+  # runtime packages never import poplib (mail arrives by SMTP, IMAP and
+  # HTTP). Reviewer: Application Security Engineer, 2026-12-17.
+  - vulnerability: CVE-2025-15367
+    package:
+      name: python
+
+  # CVE-2026-116566 (medium, fixed in 3.16.0): getaddrinfo() truncates a host
+  # at a null byte. Reason: contained, not unreachable. Reachability: input
+  # reaches getaddrinfo, never with a NUL: webhook, Slack and Teams URLs are
+  # refused by host_of (app/notify/webhook.py) and every outbound URL
+  # (channels/check-url, sends, tests, EXTERNAL_HEARTBEAT_URL) by check_target
+  # (app/security/ssrf.py), which refuses control characters before it splits
+  # or resolves (#45, merge df3cff3); every resolved address is then checked
+  # (loopback, private, link-local and metadata refused; OUTBOUND_ALLOWED_HOSTS
+  # compares the whole host) and connections go only to checked addresses.
+  # The IMAP host (pattern [A-Za-z0-9._:-]) and the SMTP relay host
+  # (MAIL_DOMAIN_PATTERN or an IP address) cannot hold a NUL either.
+  # tests/security/test_ssrf_outbound.py drives each kind. Reviewer:
+  # Application Security Engineer, 2026-12-17.
+  - vulnerability: CVE-2026-116566
+    package:
+      name: python
+
+  # CVE-2026-115559 (medium, fixed in 3.16.0): imaplib keeps plaintext read
+  # ahead across STARTTLS. Reason: imaplib STARTTLS only. Reachability: not
+  # reachable; app/ingest/imap.py uses implicit TLS (IMAP4_SSL) or plain
+  # IMAP and never calls starttls(). Reviewer: Application Security Engineer,
+  # 2026-12-17.
+  - vulnerability: CVE-2026-115559
+    package:
+      name: python
+
+  # CVE-2026-16052 (low, fixed in 3.16.0): http.cookies.Morsel keeps ";" in
+  # attribute values. Reason: cookie attributes only. Reachability: not
+  # reachable; the only cookie (app/security/sessions.py) is set through
+  # Starlette set_cookie and delete_cookie with fixed attributes and a
+  # server-generated value; request cookies are parsed by Starlette's own
+  # parser, not by Morsel. Reviewer: Application Security Engineer,
+  # 2026-12-17.
+  - vulnerability: CVE-2026-16052
+    package:
+      name: python
+
+  # CVE-2026-103995 (low, fixed in 3.16.0): http.client chunk-size parsing.
+  # Reason: http.client responses only. Reachability: not reachable; app/
+  # does not use http.client: webhook, Slack, Teams and heartbeat requests
+  # are raw asyncio streams with a hand-parsed status line
+  # (app/notify/webhook.py) that never read a body. Starlette and FastAPI
+  # import http.client for its table of status phrases only. The only
+  # http.client user is the image HEALTHCHECK (app/healthcheck.py) against
+  # our own 127.0.0.1:8080/healthz. Reviewer: Application Security Engineer,
+  # 2026-12-17.
+  - vulnerability: CVE-2026-103995
+    package:
+      name: python
+
+  # CVE-2026-115791 (medium, fixed in 3.16.0): the tarfile and zipfile command
+  # line interfaces. Reason: the CLIs only. Reachability: not reachable;
+  # neither is ever run in the image (the entrypoint is python -m app).
+  # Reviewer: Application Security Engineer, 2026-12-17.
+  - vulnerability: CVE-2026-115791
+    package:
+      name: python
+
+  # CVE-2026-19552 (negligible, fixed in 3.16.0a2):
+  # ssl.get_server_certificate() with ca_certs. Reason: that function only.
+  # Reachability: not reachable; neither app/ nor a runtime package calls it.
+  # Reviewer: Application Security Engineer, 2026-12-17.
+  - vulnerability: CVE-2026-19552
+    package:
+      name: python
