@@ -14,11 +14,13 @@ The application security review of Checkorca-CE before the Gate 2 release candid
 
 No high or medium finding. Three low findings, each with a strict `xfail` test, and four informational notes.
 
+Each low finding is held by an `xfail(strict=True)` test. CI accepts an expected failure only when its test is on `ALLOWED_XFAILS` in `.github/scripts/no_skips.py`, and `tests/test_no_skips.py` pins that list to exactly these tests; `xfail_strict` in `pyproject.toml` turns an unexpected pass into a failure. The fix task of a finding removes the test's xfail mark and its `ALLOWED_XFAILS` entry in the same change.
+
 | # | Severity | Title | Owner | Test |
 | --- | --- | --- | --- | --- |
 | 1 | Low | The IMAP host of an inbox is not held to the never set of the SSRF guard | Integration | `tests/security/test_ssrf_outbound.py::test_an_imap_inbox_never_names_a_link_local_or_metadata_host` (xfail) |
 | 2 | Low | Inbox answers show the last four characters of the IMAP password to technicians and read tokens | Backend | `tests/security/test_secret_canary.py::test_no_part_of_an_imap_password_is_shown` (xfail) |
-| 3 | Low | A 256 KiB body of repeated success words takes a built-in status rule past its 50 ms, so the mail fails to parse | Integration | `tests/security/test_regex_dos.py::test_a_full_size_body_of_success_words_parses_with_generic_keywords` (xfail) |
+| 3 | Low | A 256 KiB body of repeated success words takes a built-in status rule past its 50 ms, so the mail fails to parse | Integration | `tests/security/test_regex_dos.py::test_the_body_keyword_rule_looks_behind_only_after_a_negation` (xfail) |
 | 4 | Info | An API token outlives the admin who made it | Backend | `tests/security/test_auth_lockout.py::test_the_token_of_a_deleted_or_disabled_creator_keeps_working` |
 | 5 | Info | Anyone can keep a known account locked, and the 423 shows that the account exists | Backend | `tests/security/test_auth_lockout.py` (lockout tests) |
 | 6 | Info | Credentials in clear text when an admin turns TLS off for a relay or a mailbox | Backend | none (a documented choice) |
@@ -71,7 +73,7 @@ The full model is in [security.md](security.md#threat-model-phase-c11-b); this i
 - **Owner:** Integration (the built-in packs).
 - **Where:** `app/parsers/packs/generic-keywords.yaml:78` (`/status_rules/8`, the body-keyword "failed" rule; `/status_rules/0` is the same pattern on the subject, which is capped at 4,000 characters and stays fast).
 - **Preconditions:** a mail that `generic-keywords` claims (its subject names a backup, job or task) with a body of about 256 KiB made of words such as `successfully`, `finished` or `complete` and little else. Someone who knows an inbox address can send one; a real backup log does not look like this (a 256 KiB log of "... backed up successfully" lines parses in time).
-- **What happens:** the rule is linear, but each such word starts its look-behinds; on 256 KiB of `successfully ` the search costs about 120 ms of CPU against the 50 ms each pattern gets (`app/parsers/engine.py:64`), so the claimed mail ends as `ParseFailed` (timeout) instead of a result. The pack's own header says a 256 KiB body "stays far inside the 50 ms timeout".
+- **What happens:** the rule is linear, but each such word starts its look-behinds; on 256 KiB of `successfully ` the search costs about 120 ms of CPU against the 50 ms each pattern gets (`app/parsers/engine.py:64`), so the claimed mail ends as `ParseFailed` (timeout) instead of a result. The pack's own header says a 256 KiB body "stays far inside the 50 ms timeout". The test counts the look-behinds instead of timing them, so a faster runner cannot make it pass: 40,330 on that body (each success alternative looks behind every keyword it matches), where a negation-first rule runs at most one per negation, none here.
 - **Impact:** that mail gives no result: its job turns missed at the deadline (a false alarm, never a false success), and the message shows a parse error. Every other pattern of every shipped pack stays linear and well inside its time on the adversarial inputs of `tests/security/test_regex_dos.py`.
 - **Smallest fix:** in the three success-keyword alternatives of `/status_rules/8` (and `/0`), match the negation first and the keyword after it (`\b(?:not|never|cannot|unable[ \t]+to|\w+n[''’]t)[ \t]+(?:…){0,2}(?:complete[ds]?|…)\b`) instead of the keyword followed by a look-behind, so a keyword without a negation costs one failed literal match; raise the pack version and keep its fixtures green.
 
@@ -132,7 +134,7 @@ The C11 checklist of the plan (C11-S) and amendment 1, item by item. Tests marke
 | Sign-in rate limiting | `tests/security/test_limits.py::test_sign_in_is_limited_per_address_whatever_x_forwarded_for_says`; token rate limit in `tests/api/test_bearer_api.py` |
 | Pagination limit caps | `tests/security/test_limits.py::test_every_list_caps_its_page_size_and_cursor` (every list route from the OpenAPI document) |
 | Bench CPU and memory limits | `tests/security/test_limits.py` (`test_the_bench_child_runs_under_its_cpu_and_memory_limits`, `test_a_child_that_eats_memory_is_stopped_by_its_limit`); also `tests/parsers/test_bench.py` |
-| Regex DoS: catastrophic pack patterns end in time or are refused; shipped packs on adversarial input | `tests/security/test_regex_dos.py` (finding 3 in `test_a_full_size_body_of_success_words_parses_with_generic_keywords`) |
+| Regex DoS: catastrophic pack patterns end in time or are refused; shipped packs on adversarial input | `tests/security/test_regex_dos.py` (finding 3 in `test_the_body_keyword_rule_looks_behind_only_after_a_negation`) |
 | Amendment 1: CSRF on `/users` and `/tokens` | `tests/security/test_users_tokens.py::test_each_call_needs_the_csrf_proof_and_passes_with_it` |
 | Amendment 1: technician 403 on each | `tests/security/test_users_tokens.py::test_each_call_is_403_for_a_technician` (and no API token opens them) |
 | Amendment 1: XSS on both pages | `frontend/e2e/security.spec.ts` (users and tokens test) |

@@ -233,18 +233,99 @@ def test_every_shipped_pattern_stays_linear_on_adversarial_input(
     assert slow == []
 
 
+def top_level_alternatives(pattern: str) -> list[str]:
+    """The alternatives of pattern at depth 0 (escapes, groups and character
+    classes respected)."""
+    parts: list[str] = []
+    depth, in_class, start, index = 0, False, 0, 0
+    while index < len(pattern):
+        char = pattern[index]
+        if char == "\\":
+            index += 2
+            continue
+        if in_class:
+            in_class = char != "]"
+        elif char == "[":
+            in_class = True
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == "|" and depth == 0:
+            parts.append(pattern[start:index])
+            start = index + 1
+        index += 1
+    parts.append(pattern[start:])
+    return parts
+
+
+LOOK_BEHIND = regex.compile(r"\(\?<[=!]")
+# The words a look-behind of the rule may need before a keyword.
+NEGATIONS = regex.compile(
+    r"(?i)\b(?:not|never|cannot|unable[ \t]+to|\w+n['’]t|no|without|zero|0|did)\b"
+)
+
+
+def look_behinds_run(pattern: regex.Pattern[str], body: str) -> int:
+    """How many look-behinds the pattern evaluates on body, counted without a
+    clock: each alternative that matches its words first and looks behind
+    them after evaluates its look-behind once per match of those words (its
+    trigger, the part before the look-behind), whether a negation is there or
+    not. Alternatives without a look-behind count nothing."""
+    flags, _, rest = pattern.pattern.partition(")")
+    assert flags.startswith("(?")
+    total = 0
+    for alternative in top_level_alternatives(rest):
+        found = LOOK_BEHIND.search(alternative)
+        if found is None:
+            continue
+        trigger = regex.compile(f"{flags})" + alternative[: found.start()])
+        total += sum(1 for _ in trigger.finditer(body))
+    return total
+
+
+def test_the_look_behind_count_follows_the_words_of_the_body() -> None:
+    """The counter itself: a body without the rule's words runs no
+    look-behind, each success word runs those of its alternatives."""
+    rule = body_keyword_rule()
+    assert look_behinds_run(rule, run("backup ", 4096)) == 0
+    assert look_behinds_run(rule, "the copy was not completed") == 1
+    assert look_behinds_run(rule, "finished successfully") == 3
+
+
+def body_keyword_rule() -> regex.Pattern[str]:
+    generic = next(pack for pack in BUILTIN if pack.id == "generic-keywords")
+    return next(
+        rule.pattern
+        for rule in generic.status_rules
+        if rule.path == "/status_rules/8/regex"
+    )
+
+
 @pytest.mark.xfail(
     strict=True,
     reason=(
-        "C11-S finding 3: generic-keywords /status_rules/8 needs more than its "
-        "50 ms on a 256 KiB body of repeated success words, so the mail fails"
+        "C11-S finding 3: generic-keywords /status_rules/8 runs a look-behind "
+        "per success word, about 2.4 times its 50 ms on a 256 KiB body of them"
     ),
 )
-def test_a_full_size_body_of_success_words_parses_with_generic_keywords() -> None:
-    """The pack says a 256 KiB body stays far inside the 50 ms timeout
-    (generic-keywords.yaml header). The body-keyword rule is linear, but
-    each 'successfully' runs its look-behinds, so a body of that word alone
-    costs about 2.4 times the limit, and the mail fails as a timeout."""
+def test_the_body_keyword_rule_looks_behind_only_after_a_negation() -> None:
+    """Finding 3, counted instead of timed. The rule's success alternatives
+    match the keyword first and then look behind it for a negation, so every
+    success word costs a variable-length look-behind, negation or not. On a
+    full-size body (MAX_TEXT) of 'successfully' that is 40,330 look-behinds;
+    measured at about 3 microseconds each, about 120 ms of CPU against the 50
+    ms each pattern gets, and the mail fails as a timeout. The count does not
+    depend on the runner's speed, so this test cannot pass by a faster CPU.
+
+    The fix the review names (docs/security-review.md, finding 3) matches the
+    negation first and the keyword after it: then a look-behind, if any, runs
+    only where a negation is, the count below is at most the number of
+    negations in the body (none here), this test passes, xfail_strict turns
+    that into a failure, and the fix task removes the xfail mark and its
+    ALLOWED_XFAILS entry (.github/scripts/no_skips.py) together. A different
+    fix must make this property hold, or change this test with the review."""
     body = run("successfully ", MAX_TEXT)
-    outcome = parse(BUILTIN, mail(body, subject="Nightly backup job report"))
-    assert isinstance(outcome, Parsed), outcome
+    negations = sum(1 for _ in NEGATIONS.finditer(body))
+    assert negations == 0
+    assert look_behinds_run(body_keyword_rule(), body) <= negations

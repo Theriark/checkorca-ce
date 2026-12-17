@@ -27,6 +27,9 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra"
+# An xfail that passes fails the run; CI job 2 accepts only the xfails on
+# ALLOWED_XFAILS (.github/scripts/no_skips.py, the C11-S findings).
+xfail_strict = true
 
 [tool.coverage.run]
 source = ["app"]
