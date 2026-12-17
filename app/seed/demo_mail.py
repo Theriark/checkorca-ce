@@ -129,13 +129,12 @@ def _veeam_mail(run: Run) -> bytes:
     }[run.outcome]
     issues = {
         "success": [],
-        "warning": ["vm-files-02\tWarning\tWarning: 2 files skipped (synthetic)"],
-        "failed": ["vm-db-01\tFailed\tError: Snapshot failed (synthetic)"],
+        "warning": ["vm-files-02\tWarning\tWarning: 2 files skipped"],
+        "failed": ["vm-db-01\tFailed\tError: Snapshot failed"],
     }[run.outcome]
     started = _utc(run.started)
     finished = _utc(run.finished)
     lines = [
-        "Synthetic demo data for Checkorca-CE; not a real mail.",
         f"Backup job: {run.job}",
         f"{word}\t{3 - errors} of 3 VMs processed",
         _veeam(run.started),
@@ -166,11 +165,10 @@ def _synology_mail(run: Run, product: str, label: str, task: str) -> bytes:
         f"End time: {_iso(run.finished)}",
     ]
     if run.outcome == "failed":
-        lines.append("Error: The destination is offline (synthetic).")
+        lines.append("Error: The destination is offline.")
     lines += [
         "",
         f"This message was sent by {product} on NAS-01.",
-        "(Synthetic demo data for Checkorca-CE; not a real mail.)",
         "",
         "Sincerely,",
         "Synology DiskStation",
@@ -210,7 +208,7 @@ def _acronis_legacy_mail(run: Run) -> bytes:
         lines.append("Error message: The backup location is not available.")
     if run.outcome == "warning":
         lines.append("Warning message: 2 files were skipped.")
-    lines.append("Acronis Cyber Protect 16 (synthetic demo data for Checkorca-CE)")
+    lines.append("Acronis Cyber Protect 16")
     subject = f"{title}: {run.job} - Entire machine to NAS"
     return _mail(run, '"Cyber Protect Server" <ams@example.com>', subject, lines)
 
@@ -226,7 +224,7 @@ def _acronis_cloud_mail(run: Run) -> bytes:
         f"Started: {_cloud(run.started)}",
         f"Finished: {_cloud(run.finished)}",
         "Backed up: 2.3 GB",
-        "Acronis Cyber Protect Cloud (synthetic demo data for Checkorca-CE)",
+        "Acronis Cyber Protect Cloud",
     ]
     subject = f"{title}: {run.job}"
     return _mail(run, '"Cyber Protection" <noreply@example.com>', subject, lines)
@@ -239,7 +237,7 @@ def _cove_mail(run: Run) -> bytes:
         "failed": ("Failed", 1),
     }[run.outcome]
     lines = [
-        "Cove Data Protection session report (synthetic demo data)",
+        "Cove Data Protection session report",
         f"Device: {run.job}",
         f"Customer: {run.client}",
         "Data source: Files and Folders",
@@ -270,7 +268,7 @@ def _msp360_mail(run: Run) -> bytes:
         f"End time: {_us(run.finished)}",
         "Files copied: 412",
         "Total size: 2.31 GB",
-        "MSP360 Managed Backup (synthetic demo data for Checkorca-CE)",
+        "MSP360 Managed Backup",
     ]
     subject = f'Backup plan "{run.job}" on WS-01 - {_TITLES[run.outcome]}'
     sender = '"Backup Notifications" <backup-notify@example.com>'
@@ -280,7 +278,7 @@ def _msp360_mail(run: Run) -> bytes:
 def _generic_mail(run: Run) -> bytes:
     word = _TITLES[run.outcome]
     lines = [
-        "Backup summary (synthetic demo data)",
+        "Backup summary",
         "",
         f"Client: {run.client}",
         "Host: FS-01",

@@ -2,7 +2,7 @@
 
 With DEV_DEMO_DATA=1 on a seed host (BASE_URL host ce-dev-*, ce-stg-* or
 localhost, as for the seed accounts) the worker seeds, once: 20 fictional
-clients (legal R-11) with the note "Seed data", 60 jobs (every CE parser
+clients (legal R-11), marked by the hidden client.seed_data, 60 jobs (every CE parser
 pack, plus scripts that report through their ping URL) and one SMTP inbox,
 then 14 days of their history. settings.demo_seeded is set at the end; a
 second run adds nothing. When demo clients exist without demo_seeded (an
@@ -63,7 +63,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-SEED_NOTE: Final = "Seed data"
 # The fixed seed of every random draw (D-10): run durations and the outcomes
 # of the flaky and healthy jobs. Changing it changes every demo seed.
 DEMO_SEED: Final = "checkorca-demo-1"
@@ -71,8 +70,8 @@ DAYS: Final = 14
 # Simulated time between two runs of the parse hook and the evaluator.
 STEP: Final = timedelta(hours=3)
 ZONE: Final = "Europe/Lisbon"
-INBOX_LABEL: Final = "Demo alerts (seed data)"
-MESSAGE_DOMAIN: Final = "seed.example.com"
+INBOX_LABEL: Final = "Backup alerts"
+MESSAGE_DOMAIN: Final = "mail.example.net"
 
 # Fictional companies (legal R-11); the short name starts the names of jobs
 # whose vendor mail does not name the client.
@@ -155,7 +154,7 @@ OVERDUE_FOR: Final = timedelta(minutes=150)
 # Mails for a job nobody created, some days ago: they wait in Unmatched.
 UNMATCHED_DAYS: Final = (1, 4, 9)
 UNMATCHED_JOB: Final = "Tape rotation backup"
-UNMATCHED_CLIENT: Final = "Example Archive Services"
+UNMATCHED_CLIENT: Final = "Harrowgate Archive Services"
 
 
 @dataclass(frozen=True, slots=True)
@@ -336,7 +335,7 @@ def job_events(job: DemoJob, start: datetime, now: datetime) -> list[Event]:
             outcome=outcome,
             started=moment + timedelta(minutes=1),
             finished=finished,
-            message_id=f"<demo-{job.number:02d}-{moment:%Y%m%d%H%M}@{MESSAGE_DOMAIN}>",
+            message_id=f"<run-{job.number:02d}-{moment:%Y%m%d%H%M}@{MESSAGE_DOMAIN}>",
         )
         raw = render_mail(pack_id, run)
         events.append(Event(at=finished, job_number=job.number, raw=raw))
@@ -356,7 +355,7 @@ def unmatched_events(now: datetime) -> list[Event]:
             outcome="failed",
             started=day - timedelta(minutes=10),
             finished=day,
-            message_id=f"<demo-unmatched-{day:%Y%m%d}@{MESSAGE_DOMAIN}>",
+            message_id=f"<tape-{day:%Y%m%d}@{MESSAGE_DOMAIN}>",
         )
         events.append(
             Event(at=day, job_number=None, raw=render_mail("generic-keywords", run))
@@ -419,9 +418,13 @@ async def _create(
         clients = ClientRepository(db, context.policy)
         by_name: dict[str, Client] = {}
         for name, _ in CLIENTS:
-            by_name[name] = await clients.create(
-                SYSTEM, name=name, notes=SEED_NOTE, aliases=[], now=created
+            client = await clients.create(
+                SYSTEM, name=name, notes="", aliases=[], now=created
             )
+            # The marker reset_demo goes by: hidden, so nothing a user sees
+            # says where the client came from.
+            client.seed_data = True
+            by_name[name] = client
         jobs = JobRepository(db, context.policy)
         made: dict[int, Job] = {}
         for item in plan:
@@ -593,14 +596,15 @@ async def seed_demo(context: WorkerContext, now: datetime) -> DemoReport:
 
 
 async def _demo_clients(db: AsyncSession, *, any_note: bool = False) -> list[Client]:
-    """The demo clients in the database: a CLIENTS name with the SEED_NOTE.
-    With any_note, every client with a CLIENTS name (the seed adds none
-    next to one); a reset deletes only those with the SEED_NOTE, never a
+    """The demo clients in the database: those the seed marked
+    (client.seed_data). With any_note, every client with a CLIENTS name (the
+    seed adds none next to one); a reset deletes only marked ones, never a
     real client that happens to have such a name."""
+    if not any_note:
+        query = select(Client).where(Client.seed_data.is_(True))
+        return list((await db.scalars(query)).all())
     names = [name_key(name) for name, _ in CLIENTS]
     query = select(Client).where(Client.name_key.in_(names))
-    if not any_note:
-        query = query.where(Client.notes == SEED_NOTE)
     return list((await db.scalars(query)).all())
 
 
@@ -621,8 +625,8 @@ async def reset_demo(
 ) -> ResetReport:
     """Remove the demo data, in one transaction, and clear demo_seeded, so
     the worker (DEV_DEMO_DATA=1) seeds it again on its next tick, relative
-    to that moment (python -m app seed demo). Only the demo clients (the
-    SEED_NOTE) with every row of the client delete map, and the inbox the
+    to that moment (python -m app seed demo). Only the demo clients (marked
+    client.seed_data) with every row of the client delete map, and the inbox the
     seed marked (inbox.seed_data) with its messages and their results (the
     Unmatched demo mails) go; nothing else is touched.
     SeedError when the host is not a seed host."""
@@ -632,7 +636,7 @@ async def reset_demo(
         clients = ClientRepository(db, policy)
         for client in await _demo_clients(db):
             locked = await clients.find_by_name(SYSTEM, client.name, for_update=True)
-            if locked is not None and locked.notes == SEED_NOTE:
+            if locked is not None and locked.seed_data:
                 await clients.delete(SYSTEM, locked)
                 report.clients += 1
         # The inbox the seed marked, locked; never one chosen by its label.

@@ -64,6 +64,7 @@ for (const scheme of SCHEMES) {
             evaluator_lag_seconds: 0,
             version: '27.0.0',
             revision: 'e2e0000000000000000000000000000000000000',
+            python: '3.14.0',
             extension_api_level: 1,
           }),
         }),

@@ -4,7 +4,8 @@ heartbeat), C5 (parser packs), C7 (occurrences, job states, flips) and C9
 (notification channels, their rules, notifications).
 
 Revisions c1_auth, c3_jobs, c4_ingest, c5_packs, c7_eval and c9_notify create
-them (c11_ingest adds raw_message.parse_skipped and inbox.seed_data); later phases add
+them (c11_ingest adds raw_message.parse_skipped and inbox.seed_data,
+c11_seed_marker client.seed_data); later phases add
 their tables here. Primary keys are UUIDs, timestamps UTC.
 No table stores a secret in clear text: sessions, API tokens and webhook
 inbox tokens keep a SHA-256 hash, passwords an Argon2id hash, and stored
@@ -195,6 +196,9 @@ class Client(Base):
     __tablename__ = "client"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # True only for a client the demo seed made (phase C11): python -m app
+    # seed demo removes those and never a real client; not in the API.
+    seed_data: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     name: Mapped[str] = mapped_column(String(NAME_LENGTH))
     name_key: Mapped[str] = mapped_column(String(NAME_LENGTH), unique=True)
     notes: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))

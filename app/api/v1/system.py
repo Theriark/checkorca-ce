@@ -7,6 +7,7 @@ counts the queued and retrying notifications, failed_notifications those that
 failed for good in the last 24 hours (phase C9).
 """
 
+import platform
 from datetime import timedelta
 from typing import Final, cast
 
@@ -83,5 +84,6 @@ async def system_status(
         evaluator_lag_seconds=round(lag.total_seconds(), 3),
         version=__version__,
         revision=services.settings.revision or None,
+        python=platform.python_version(),
         extension_api_level=EXTENSION_API_LEVEL,
     )
