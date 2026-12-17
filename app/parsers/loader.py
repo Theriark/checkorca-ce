@@ -51,6 +51,7 @@ from app.parsers.model import (
     Scope,
     StatusRule,
     clean_value,
+    strptime_in_year,
 )
 
 MAX_PACK_BYTES: Final = 64 * 1024
@@ -207,7 +208,8 @@ def _validator() -> Draft202012Validator:
 
 def _reads_back(time_format: str) -> bool:
     try:
-        datetime.strptime(_SAMPLE_TIME.strftime(time_format), time_format)
+        sample = _SAMPLE_TIME.strftime(time_format)
+        strptime_in_year(sample, time_format, _SAMPLE_TIME.year)
     except Exception:  # ValueError, re.error ("%d %d") and whatever else
         return False
     return True

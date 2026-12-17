@@ -89,9 +89,13 @@ def compile_packs(texts: Sequence[PackText]) -> tuple[Pack, ...]:
     return tuple(packs)
 
 
-def parse_message(packs: Sequence[Pack], body_zlib: bytes) -> Outcome:
-    """The outcome for one stored message (runs on the parser thread)."""
-    return parse(packs, mail_from_raw(raw_bytes(body_zlib)))
+def parse_message(
+    packs: Sequence[Pack], body_zlib: bytes, received_at: datetime
+) -> Outcome:
+    """The outcome for one stored message (runs on the parser thread).
+    received_at places dates without a year (docs/parsers.md, Extract), so a
+    late parse after downtime reads them as on the day the mail came in."""
+    return parse(packs, mail_from_raw(raw_bytes(body_zlib), received_at))
 
 
 class ParseHook:
@@ -136,7 +140,7 @@ class ParseHook:
             message_id = message.id
             try:
                 outcome = await on_parser_thread(
-                    parse_message, packs, message.body_zlib
+                    parse_message, packs, message.body_zlib, message.received_at
                 )
                 await store_outcome(db, context, message, outcome, matcher, now)
                 await db.commit()

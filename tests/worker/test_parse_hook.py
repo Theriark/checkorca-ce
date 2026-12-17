@@ -10,7 +10,7 @@ import time
 import uuid
 import zlib
 from collections.abc import AsyncIterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from math import isqrt
 from pathlib import Path
 from typing import Any
@@ -604,3 +604,62 @@ async def test_the_matcher_leaves_out_archived_jobs_and_clients(
     found = matcher.match(NIGHTLY, None)
     assert str(getattr(found, "job_id", None)) == kept["id"]
     assert getattr(matcher.match("Old backup", DENTAL), "reason", None) == "no-job"
+
+
+# Dates without a year take the year of received_at (docs/parsers.md, Extract).
+
+
+def yearless(date_header: str | None) -> bytes:
+    date = "" if date_header is None else f"Date: {date_header}\r\n"
+    return (
+        "From: nas@example.org\r\n"
+        "To: alerts@example.net\r\n"
+        "Subject: NAS report failed\r\n"
+        f"{date}"
+        "Content-Type: text/plain; charset=utf-8\r\n"
+        "\r\n"
+        "Synthetic test mail.\r\nStarted: 03 Jan 22:00\r\nBackup failed\r\n"
+    ).encode()
+
+
+async def store_yearless(
+    db_engine: AsyncEngine, clock: FakeClock, raw: bytes
+) -> uuid.UUID:
+    """A custom pack with a yearless format, and a pending message for it."""
+    await save_pack(
+        db_engine,
+        clock,
+        extract={
+            "started_at": {
+                "regex": "Started: (?P<at>[^\\r\\n]+)",
+                "format": "%d %b %H:%M",
+            }
+        },
+    )
+    return await store(db_engine, clock, raw)
+
+
+async def test_a_wrong_date_header_year_does_not_move_a_yearless_date(
+    context: WorkerContext, db_engine: AsyncEngine, clock: FakeClock
+) -> None:
+    # A NAS whose clock says 2020; the server received the mail on 4 January 2027.
+    message_id = await store_yearless(
+        db_engine, clock, yearless("Sat, 04 Jan 2020 03:05:00 +0100")
+    )
+    await tick(context, clock)
+    (result,) = await results_of(db_engine, message_id)
+    # received_at gives the year; the Date header still gives the zone.
+    assert result.started_at == datetime(2027, 1, 3, 21, 0, tzinfo=UTC)
+
+
+async def test_a_late_parse_reads_a_yearless_date_in_the_year_received(
+    context: WorkerContext, db_engine: AsyncEngine, clock: FakeClock
+) -> None:
+    # No Date header: only received_at can tell the year, not the parse time.
+    message_id = await store_yearless(db_engine, clock, yearless(None))
+    # The worker was down for more than a year before it parsed the mail.
+    clock.advance(days=400)
+    await tick(context, clock)
+    (result,) = await results_of(db_engine, message_id)
+    assert result.started_at == datetime(2027, 1, 3, 22, 0, tzinfo=UTC)
+    assert (await message_of(db_engine, message_id)).received_at.year == 2027

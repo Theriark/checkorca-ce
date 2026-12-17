@@ -36,11 +36,12 @@ the whole mail (ParseFailed names the pattern). It never lets a later status
 rule decide instead: a failed rule that timed out must not turn into success.
 """
 
+import logging
 import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Final, Literal
 
@@ -56,6 +57,8 @@ from app.parsers.model import (
     Pack,
     Scope,
     clean_value,
+    needs_year,
+    strptime_in_year,
 )
 
 REGEX_TIMEOUT: Final = 0.05
@@ -64,6 +67,14 @@ DEADLINE: Final = 5.0
 CLAIM_SLICE: Final = 1.0
 MAX_TEXT: Final = mime.MAX_TEXT
 MAX_RECORDS: Final = 200
+# How far after the reference time (Mail.reference) a date without a year
+# may fall: the latest of the next, the same and the previous year within it
+# wins (1 January in a mail of 31 December 23:35 is next year's).
+YEARLESS_AHEAD: Final = timedelta(days=1)
+# What reading a time raises for a value that does not match its format.
+# re.error: a format strptime cannot compile (the loader refuses those; kept
+# for a Pack built another way).
+_UNREADABLE: Final = (TypeError, ValueError, IndexError, OverflowError, re.error)
 
 UnmatchedReason = Literal["no-pack", "tie", "no-records"]
 FailReason = Literal["timeout", "deadline", "too-many-records", "memory"]
@@ -75,6 +86,7 @@ __all__ = [
     "MAX_TEXT",
     "MAX_VALUE",
     "REGEX_TIMEOUT",
+    "YEARLESS_AHEAD",
     "Bench",
     "Mail",
     "Outcome",
@@ -89,17 +101,32 @@ __all__ = [
     "parse",
 ]
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True, slots=True)
 class Mail:
     """What the engine reads of a message: three headers, decoded, the
-    visible text of the body and the Date header."""
+    visible text of the body and the Date header; received_at is when this
+    server received it (raw_message.received_at), None on the test bench."""
 
     sender: str = ""
     to: str = ""
     subject: str = ""
     body: str = ""
     sent_at: datetime | None = None
+    received_at: datetime | None = None
+
+    def reference(self) -> datetime:
+        """The time a date without a year is placed against: received_at
+        (this server's clock), else the Date header (the test bench), else
+        now. A time without a zone counts as UTC."""
+        for moment in (self.received_at, self.sent_at):
+            if moment is not None:
+                if moment.utcoffset() is None:
+                    return moment.replace(tzinfo=UTC)
+                return moment
+        return datetime.now(UTC)
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,8 +199,9 @@ def _sent_at(value: str) -> datetime | None:
     return sent if sent.utcoffset() is not None else sent.replace(tzinfo=UTC)
 
 
-def mail_from_raw(raw: bytes) -> Mail:
-    """The Mail of a stored message (RFC 822 bytes, at most 5 MB)."""
+def mail_from_raw(raw: bytes, received_at: datetime | None = None) -> Mail:
+    """The Mail of a stored message (RFC 822 bytes, at most 5 MB), received
+    at received_at (None for a mail pasted on the test bench)."""
     headers = mime.parse_headers(raw)
     body, _cut = mime.message_text(raw)
     return Mail(
@@ -182,6 +210,7 @@ def mail_from_raw(raw: bytes) -> Mail:
         subject=mime.header_value(headers.get("Subject", "")),
         body=body,
         sent_at=_sent_at(mime.header_value(headers.get("Date", ""))),
+        received_at=received_at,
     )
 
 
@@ -252,6 +281,7 @@ def _score(pack: Pack, mail: Mail, budget: _Budget) -> int:
 
 def _read_time(value: str, time_format: str | None) -> datetime:
     if time_format is not None:
+        # needs_year(time_format) is False here (_Run.in_year reads those).
         return datetime.strptime(value, time_format)
     try:
         return datetime.fromisoformat(value)
@@ -359,16 +389,61 @@ class _Run:
     def when(self, extractor: Extractor, value: str | None) -> datetime | None:
         if value is None:
             return None
+        time_format = extractor.time_format
+        if time_format is not None and needs_year(time_format):
+            return self.in_year(extractor, value, time_format)
         try:
-            parsed = _read_time(value, extractor.time_format)
-        except TypeError, ValueError, IndexError, OverflowError, re.error:
-            # re.error: a format strptime cannot compile (the loader refuses
-            # those; kept for a Pack built another way).
+            return self.zoned(_read_time(value, time_format))
+        except _UNREADABLE:
+            self.unreadable(extractor)
             return None
+
+    def unreadable(self, extractor: Extractor) -> None:
+        """Log a time that was not read, once per value: the pack, the field
+        and its JSON Pointer, never the value or other mail content
+        (app/logging.py)."""
+        logger.debug(
+            "time not read: pack %s, field %s at %s",
+            self.pack.id,
+            extractor.name,
+            extractor.path,
+            extra={
+                "pack_id": self.pack.id,
+                "field": extractor.name,
+                "path": extractor.path,
+            },
+        )
+
+    def zoned(self, parsed: datetime) -> datetime:
+        """A time without a zone takes the zone of the Date header, else UTC."""
         if parsed.utcoffset() is not None:
             return parsed
         sent = self.mail.sent_at
         return parsed.replace(tzinfo=(sent.tzinfo if sent else None) or UTC)
+
+    def in_year(
+        self, extractor: Extractor, value: str, time_format: str
+    ) -> datetime | None:
+        """A date whose format has no year, read in the next, the same and the
+        previous year of Mail.reference(): the latest that is at most
+        YEARLESS_AHEAD after it. A year without the date (29 February) is
+        skipped quietly; no year left means the value is not read, like any
+        value that does not match its format, and is logged once."""
+        reference = self.mail.reference()
+        for year in (reference.year + 1, reference.year, reference.year - 1):
+            found = self.read_in(value, time_format, year)
+            if found is not None and found - reference <= YEARLESS_AHEAD:
+                return found
+        self.unreadable(extractor)
+        return None
+
+    def read_in(self, value: str, time_format: str, year: int) -> datetime | None:
+        """The value in that year, or None when it does not match the format
+        or the year has no such date."""
+        try:
+            return self.zoned(strptime_in_year(value, time_format, year))
+        except _UNREADABLE:
+            return None
 
     def status(self, record: tuple[int, str], spans: list[Span]) -> ResultStatus:
         offset, text = record

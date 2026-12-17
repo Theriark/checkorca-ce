@@ -5,7 +5,9 @@ Paths are JSON Pointers into the pack document, so an error or a timeout can
 name the pattern it came from (/status_rules/2/regex).
 """
 
+import re
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final, Literal
 
 import regex
@@ -34,6 +36,13 @@ MAX_VALUE: Final = 200
 # into six bytes.
 _CONTROL = regex.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
+# A strptime directive as CPython's _strptime reads it: flags, width, O or E,
+# then the letter (%% gives "%", so the letter after it stays literal).
+_DIRECTIVE: Final = re.compile(r"%[-_0^#]*[0-9]*[OE]?(.)", re.DOTALL)
+# Directives that read a year (%c and %x hold one), and a day or a month.
+_YEAR_DIRECTIVES: Final = frozenset("YyGcx")
+_DATE_DIRECTIVES: Final = frozenset("dmbBj")
+
 
 def clean_value(value: str) -> str:
     """A value as a result keeps it: NUL, control characters and invalid text
@@ -41,6 +50,21 @@ def clean_value(value: str) -> str:
     8 times MAX_VALUE characters are read, so a long match costs little."""
     text = _CONTROL.sub(" ", mime.clean_text(value[: MAX_VALUE * 8]))
     return " ".join(text.split())[:MAX_VALUE]
+
+
+def needs_year(time_format: str) -> bool:
+    """Whether a strptime format reads a day or a month but no year."""
+    directives = {found[1] for found in _DIRECTIVE.finditer(time_format)}
+    return bool(directives & _DATE_DIRECTIVES) and not directives & _YEAR_DIRECTIVES
+
+
+def strptime_in_year(value: str, time_format: str, year: int) -> datetime:
+    """datetime.strptime, with year added to the value and to the format
+    when the format has none: strptime's default year (1900) is deprecated
+    (Python 3.14 warns, cpython #70647) and has no 29 February."""
+    if not needs_year(time_format):
+        return datetime.strptime(value, time_format)
+    return datetime.strptime(f"{value} {year:04d}", f"{time_format} %Y")
 
 
 @dataclass(frozen=True, slots=True)

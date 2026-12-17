@@ -151,7 +151,7 @@
       }
     },
     "time_field": {
-      "description": "Like field; format is a strptime format, else ISO 8601 or RFC 2822 is read. A time without a zone takes the zone of the mail's Date header, else UTC.",
+      "description": "Like field; format is a strptime format (one without a year is read in the next, the same or the previous year of the time the mail was received, the latest at most a day after it), else ISO 8601 or RFC 2822 is read. A time without a zone takes the zone of the mail's Date header, else UTC.",
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
