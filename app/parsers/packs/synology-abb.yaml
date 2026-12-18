@@ -11,8 +11,15 @@
 # completion ("could not be completed", "was not completed", "has not
 # succeeded") is a failure, and success needs "has", "was" or "is" right
 # before the word, so a task named "Completed Projects" is not a success.
+#
+# Each rule starts at its own word: the failure words, then one rule per
+# negation (not, never, cannot, n't), each with its own 50 ms. A body rule
+# looks behind for the "backup task" line, at most 240 characters back, only
+# once the whole phrase has matched, and skips the rest of a line that does
+# not qualify, so each line is checked at most once. The rule order gives
+# the same status as one combined rule.
 id: synology-abb
-version: 2
+version: 3
 vendor: Synology Active Backup for Business
 status: unverified
 docs_url: https://kb.synology.com/en-global/DSM/help/ActiveBackup/activebackup_business_notification
@@ -47,19 +54,40 @@ extract:
 status_rules:
   - status: failed
     in: subject
-    regex: '(?i)\b(?:failed|cancell?ed|aborted)\b|(?:\b(?:not|never|cannot)|n[''’]t)[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run)'
+    regex: '(?i)\b(?:failed|cancell?ed|aborted)\b'
   - status: failed
-    regex: '(?im)^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}?(?:\b(?:failed|cancell?ed|aborted)\b|(?:\b(?:not|never|cannot)|n[''’]t)[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run))'
+    in: subject
+    regex: '(?i)\bnot[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))'
+  - status: failed
+    in: subject
+    regex: '(?i)\bnever[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))'
+  - status: failed
+    in: subject
+    regex: '(?i)\bcannot[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))'
+  - status: failed
+    in: subject
+    regex: '(?i)n[''’]t[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))'
+  - status: failed
+    regex: '(?im)\b(?:failed|cancell?ed|aborted)\b(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}\b(?:failed|cancell?ed|aborted)\b)|[^\r\n]*+(*SKIP)(*F))'
+  - status: failed
+    regex: '(?im)\bnot[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}\bnot[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run))|[^\r\n]*+(*SKIP)(*F))'
+  - status: failed
+    regex: '(?im)\bnever[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}\bnever[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run))|[^\r\n]*+(*SKIP)(*F))'
+  - status: failed
+    regex: '(?im)\bcannot[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}\bcannot[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run))|[^\r\n]*+(*SKIP)(*F))'
+  - status: failed
+    regex: '(?im)n[''’]t[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}n[''’]t[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run))|[^\r\n]*+(*SKIP)(*F))'
   - status: warning
     in: subject
     regex: '(?i)\bpartially[ \t]+(?:completed|successful)\b'
   - status: warning
-    regex: '(?im)^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}?\b(?:has[ \t]+|was[ \t]+)?partially[ \t]+(?:completed|successful)\b'
+    regex: '(?im)\bpartially[ \t]++(?:completed|successful)\b(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}\b(?:(?:has|was)[ \t]+)?partially[ \t]+(?:completed|successful))|[^\r\n]*+(*SKIP)(*F))'
   - status: success
     in: subject
     regex: '(?i)\b(?:has|was|is)[ \t]+(?:been[ \t]+)?(?:completed|succeeded)\b'
   - status: success
-    regex: '(?im)^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}?\b(?:has|was|is)[ \t]+(?:been[ \t]+)?(?:completed|succeeded)\b'
+    regex: '(?im)(?:completed|succeeded)\b(?<=\b(?:has|was|is)[ \t]+(?:been[ \t]+)?(?:completed|succeeded))(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}\b(?:has|was|is)[ \t]+(?:been[ \t]+)?(?:completed|succeeded))|[^\r\n]*+(*SKIP)(*F))'
+
 fixtures:
   - {name: success-pc-task, origin: public-documentation, class: success}
   - {name: warning-partially-completed, origin: public-documentation, class: warning}
