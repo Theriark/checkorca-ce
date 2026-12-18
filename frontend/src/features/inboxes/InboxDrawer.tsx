@@ -6,7 +6,7 @@
  * A new IMAP host, port, TLS setting or user name asks for the password again
  * before anything is sent; the API's own 422 lands on the same field.
  */
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 
 import { toApiError } from '../../api/client';
 import { INBOX_KINDS, type InboxCreated, type InboxKind, type InboxOut } from '../../api/inboxes';
@@ -139,6 +139,7 @@ export function InboxDrawer({ open, onOpenChange, inbox, onCreated, onSaved, onR
   const [errors, setErrors] = useState<FormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const labelRef = useRef<HTMLInputElement>(null);
+  const clearTextId = useId();
   const formId = 'inbox-drawer-form';
 
   // A fresh form for every open (another inbox, or create after edit).
@@ -267,8 +268,20 @@ export function InboxDrawer({ open, onOpenChange, inbox, onCreated, onSaved, onR
                 onChange={(event) => set('port', event.target.value)}
               />
             </div>
-            <Switch label={strings.inboxForm.tls} checked={state.tls} onCheckedChange={(checked) => set('tls', checked)} disabled={busy} />
-            {!state.tls && <p className="co-field__hint">{strings.inboxForm.tlsHint}</p>}
+            <Switch
+              label={strings.inboxForm.tls}
+              checked={state.tls}
+              onCheckedChange={(checked) => set('tls', checked)}
+              disabled={busy}
+              describedBy={state.tls ? undefined : clearTextId}
+            />
+            {!state.tls && (
+              // C11-S Info 6: said next to the switch for as long as it is off,
+              // also when an inbox was stored that way.
+              <Alert id={clearTextId} tone="warning" role="status" title={strings.inboxForm.clearTextTitle} className="co-cleartext">
+                <span data-testid="cleartext-warning">{strings.inboxForm.clearTextWarning}</span>
+              </Alert>
+            )}
             <Input
               label={strings.inboxForm.username}
               value={state.username}

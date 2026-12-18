@@ -3,7 +3,7 @@
    light and dark. Synthetic data only; the token value is made up. */
 import { expect, test, type Page } from '@playwright/test';
 
-import { ADMIN_USER, FAKE_TOKEN_VALUE, installAccessApi, installFakeApi } from './fakeApi';
+import { ADMIN_USER, FAKE_TOKEN_VALUE, SEED_TOKENS, TECHNICIAN_TOKENS, installAccessApi, installFakeApi } from './fakeApi';
 import { installDashboardApi } from './fakeDashboard';
 import { ADMIN, PW_AGAIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
 
@@ -285,5 +285,88 @@ test('a technician has no Users or Tokens entry, sees Admins only by address, an
   expect(statuses).toEqual([403, 403]);
   await page.getByRole('link', { name: 'Go to the morning check' }).click();
   await expect(page).toHaveURL(/\/$/);
+  expect(errors()).toEqual([]);
+});
+
+// C11-S finding 4: a disable or delete answers the tokens that user made and
+// that still work; the result names them and leads to API tokens.
+const TECH_EMAIL = 'checkorca.technician@example.com';
+const LEFT_LABELS = ['Datto RMM nightly export', 'Hyper-V host HV-03 post-job script', 'Synology Hyper Backup forwarder at Harbourside Dental'];
+
+for (const scheme of SCHEMES) {
+  for (const width of WIDTHS) {
+    test(`settings users: disable and delete name the API tokens still active at ${width} px, ${scheme}`, async ({ page }) => {
+      const errors = watchConsole(page);
+      await stubApi(page, { me: ADMIN });
+      const store = await installAccessApi(page, { tokens: [...SEED_TOKENS, ...TECHNICIAN_TOKENS] });
+      await setView(page, width, scheme);
+      await page.goto('/settings/users');
+      const table = page.getByRole('table', { name: USERS_TABLE });
+      const row = table.locator('tbody tr').filter({ hasText: TECH_EMAIL });
+
+      await row.getByRole('button', { name: `Actions for ${TECH_EMAIL}` }).click();
+      await page.getByRole('menuitem', { name: 'Disable' }).click();
+      const confirm = page.getByRole('dialog', { name: `Disable ${TECH_EMAIL}?` });
+      await expect(confirm).toContainText('API tokens it created keep working.');
+      await confirm.getByRole('button', { name: 'Disable account' }).click();
+      const disabled = page.getByRole('dialog', { name: 'Account disabled' });
+      await expect(disabled).toContainText(`${TECH_EMAIL} can no longer sign in.`);
+      await expect(disabled.locator('.co-alert--warning')).toContainText('3 API tokens made by this user are still active');
+      const list = disabled.getByRole('list', { name: 'Active tokens made by this user' });
+      await expect(list.locator('.co-tokensleft__label')).toHaveText(LEFT_LABELS);
+      await expect(list.locator('.co-kind')).toHaveText(['Read', 'Ingest', 'Ingest']);
+      await expect(disabled.getByRole('link', { name: 'Revoke them in API tokens' })).toHaveAttribute('href', '/settings/tokens');
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('settings-users-disable-tokens', width, scheme) });
+      await disabled.getByRole('button', { name: 'Close' }).last().click();
+      await expect(disabled).toBeHidden();
+      await expect(row).toContainText('Disabled');
+
+      await row.getByRole('button', { name: `Actions for ${TECH_EMAIL}` }).click();
+      await page.getByRole('menuitem', { name: 'Delete' }).click();
+      const remove = page.getByRole('dialog', { name: `Delete ${TECH_EMAIL}?` });
+      await remove.getByRole('button', { name: 'Delete' }).click();
+      const deleted = page.getByRole('dialog', { name: 'User deleted' });
+      await expect(deleted).toContainText(`${TECH_EMAIL} and its sessions are removed.`);
+      await expect(deleted.getByRole('list', { name: 'Active tokens made by this user' }).locator('.co-tokensleft__label')).toHaveText(LEFT_LABELS);
+      expect(store.users.some((item) => item.email === TECH_EMAIL)).toBe(false);
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('settings-users-delete-tokens', width, scheme) });
+
+      // The link leads to API tokens, where the three still work, now without a creator.
+      await deleted.getByRole('link', { name: 'Revoke them in API tokens' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'API tokens' })).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      const tokens = page.getByRole('table', { name: TOKENS_TABLE });
+      for (const label of LEFT_LABELS) {
+        await expect(tokens.locator('tbody tr').filter({ hasText: label })).toContainText('Active');
+      }
+      expect(store.calls.filter((call) => call.method === 'DELETE').map((call) => call.url)).toEqual(['/api/v1/users/22222222-2222-4222-8222-222222222222']);
+      expect(errors()).toEqual([]);
+    });
+  }
+}
+
+test('settings users: a disable or delete that leaves no active token closes with a toast and says nothing more', async ({ page }) => {
+  const errors = watchConsole(page);
+  await stubApi(page, { me: ADMIN });
+  await installAccessApi(page);
+  await setView(page, 1440, 'light');
+  await page.goto('/settings/users');
+  const table = page.getByRole('table', { name: USERS_TABLE });
+  // locked.out made no token; former.tech neither.
+  await table.locator('tbody tr').filter({ hasText: 'locked.out@example.com' }).getByRole('button', { name: 'Actions for locked.out@example.com' }).click();
+  await page.getByRole('menuitem', { name: 'Disable' }).click();
+  await page.getByRole('dialog', { name: 'Disable locked.out@example.com?' }).getByRole('button', { name: 'Disable account' }).click();
+  await expect(page.locator('.co-toast--success')).toContainText('Account disabled');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await table.locator('tbody tr').filter({ hasText: 'former.tech@example.com' }).getByRole('button', { name: 'Actions for former.tech@example.com' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await page.getByRole('dialog', { name: 'Delete former.tech@example.com?' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(page.locator('.co-toast--success').last()).toContainText('User deleted');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText(/API tokens? made by this user/)).toHaveCount(0);
   expect(errors()).toEqual([]);
 });

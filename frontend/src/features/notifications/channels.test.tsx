@@ -337,6 +337,60 @@ describe('the channel drawer', () => {
     expect(drawer.textContent).not.toContain(PW);
   });
 
+  it('warns next to the STARTTLS switch, tied to it, only while it is off, with or without a user name (C11-S Info 6)', async () => {
+    const user = userEvent.setup();
+    stubFetch({ ...ME, ...STATUS, 'GET /api/v1/channels': THREE });
+    renderApp('/notifications');
+    await user.click(await screen.findByRole('button', { name: strings.channels.new }));
+    const drawer = await screen.findByRole('dialog', { name: strings.channelForm.createTitle });
+    const starttls = within(drawer).getByRole('switch', { name: strings.channelForm.starttls });
+    expect(within(drawer).queryByTestId('cleartext-warning')).toBeNull();
+    expect(within(drawer).getByText(strings.channelForm.starttlsHint)).toBeTruthy();
+    expect(starttls.getAttribute('aria-describedby')).toBeNull();
+    await user.click(starttls);
+    const warning = within(drawer).getByTestId('cleartext-warning').closest('.co-alert') as HTMLElement;
+    expect(warning.className).toContain('co-alert--warning');
+    expect(warning.textContent).toContain(strings.channelForm.clearTextTitle);
+    expect(warning.textContent).toContain(strings.channelForm.clearTextWarning);
+    expect(starttls.getAttribute('aria-describedby')).toBe(warning.id);
+    // Right for a relay without a login: it speaks of the mail first and
+    // of the password only "if one is set".
+    expect(warning.textContent).toContain('Mail is sent in clear text');
+    expect(warning.textContent).toContain('every alert mail, and the relay password if one is set,');
+    // A login does not change the warning.
+    await enter(user, within(drawer).getByLabelText(strings.channelForm.username), 'alerts');
+    expect(within(drawer).getByTestId('cleartext-warning').textContent).toBe(strings.channelForm.clearTextWarning);
+    await user.click(starttls);
+    expect(within(drawer).queryByTestId('cleartext-warning')).toBeNull();
+    expect(starttls.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('warns at once when a relay without a login was stored with STARTTLS off', async () => {
+    const user = userEvent.setup();
+    const open = makeChannel({ id: 'ch100000-0000-4000-8000-000000000007', label: 'Open relay (fictional)', secret_set: false, secret_hint: null, config: { ...EMAIL.config, port: 25, starttls: false, username: null } });
+    stubFetch({ ...ME, ...STATUS, 'GET /api/v1/channels': { status: 200, body: { items: [open], next_cursor: null } } });
+    renderApp('/notifications');
+    const table = await screen.findByRole('table', { name: strings.channels.tableCaption });
+    await user.click((await within(table).findByText('Open relay (fictional)')).closest('tr') as HTMLElement);
+    const drawer = await screen.findByRole('dialog', { name: strings.channelForm.editTitle });
+    expect((within(drawer).getByLabelText(strings.channelForm.username) as HTMLInputElement).value).toBe('');
+    expect(within(drawer).getByTestId('cleartext-warning').textContent).toBe(strings.channelForm.clearTextWarning);
+  });
+
+  it('warns at once when a relay with a login was stored with STARTTLS off', async () => {
+    const user = userEvent.setup();
+    const plain = makeChannel({ id: 'ch100000-0000-4000-8000-000000000008', label: 'Office relay (fictional)', config: { ...EMAIL.config, port: 25, starttls: false } });
+    stubFetch({ ...ME, ...STATUS, 'GET /api/v1/channels': { status: 200, body: { items: [plain], next_cursor: null } } });
+    renderApp('/notifications');
+    const table = await screen.findByRole('table', { name: strings.channels.tableCaption });
+    await user.click((await within(table).findByText('Office relay (fictional)')).closest('tr') as HTMLElement);
+    const drawer = await screen.findByRole('dialog', { name: strings.channelForm.editTitle });
+    const starttls = within(drawer).getByRole('switch', { name: strings.channelForm.starttls });
+    expect((starttls as HTMLInputElement).checked).toBe(false);
+    const warning = within(drawer).getByTestId('cleartext-warning').closest('.co-alert') as HTMLElement;
+    expect(starttls.getAttribute('aria-describedby')).toBe(warning.id);
+  });
+
   it('asks for the password again on the client when the relay is retargeted', async () => {
     const user = userEvent.setup();
     const { calls } = stubFetch({

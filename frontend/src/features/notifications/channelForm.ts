@@ -153,10 +153,11 @@ export function retargetsRelay(state: FormState, channel: ChannelOut | null): bo
   );
 }
 
-/** C9-B security L3: with STARTTLS off and a user name, the relay password
- *  crosses the network in clear text. */
-export function clearTextLogin(state: FormState): boolean {
-  return state.kind === 'email' && !state.starttls && state.username.trim() !== '';
+/** C9-B security L3 and C11-S Info 6: with STARTTLS off the relay password
+ *  and every alert mail cross the network in clear text. The warning stands
+ *  for as long as the switch is off, before a user name is typed too. */
+export function clearTextRelay(state: FormState): boolean {
+  return state.kind === 'email' && !state.starttls;
 }
 
 export function validate(state: FormState, channel: ChannelOut | null): FormErrors {

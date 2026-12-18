@@ -236,8 +236,8 @@ describe('/settings/users', () => {
       ...ME,
       ...STATUS,
       'GET /api/v1/users': { status: 200, body: USERS },
-      [`PATCH /api/v1/users/${TECH.id}`]: () => (refuse ? problem(409, 'Last admin', 'At least one enabled admin account must remain.') : { status: 200, body: { ...TECH, disabled: true } }),
-      [`PATCH /api/v1/users/${OFF.id}`]: { status: 200, body: { ...OFF, disabled: false } },
+      [`PATCH /api/v1/users/${TECH.id}`]: () => (refuse ? problem(409, 'Last admin', 'At least one enabled admin account must remain.') : { status: 200, body: { ...TECH, disabled: true, active_tokens: [] } }),
+      [`PATCH /api/v1/users/${OFF.id}`]: { status: 200, body: { ...OFF, disabled: false, active_tokens: [] } },
     });
     renderApp('/settings/users');
     await user.click(within(await openMenu(user, TECH.email)).getByRole('menuitem', { name: strings.users.disable }));
@@ -257,7 +257,7 @@ describe('/settings/users', () => {
 
   it('changes the role after a confirm', async () => {
     const user = userEvent.setup();
-    const { calls } = stubFetch({ ...ME, ...STATUS, 'GET /api/v1/users': { status: 200, body: USERS }, [`PATCH /api/v1/users/${TECH.id}`]: { status: 200, body: { ...TECH, role: 'admin' } } });
+    const { calls } = stubFetch({ ...ME, ...STATUS, 'GET /api/v1/users': { status: 200, body: USERS }, [`PATCH /api/v1/users/${TECH.id}`]: { status: 200, body: { ...TECH, role: 'admin', active_tokens: [] } } });
     renderApp('/settings/users');
     await user.click(within(await openMenu(user, TECH.email)).getByRole('menuitem', { name: strings.users.makeAdmin }));
     const confirm = await screen.findByRole('dialog', { name: `Change the role of ${TECH.email}?` });
@@ -270,7 +270,7 @@ describe('/settings/users', () => {
 
   it('sets a new password: refuses a short one locally, sends a good one', async () => {
     const user = userEvent.setup();
-    const { calls } = stubFetch({ ...ME, ...STATUS, 'GET /api/v1/users': { status: 200, body: USERS }, [`PATCH /api/v1/users/${LOCKED.id}`]: { status: 200, body: { ...LOCKED, locked_until: null } } });
+    const { calls } = stubFetch({ ...ME, ...STATUS, 'GET /api/v1/users': { status: 200, body: USERS }, [`PATCH /api/v1/users/${LOCKED.id}`]: { status: 200, body: { ...LOCKED, locked_until: null, active_tokens: [] } } });
     renderApp('/settings/users');
     await user.click(within(await openMenu(user, LOCKED.email)).getByRole('menuitem', { name: strings.users.setPassword }));
     const dialog = await screen.findByRole('dialog', { name: `Set a new password for ${LOCKED.email}` });
@@ -288,7 +288,7 @@ describe('/settings/users', () => {
 
   it('deletes after a danger confirm', async () => {
     const user = userEvent.setup();
-    const { calls } = stubFetch({ ...ME, ...STATUS, 'GET /api/v1/users': { status: 200, body: USERS }, [`DELETE /api/v1/users/${OFF.id}`]: { status: 204 } });
+    const { calls } = stubFetch({ ...ME, ...STATUS, 'GET /api/v1/users': { status: 200, body: USERS }, [`DELETE /api/v1/users/${OFF.id}`]: { status: 200, body: { active_tokens: [] } } });
     renderApp('/settings/users');
     await user.click(within(await openMenu(user, OFF.email)).getByRole('menuitem', { name: strings.users.delete }));
     const confirm = await screen.findByRole('dialog', { name: `Delete ${OFF.email}?` });
@@ -296,6 +296,90 @@ describe('/settings/users', () => {
     await user.click(within(confirm).getByRole('button', { name: strings.common.delete }));
     await waitFor(() => expect(calls.some((call) => call.method === 'DELETE' && call.url.endsWith(OFF.id))).toBe(true));
     expect((await screen.findByText(strings.users.deleted)).closest('.co-toast--success')).toBeTruthy();
+  });
+
+  it('says nothing extra after a disable or delete that leaves no active token (active_tokens is empty)', async () => {
+    const user = userEvent.setup();
+    stubFetch({
+      ...ME,
+      ...STATUS,
+      'GET /api/v1/users': { status: 200, body: USERS },
+      [`PATCH /api/v1/users/${TECH.id}`]: { status: 200, body: { ...TECH, disabled: true, active_tokens: [] } },
+      [`DELETE /api/v1/users/${OFF.id}`]: { status: 200, body: { active_tokens: [] } },
+    });
+    renderApp('/settings/users');
+    await user.click(within(await openMenu(user, TECH.email)).getByRole('menuitem', { name: strings.users.disable }));
+    await user.click(within(await screen.findByRole('dialog', { name: `Disable ${TECH.email}?` })).getByRole('button', { name: strings.users.disableConfirm }));
+    expect((await screen.findByText(strings.users.disabled)).closest('.co-toast--success')).toBeTruthy();
+    await user.click(within(await openMenu(user, OFF.email)).getByRole('menuitem', { name: strings.users.delete }));
+    await user.click(within(await screen.findByRole('dialog', { name: `Delete ${OFF.email}?` })).getByRole('button', { name: strings.common.delete }));
+    expect((await screen.findByText(strings.users.deleted)).closest('.co-toast--success')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(strings.users.tokensLeftLink)).toBeNull();
+    expect(screen.queryByText(/API tokens? made by this user/)).toBeNull();
+  });
+
+  it('after a disable, names the one token the user made that still works, with the way to API tokens', async () => {
+    const user = userEvent.setup();
+    stubFetch({
+      ...ME,
+      ...STATUS,
+      'GET /api/v1/users': { status: 200, body: USERS },
+      'GET /api/v1/tokens': { status: 200, body: TOKENS },
+      [`PATCH /api/v1/users/${TECH.id}`]: { status: 200, body: { ...TECH, disabled: true, active_tokens: [{ id: READ_TOKEN.id, label: READ_TOKEN.label, scope: READ_TOKEN.scope }] } },
+    });
+    renderApp('/settings/users');
+    await user.click(within(await openMenu(user, TECH.email)).getByRole('menuitem', { name: strings.users.disable }));
+    const confirm = await screen.findByRole('dialog', { name: `Disable ${TECH.email}?` });
+    expect(within(confirm).getByText(strings.users.disableLead)).toBeTruthy();
+    await user.click(within(confirm).getByRole('button', { name: strings.users.disableConfirm }));
+    const result = await screen.findByRole('dialog', { name: strings.users.disabled });
+    expect(within(result).getByText(`${TECH.email} can no longer sign in.`)).toBeTruthy();
+    expect(within(result).getByText(strings.users.tokensLeftOne)).toBeTruthy();
+    const list = within(result).getByRole('list', { name: strings.users.tokensLeftList });
+    // Each token shows its label and its scope as the house badge.
+    const [only] = within(list).getAllByRole('listitem');
+    expect(only?.querySelector('.co-tokensleft__label')?.textContent).toBe(READ_TOKEN.label);
+    expect(only?.querySelector('.co-kind')?.textContent).toBe(strings.tokens.scopes.read);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    // The dialog is the result: no toast on top of it.
+    expect(document.querySelector('.co-toast--success')).toBeNull();
+    const link = within(result).getByRole('link', { name: strings.users.tokensLeftLink });
+    expect(link.getAttribute('href')).toBe('/settings/tokens');
+    await user.click(link);
+    expect(await screen.findByRole('heading', { level: 1, name: strings.tokens.title })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('after a delete, counts several tokens that still work and lists every label as text with its scope', async () => {
+    const user = userEvent.setup();
+    const labels = ['Veeam post-job script', 'Grafana dashboard', '<b>Nightly export</b>'];
+    const scopes = ['ingest', 'read', 'ingest'] as const;
+    stubFetch({
+      ...ME,
+      ...STATUS,
+      'GET /api/v1/users': { status: 200, body: USERS },
+      [`DELETE /api/v1/users/${OFF.id}`]: { status: 200, body: { active_tokens: labels.map((label, index) => ({ id: `t-${index}`, label, scope: scopes[index] })) } },
+    });
+    renderApp('/settings/users');
+    await user.click(within(await openMenu(user, OFF.email)).getByRole('menuitem', { name: strings.users.delete }));
+    await user.click(within(await screen.findByRole('dialog', { name: `Delete ${OFF.email}?` })).getByRole('button', { name: strings.common.delete }));
+    const result = await screen.findByRole('dialog', { name: strings.users.deleted });
+    expect(within(result).getByText(`${OFF.email} and its sessions are removed.`)).toBeTruthy();
+    expect(within(result).getByText('3 API tokens made by this user are still active')).toBeTruthy();
+    expect(within(result).getByText(strings.users.tokensLeftLead)).toBeTruthy();
+    const list = within(result).getByRole('list', { name: strings.users.tokensLeftList });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((item) => item.querySelector('.co-tokensleft__label')?.textContent)).toEqual(labels);
+    expect(items.map((item) => item.querySelector('.co-kind')?.textContent)).toEqual(scopes.map((scope) => strings.tokens.scopes[scope]));
+    expect(result.querySelector('b')).toBeNull();
+    expect(within(result).getByRole('link', { name: strings.users.tokensLeftLink }).getAttribute('href')).toBe('/settings/tokens');
+    // Focus starts on Close, so Enter does not leave the page by surprise.
+    const close = within(result.querySelector('.co-dialog__footer') as HTMLElement).getByRole('button', { name: strings.common.close });
+    expect(document.activeElement).toBe(close);
+    await user.click(close);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('heading', { level: 1, name: strings.users.title })).toBeTruthy();
   });
 
   it('renders a hostile address as text', async () => {
