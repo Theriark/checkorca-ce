@@ -299,10 +299,10 @@ for (const scheme of SCHEMES) {
       const starttls = edit.getByRole('switch', { name: 'Use STARTTLS' });
       await expect(starttls).not.toBeChecked();
       const warning = edit.locator('.co-alert--warning').filter({ has: page.getByTestId('cleartext-warning') });
-      await expect(warning).toContainText('The password is sent in clear text');
-      await expect(warning).toContainText('With STARTTLS off, the relay password and every alert mail cross the network unencrypted.');
+      await expect(warning).toContainText('Mail is sent in clear text');
+      await expect(warning).toContainText('With STARTTLS off, every alert mail, and the relay password if one is set, crosses the network unencrypted.');
       await expect(starttls).toHaveAttribute('aria-describedby', (await warning.getAttribute('id')) ?? 'missing');
-      await expect(starttls).toHaveAccessibleDescription(/The password is sent in clear text/);
+      await expect(starttls).toHaveAccessibleDescription(/Mail is sent in clear text/);
       await warning.scrollIntoViewIfNeeded();
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
