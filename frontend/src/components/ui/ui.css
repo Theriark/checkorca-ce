@@ -1112,6 +1112,134 @@
   border-radius: var(--radius-lg);
 }
 
+/* Phone card layout (CARD_LAYOUT_QUERY): one card per row, the title and
+   the state on the first line, labelled fields under it. Nothing is cut off
+   and nothing scrolls sideways. */
+.co-cards {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container-type: inline-size;
+}
+
+.co-card-row {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  font-size: var(--text-14);
+}
+
+.co-card-row--clickable {
+  cursor: pointer;
+}
+
+.co-card-row--clickable:hover {
+  background: var(--surface-hover);
+}
+
+.co-card-row--clickable:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.co-card-row__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.co-card-row__primary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+/* The line under the title (aliases, client, Message-ID) stays regular. */
+.co-card-row__primary .co-cell-title__sub {
+  font-weight: 400;
+}
+
+.co-card-row__state {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  max-width: 55%;
+  text-align: right;
+}
+
+.co-card-row__action {
+  flex: 0 0 auto;
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) 0 0;
+}
+
+.co-card-row__details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  margin: 0;
+}
+
+/* Each label and value sit straight in the card's grid, so the label column
+   is as wide as the longest label and the values get the rest. */
+.co-card-row__detail {
+  display: contents;
+}
+
+/* A wide card (a tablet) sets its fields in two columns. */
+@container (min-width: 560px) {
+  .co-card-row__details {
+    grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+    column-gap: var(--space-4);
+  }
+}
+
+/* Inside a card a cell never keeps a table column's widths: a title's
+   column shrinks to the card (a long URL ends in an ellipsis), and notes
+   that stay on one line in a table wrap. */
+.co-card-row .co-cell-title {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.co-card-row .co-cell-state {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.co-card-row .co-cell-state__note {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.co-card-row .co-cell-url {
+  max-width: 100%;
+}
+
+.co-card-row__label {
+  font-size: var(--text-12);
+  font-weight: 600;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.co-card-row__value {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
 /* ---------- Command search ---------- */
 
 .co-command {

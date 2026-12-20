@@ -16,6 +16,8 @@ export function AdminOnlyState({ lead }: { readonly lead: string }) {
       </span>
       <EmptyState
         visual="none"
+        // Straight under the page h1: an h2, so no level is skipped.
+        headingLevel={2}
         title={strings.adminOnly.title}
         description={lead}
         action={

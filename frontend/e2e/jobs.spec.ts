@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { HARBOURSIDE, installFakeApi } from './fakeApi';
-import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
+import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole, ROWS, dataTable } from './helpers';
 
 const CSV = ['client,job,kind,schedule_kind,schedule_expr,timezone', 'Blue Fern Studio,Acronis cloud,backup,daily,23:00,Europe/Lisbon', 'Blue Fern Studio,Files sync,backup,daily,not-a-time,Europe/Lisbon', 'Blue Fern Studio,DB dump,script,cron,30 1 * * *,Europe/Lisbon'].join('\r\n');
 
@@ -14,11 +14,11 @@ for (const scheme of SCHEMES) {
       await setView(page, width, scheme);
       await page.goto('/jobs');
       await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
-      const table = page.getByRole('table', { name: 'Jobs with their schedule and state' });
-      await expect(table.locator('tbody tr')).toHaveCount(4);
+      const table = dataTable(page, 'Jobs with their schedule and state');
+      await expect(table.locator(ROWS)).toHaveCount(4);
       await expect(page.getByText('4 jobs')).toBeVisible();
       // Status is icon plus word: the paused job carries both.
-      const paused = table.locator('tbody tr').filter({ hasText: 'Cove server' });
+      const paused = table.locator(ROWS).filter({ hasText: 'Cove server' });
       await expect(paused.locator('.co-badge svg')).toHaveCount(1);
       await expect(paused).toContainText('Paused');
       await expect(paused).toContainText('until resumed');
@@ -46,7 +46,7 @@ for (const scheme of SCHEMES) {
       await dialog.getByLabel('CSV file').setInputFiles({ name: 'jobs.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) });
       await dialog.getByRole('button', { name: 'Check the file' }).click();
       await expect(dialog.getByRole('table', { name: 'Rows with errors' })).toBeVisible();
-      await expect(dialog.getByRole('table', { name: 'Rows with errors' }).locator('tbody tr')).toHaveCount(1);
+      await expect(dialog.getByRole('table', { name: 'Rows with errors' }).locator(ROWS)).toHaveCount(1);
       await expect(dialog.getByRole('table', { name: 'Rows with errors' })).toContainText('3');
       await expect(dialog.getByRole('button', { name: 'Import 2 rows' })).toBeEnabled();
       await expectNoHorizontalOverflow(page);
@@ -62,7 +62,7 @@ test('jobs: filters by client, kind and state, and the archived toggle', async (
   const store = await installFakeApi(page);
   await setView(page, 1440, 'light');
   await page.goto('/jobs');
-  const rows = page.getByRole('table').locator('tbody tr');
+  const rows = dataTable(page, 'Jobs with their schedule and state').locator(ROWS);
   await expect(rows).toHaveCount(4);
   await page.getByRole('combobox', { name: 'Client' }).click();
   await page.getByRole('option', { name: HARBOURSIDE.name }).click();
@@ -122,7 +122,7 @@ test(`jobs: create a daily 23:00 Europe/Lisbon job, pause, resume and archive it
   expect(created?.body).toContain('"schedule_kind":"daily"');
   expect(created?.body).toContain('"schedule_expr":"23:00"');
   expect(created?.body).toContain('"timezone":"Europe/Lisbon"');
-  const row = page.getByRole('table').locator('tbody tr').filter({ hasText: 'Acronis cloud' });
+  const row = dataTable(page, 'Jobs with their schedule and state').locator(ROWS).filter({ hasText: 'Acronis cloud' });
   await expect(row).toBeVisible();
   await expect(row).toContainText('No result yet');
   await expect(row).toContainText('Not yet');
@@ -161,7 +161,7 @@ test(`jobs: create a daily 23:00 Europe/Lisbon job, pause, resume and archive it
   await expect(page.locator('.co-toast--success').last()).toContainText('Job archived');
   await expect(row).toHaveCount(0);
   await page.getByRole('switch', { name: 'Show archived' }).check();
-  await expect(page.getByRole('table').locator('tbody tr').filter({ hasText: 'Acronis cloud' })).toContainText('Archived');
+  await expect(dataTable(page, 'Jobs with their schedule and state').locator(ROWS).filter({ hasText: 'Acronis cloud' })).toContainText('Archived');
   expect(errors()).toEqual([]);
 });
 }
@@ -219,7 +219,7 @@ test('jobs: import with one bad row checks first, then imports the rest', async 
   const real = store.calls.filter((call) => call.url.includes('import.csv'))[1];
   expect(real?.url).toContain('dry_run=false');
   await dialog.getByRole('button', { name: 'Close' }).first().click();
-  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(6);
+  await expect(dataTable(page, 'Jobs with their schedule and state').locator(ROWS)).toHaveCount(6);
   expect(errors()).toEqual([]);
 });
 
@@ -240,7 +240,7 @@ test('jobs: the technician can create, pause and archive too', async ({ page }) 
   await setView(page, 390, 'light');
   await page.goto('/jobs');
   await expect(page.getByRole('button', { name: 'New job' }).first()).toBeVisible();
-  const row = page.getByRole('table').locator('tbody tr').filter({ hasText: 'Veeam nightly' });
+  const row = dataTable(page, 'Jobs with their schedule and state').locator(ROWS).filter({ hasText: 'Veeam nightly' });
   await row.getByRole('button', { name: 'Actions for Veeam nightly' }).click();
   await expect(page.getByRole('menuitem', { name: 'Pause' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeVisible();

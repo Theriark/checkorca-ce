@@ -53,7 +53,7 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
               </span>
               <div className="co-toast__body">
                 <RadixToast.Title className="co-toast__title">
-                  <span className="co-toast__word">{WORDS[tone]}</span> {item.title}
+                  <span className="co-toast__word">{WORDS[tone]}:</span> {item.title}
                 </RadixToast.Title>
                 {item.description && (
                   <RadixToast.Description className="co-toast__description">{item.description}</RadixToast.Description>

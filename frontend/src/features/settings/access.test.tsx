@@ -154,7 +154,7 @@ describe('/settings/users', () => {
   it('maps a 403 from the API to the Admins only state', async () => {
     stubFetch({ ...ME, ...STATUS, 'GET /api/v1/users': problem(403, 'Forbidden', 'Admins only.') });
     renderApp('/settings/users');
-    expect(await screen.findByRole('heading', { level: 3, name: strings.adminOnly.title })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: strings.adminOnly.title })).toBeTruthy();
     expect(screen.getByText(strings.adminOnly.usersLead)).toBeTruthy();
     expect(screen.getByRole('link', { name: strings.adminOnly.back }).getAttribute('href')).toBe('/');
     expect(screen.queryByRole('table')).toBeNull();
@@ -163,7 +163,7 @@ describe('/settings/users', () => {
   it('shows Admins only to a technician without asking the API, with only Edition and Licences in Settings', async () => {
     const { calls } = stubFetch({ 'GET /api/v1/auth/me': { status: 200, body: TECHNICIAN }, ...STATUS });
     renderApp('/settings/users');
-    expect(await screen.findByRole('heading', { level: 3, name: strings.adminOnly.title })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: strings.adminOnly.title })).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: strings.settingsNav.label });
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([strings.settingsNav.edition, strings.settingsNav.licences]);
     // The technician's Settings entry opens on Edition.
@@ -194,6 +194,10 @@ describe('/settings/users', () => {
     await screen.findByText(TECH.email);
     await user.click(screen.getAllByRole('button', { name: strings.users.add })[0] as HTMLElement);
     const dialog = await screen.findByRole('dialog', { name: strings.users.addTitle });
+    // The lead promises only what exists: an admin sets a new password; there
+    // is no self-service change.
+    expect(within(dialog).getByText('The person signs in with this address and password. An admin can set a new password later from this list.')).toBeTruthy();
+    expect(within(dialog).queryByText(/can change the password/)).toBeNull();
     expect(document.activeElement).toBe(within(dialog).getByLabelText(strings.users.email));
     // Technician is the default role.
     expect(within(dialog).getByRole('radio', { name: new RegExp(strings.users.roles.technician) }).getAttribute('aria-checked')).toBe('true');
@@ -501,14 +505,14 @@ describe('/settings/tokens', () => {
   it('maps a 403 from the API to the Admins only state', async () => {
     stubFetch({ ...ROUTES, 'GET /api/v1/tokens': problem(403, 'Forbidden') });
     renderApp('/settings/tokens');
-    expect(await screen.findByRole('heading', { level: 3, name: strings.adminOnly.title })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: strings.adminOnly.title })).toBeTruthy();
     expect(screen.getByText(strings.adminOnly.tokensLead)).toBeTruthy();
   });
 
   it('shows Admins only to a technician without asking the API', async () => {
     const { calls } = stubFetch({ 'GET /api/v1/auth/me': { status: 200, body: TECHNICIAN }, ...STATUS });
     renderApp('/settings/tokens');
-    expect(await screen.findByRole('heading', { level: 3, name: strings.adminOnly.title })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: strings.adminOnly.title })).toBeTruthy();
     expect(screen.queryByRole('button', { name: strings.tokens.new })).toBeNull();
     expect(calls.some((call) => call.url.includes('/api/v1/tokens'))).toBe(false);
   });

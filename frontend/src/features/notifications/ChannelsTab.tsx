@@ -244,7 +244,8 @@ export function ChannelsTab({ canEdit, onCount }: ChannelsTabProps) {
     <div className="co-stack co-notif__tab" data-testid="channels-tab">
       <div className="co-notif__tabhead">
         <p className="co-notif__lead">
-          {lead}
+          {/* A count is not a sentence: a full stop joins it to the note. */}
+          {!canEdit && list.isSuccess ? fill(strings.notifications.countSentence, { count: lead }) : lead}
           {!canEdit && <span className="co-notif__readonly"> {strings.notifications.readOnly}</span>}
         </p>
         {canEdit && (

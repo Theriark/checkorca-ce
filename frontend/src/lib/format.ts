@@ -93,6 +93,26 @@ export function toDateInputValue(date: Date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** "Sat 19 Dec 2026" for a calendar day given as "2026-12-19": the weekday,
+ *  the day before the month name and the full year, so no reader can take
+ *  12/11 for 11 December. */
+export function formatDay(isoDay: string): string {
+  const date = new Date(`${isoDay}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDay) || Number.isNaN(date.getTime())) {
+    return isoDay;
+  }
+  const parts = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? '';
+  return `${part('weekday')} ${part('day')} ${part('month')} ${part('year')}`;
+}
+
+/** The calendar day `offset` days from "2026-12-19" (negative goes back). */
+export function addDays(isoDay: string, offset: number): string {
+  const date = new Date(`${isoDay}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
 /** "23:00 UTC" for a time shown next to its local counterpart. */
 export function formatUtcTime(iso: string): string {
   const date = parse(iso);

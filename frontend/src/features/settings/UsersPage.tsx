@@ -154,7 +154,7 @@ function UsersScreen({ me }: { readonly me: Me }) {
       ),
     },
     { id: 'role', header: strings.users.columns.role, sortValue: (row) => row.role, cell: (row) => <RoleBadge role={row.role} /> },
-    { id: 'state', header: strings.users.columns.state, sortValue: (row) => userState(row), cell: (row) => <UserStateBadge user={row} /> },
+    { id: 'state', card: 'state', header: strings.users.columns.state, sortValue: (row) => userState(row), cell: (row) => <UserStateBadge user={row} /> },
     { id: 'created', header: strings.users.columns.created, sortValue: (row) => row.created_at, numeric: true, cell: (row) => <span className="co-nowrap">{formatDate(row.created_at)}</span> },
     {
       id: 'actions',

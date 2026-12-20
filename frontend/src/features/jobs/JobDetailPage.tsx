@@ -14,12 +14,15 @@ import type { FlipOut, JobOut, OccurrenceOut } from '../../api/jobs';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { CopyField } from '../../components/ui/CopyField';
+import { DataTable } from '../../components/ui/DataTable';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { SeverityBadge } from '../../components/ui/SeverityBadge';
 import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton';
 import { Tabs } from '../../components/ui/Tabs';
 import { useToast } from '../../components/ui/useToast';
+import type { DataTableColumn } from '../../components/ui/dataTableUtils';
+import { EmptyValue } from '../../components/ui/EmptyValue';
 import { fill, formatAgo, formatDateTime, formatShortDateTime } from '../../lib/format';
 import { OccurrenceBadge } from '../../ribbon/OccurrenceBadge';
 import { strings } from '../../strings';
@@ -48,6 +51,11 @@ function Crumbs({ job }: { readonly job?: JobOut }) {
         <ArrowLeft size={14} aria-hidden="true" />
         {strings.jobDetail.back}
       </Link>
+      {job && (
+        <span className="co-pagehead__sep" aria-hidden="true">
+          /
+        </span>
+      )}
       {job && (
         <Link to="/clients/$clientId" params={{ clientId: job.client_id }} className="co-pagehead__crumb">
           {job.client_name}
@@ -177,33 +185,13 @@ function RunsTable({ runs }: { readonly runs: readonly OccurrenceOut[] }) {
   if (runs.length === 0) {
     return <p className="co-summary__muted">{copy.runsEmpty}</p>;
   }
-  return (
-    <div className="co-table__scroll" tabIndex={0}>
-      <table className="co-import__table">
-        <caption className="sr-only">{copy.runsTab}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{copy.runColumns.scheduled}</th>
-            <th scope="col">{copy.runColumns.deadline}</th>
-            <th scope="col">{copy.runColumns.state}</th>
-            <th scope="col">{copy.runColumns.note}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {runs.map((run) => (
-            <tr key={run.scheduled_for} data-state={run.state}>
-              <td className="tabular">{formatShortDateTime(run.scheduled_for)}</td>
-              <td className="tabular">{formatShortDateTime(run.deadline)}</td>
-              <td>
-                <OccurrenceBadge state={run.state} size="sm" />
-              </td>
-              <td>{run.note ?? <span className="co-cell-muted">{strings.common.none}</span>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  const columns: DataTableColumn<OccurrenceOut>[] = [
+    { id: 'scheduled', header: copy.runColumns.scheduled, numeric: true, cell: (run) => formatShortDateTime(run.scheduled_for) },
+    { id: 'deadline', header: copy.runColumns.deadline, numeric: true, cell: (run) => formatShortDateTime(run.deadline) },
+    { id: 'state', card: 'state', header: copy.runColumns.state, cell: (run) => <OccurrenceBadge state={run.state} size="sm" /> },
+    { id: 'note', header: copy.runColumns.note, cell: (run) => run.note ?? <EmptyValue /> },
+  ];
+  return <DataTable tableId="job-runs" caption={copy.runsTab} columns={columns} rows={runs} getRowId={(run) => run.scheduled_for} controls={false} minWidth={520} />;
 }
 
 function FlipsTable({ flips }: { readonly flips: readonly FlipOut[] }) {
@@ -211,35 +199,13 @@ function FlipsTable({ flips }: { readonly flips: readonly FlipOut[] }) {
   if (flips.length === 0) {
     return <p className="co-summary__muted">{copy.flipsEmpty}</p>;
   }
-  return (
-    <div className="co-table__scroll" tabIndex={0}>
-      <table className="co-import__table">
-        <caption className="sr-only">{copy.flipsTab}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{copy.flipColumns.at}</th>
-            <th scope="col">{copy.flipColumns.from}</th>
-            <th scope="col">{copy.flipColumns.to}</th>
-            <th scope="col">{copy.flipColumns.reason}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {flips.map((flip) => (
-            <tr key={flip.id}>
-              <td className="tabular">{formatShortDateTime(flip.at)}</td>
-              <td>
-                <SeverityBadge severity={STATE_SEVERITY[flip.from_state]} size="sm" />
-              </td>
-              <td>
-                <SeverityBadge severity={STATE_SEVERITY[flip.to_state]} size="sm" />
-              </td>
-              <td>{flip.reason}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  const columns: DataTableColumn<FlipOut>[] = [
+    { id: 'at', header: copy.flipColumns.at, numeric: true, cell: (flip) => formatShortDateTime(flip.at) },
+    { id: 'from', header: copy.flipColumns.from, cell: (flip) => <SeverityBadge severity={STATE_SEVERITY[flip.from_state]} size="sm" /> },
+    { id: 'to', card: 'state', header: copy.flipColumns.to, cell: (flip) => <SeverityBadge severity={STATE_SEVERITY[flip.to_state]} size="sm" /> },
+    { id: 'reason', header: copy.flipColumns.reason, cell: (flip) => flip.reason },
+  ];
+  return <DataTable tableId="job-flips" caption={copy.flipsTab} columns={columns} rows={flips} getRowId={(flip) => flip.id} controls={false} minWidth={520} />;
 }
 
 function LatestMessage({ jobId, enabled }: { readonly jobId: string; readonly enabled: boolean }) {

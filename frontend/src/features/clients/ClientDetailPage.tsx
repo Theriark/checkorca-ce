@@ -19,6 +19,7 @@ import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton';
 import { Switch } from '../../components/ui/Switch';
 import { Tabs, type TabItem } from '../../components/ui/Tabs';
 import { useToast } from '../../components/ui/useToast';
+import { EmptyValue } from '../../components/ui/EmptyValue';
 import { fill, formatDate } from '../../lib/format';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { usePluginSlot } from '../../plugins/slots';
@@ -68,7 +69,7 @@ function Summary({ client }: { readonly client: ClientOut }) {
             <dt className="co-kv__label">{strings.clients.detail.statusCounts}</dt>
             <dd className="co-kv__value">
               {states.length === 0 ? (
-                <span className="co-summary__muted">{strings.common.none}</span>
+                <EmptyValue className="co-summary__muted" />
               ) : (
                 <span className="co-summary__counts">
                   {states.map((state) => (

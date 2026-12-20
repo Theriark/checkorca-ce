@@ -6,14 +6,13 @@
  */
 import { useState } from 'react';
 
-import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { Input } from '../../components/ui/Input';
+import { Select } from '../../components/ui/Select';
 import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton';
 import { Tabs } from '../../components/ui/Tabs';
-import { fill } from '../../lib/format';
+import { addDays, fill, formatDay } from '../../lib/format';
 import { strings } from '../../strings';
 import { useDigestPreview } from './queries';
 import './dashboard.css';
@@ -25,22 +24,29 @@ export interface DigestPreviewDialogProps {
 
 const HTML_TAB = 'html';
 const TEXT_TAB = 'text';
+/** The days the Day field offers: the server's today and the 30 before. */
+export const DIGEST_DAYS = 31;
 
 export function DigestPreviewDialog({ open, onOpenChange }: DigestPreviewDialogProps) {
   const copy = strings.digest;
   // Null until the person picks a day: the first request sends no date, so
-  // the server answers today in the digest zone, and the field shows the
-  // date of that answer.
+  // the server answers today in the digest zone. That answer is the newest
+  // day the field offers; the list goes back 30 days from it.
   const [picked, setPicked] = useState<string | null>(null);
+  const [today, setToday] = useState<string | null>(null);
   const [tab, setTab] = useState(HTML_TAB);
-  const valid = picked === null || /^\d{4}-\d{2}-\d{2}$/.test(picked);
-  const preview = useDigestPreview(valid ? picked : null, open && valid);
-  const date = picked ?? preview.data?.date ?? '';
+  const preview = useDigestPreview(picked, open);
+  const newest = today ?? (picked === null ? preview.data?.date : undefined) ?? null;
+  const date = picked ?? preview.data?.date ?? null;
+  const dayOptions = newest
+    ? Array.from({ length: DIGEST_DAYS }, (_, index) => {
+        const day = addDays(newest, -index);
+        return { value: day, label: formatDay(day) };
+      })
+    : [];
 
   let body: React.ReactNode;
-  if (!valid) {
-    body = <Alert tone="warning">{copy.invalidDate}</Alert>;
-  } else if (preview.isPending) {
+  if (preview.isPending) {
     body = (
       <SkeletonGroup label={copy.loading} className="co-digest__skeleton">
         <Skeleton height={20} width="60%" />
@@ -94,7 +100,7 @@ export function DigestPreviewDialog({ open, onOpenChange }: DigestPreviewDialogP
       open={open}
       onOpenChange={onOpenChange}
       title={copy.title}
-      description={fill(copy.lead, { date: valid && date ? date : '…' })}
+      description={fill(copy.lead, { date: date ? formatDay(date) : '…' })}
       size="lg"
       footer={
         <Button variant="primary" onClick={() => onOpenChange(false)}>
@@ -103,7 +109,18 @@ export function DigestPreviewDialog({ open, onOpenChange }: DigestPreviewDialogP
       }
     >
       <div className="co-digest__controls">
-        <Input label={copy.date} type="date" value={date} min="2000-01-01" max="2099-12-31" onChange={(event) => setPicked(event.target.value)} className="co-digest__date" />
+        <Select
+          label={copy.date}
+          options={dayOptions}
+          value={date ?? undefined}
+          placeholder="…"
+          disabled={dayOptions.length === 0}
+          onValueChange={(day) => {
+            setToday((current) => current ?? newest);
+            setPicked(day);
+          }}
+          className="co-digest__date"
+        />
       </div>
       {body}
     </Dialog>

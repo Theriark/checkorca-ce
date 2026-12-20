@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fill, formatAgo, formatDate, formatDateTime, formatShortDateTime, formatTime, formatUtcTime, localInputToIso, nowForLocalInput, toDateInputValue } from './format';
+import { addDays, fill, formatAgo, formatDay, formatDate, formatDateTime, formatShortDateTime, formatTime, formatUtcTime, localInputToIso, nowForLocalInput, toDateInputValue } from './format';
 
 describe('format', () => {
   it('formats an instant in a given zone, day first, 24-hour clock', () => {
@@ -47,5 +47,19 @@ describe('format', () => {
   it('fills placeholders and leaves unknown ones', () => {
     expect(fill('{count} jobs for {name}', { count: 3, name: 'x' })).toBe('3 jobs for x');
     expect(fill('{missing}', {})).toBe('{missing}');
+  });
+
+  it('writes a calendar day with the weekday, the day before the month name and the full year', () => {
+    expect(formatDay('2026-12-19')).toBe('Sat 19 Dec 2026');
+    expect(formatDay('2026-11-01')).toBe('Sun 1 Nov 2026');
+    // Never a numeric month: 12/11 could be either day.
+    expect(formatDay('2026-12-11')).not.toMatch(/\d+\/\d+/);
+    expect(formatDay('not a day')).toBe('not a day');
+  });
+
+  it('steps calendar days across months and years', () => {
+    expect(addDays('2026-12-01', -1)).toBe('2026-11-30');
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2026-11-20', -30)).toBe('2026-10-21');
   });
 });

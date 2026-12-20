@@ -18,6 +18,7 @@ import { CopyField } from '../../components/ui/CopyField';
 import { Dialog } from '../../components/ui/Dialog';
 import { Input } from '../../components/ui/Input';
 import { useToast } from '../../components/ui/useToast';
+import { EmptyValue } from '../../components/ui/EmptyValue';
 import { strings } from '../../strings';
 import { ScopeBadge } from './AccessBadges';
 import { SCOPE_ICONS } from './access';
@@ -122,7 +123,7 @@ function RevealPanel({ revealed, onClose }: { readonly revealed: Revealed; reado
       <Alert tone="warning" title={strings.tokens.shownOnce}>
         {strings.tokens.shownOnceLead}
       </Alert>
-      <CopyField className="co-token-reveal__value" label={strings.tokens.value} value={revealed.value} unavailable={strings.common.none} />
+      <CopyField className="co-token-reveal__value" label={strings.tokens.value} value={revealed.value} unavailable={<EmptyValue />} />
       <div className="co-dialog__actions">
         <Button variant="primary" iconStart={<KeyRound size={16} />} onClick={onClose}>
           {strings.tokens.done}

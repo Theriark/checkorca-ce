@@ -69,6 +69,7 @@ export function ClientsPage() {
     },
     {
       id: 'status',
+      card: 'state',
       header: strings.clients.columns.status,
       sortValue: (client) => client.worst_state ?? '',
       cell: (client) => (

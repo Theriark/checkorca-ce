@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import type { NotificationOut } from '../src/api/notifications';
 import { EMAIL_CHANNEL, PLAIN_RELAY_CHANNEL, SLACK_CHANNEL, WEBHOOK_CHANNEL, installFakeApi, installNotificationsApi } from './fakeApi';
-import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNothingRan, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
+import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNothingRan, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole, ROWS, dataRows, dataTable, expectHeadingOrder, expectNoCutColumns } from './helpers';
 
 /** The flows that provoke a problem answer on purpose. */
 const EXPECTED = [422];
@@ -18,19 +18,19 @@ for (const scheme of SCHEMES) {
       await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
 
       // Channels: kind icon plus word, target, enabled switch, last delivery.
-      const channels = page.getByRole('table', { name: 'Channels with their kind, state and last delivery' });
-      await expect(channels.locator('tbody tr')).toHaveCount(3);
+      const channels = dataTable(page, 'Channels with their kind, state and last delivery');
+      await expect(channels.locator(ROWS)).toHaveCount(3);
       await expect(page.getByText('3 channels')).toBeVisible();
-      const emailRow = channels.locator('tbody tr').filter({ hasText: 'Night crew' });
+      const emailRow = channels.locator(ROWS).filter({ hasText: 'Night crew' });
       await expect(emailRow.locator('.co-kind svg')).toHaveCount(1);
       await expect(emailRow).toContainText('E-mail');
       await expect(emailRow).toContainText('Relay relay.example.com:587');
       await expect(emailRow).toContainText('1 recipient');
       await expect(emailRow).toContainText('Sent');
-      const hookRow = channels.locator('tbody tr').filter({ hasText: 'Ops hook' });
+      const hookRow = channels.locator(ROWS).filter({ hasText: 'Ops hook' });
       await expect(hookRow).toContainText('URL set');
       await expect(hookRow).toContainText('Host hooks.example.com');
-      const slackRow = channels.locator('tbody tr').filter({ hasText: 'MSP Slack' });
+      const slackRow = channels.locator(ROWS).filter({ hasText: 'MSP Slack' });
       await expect(slackRow).toContainText('Failed');
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
@@ -38,22 +38,22 @@ for (const scheme of SCHEMES) {
 
       // Rules: channel, scope in words, events as chips.
       await page.getByRole('tab', { name: 'Rules' }).click();
-      const rules = page.getByRole('table', { name: 'Rules with their channel, scope and events' });
-      await expect(rules.locator('tbody tr')).toHaveCount(2);
-      await expect(rules.locator('tbody tr').filter({ hasText: 'Every job of every client' })).toHaveCount(1);
-      await expect(rules.locator('tbody tr').filter({ hasText: 'Night crew' })).toContainText('Failed');
+      const rules = dataTable(page, 'Rules with their channel, scope and events');
+      await expect(rules.locator(ROWS)).toHaveCount(2);
+      await expect(rules.locator(ROWS).filter({ hasText: 'Every job of every client' })).toHaveCount(1);
+      await expect(rules.locator(ROWS).filter({ hasText: 'Night crew' })).toContainText('Failed');
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       await page.screenshot({ path: shot('notifications-rules', width, scheme), fullPage: width > 390 });
 
       // History: two pages behind a cursor, a badge per status.
       await page.getByRole('tab', { name: 'History' }).click();
-      const history = page.getByRole('table', { name: 'Notifications with their status, subject, channel, attempts and error' });
-      await expect(history.locator('tbody tr')).toHaveCount(2);
-      await expect(history.locator('tbody tr').filter({ hasText: 'Veeam nightly' }).filter({ hasText: 'Missed' })).toHaveCount(1);
+      const history = dataTable(page, 'Notifications with their status, subject, channel, attempts and error');
+      await expect(history.locator(ROWS)).toHaveCount(2);
+      await expect(history.locator(ROWS).filter({ hasText: 'Veeam nightly' }).filter({ hasText: 'Missed' })).toHaveCount(1);
       await page.getByRole('button', { name: 'Show more' }).click();
-      await expect(history.locator('tbody tr')).toHaveCount(4);
-      await expect(history.locator('tbody tr').filter({ hasText: 'Daily digest of 2026-11-20' })).toHaveCount(1);
+      await expect(history.locator(ROWS)).toHaveCount(4);
+      await expect(history.locator(ROWS).filter({ hasText: 'Daily digest of 2026-11-20' })).toHaveCount(1);
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       await page.screenshot({ path: shot('notifications-history', width, scheme), fullPage: width > 390 });
@@ -98,7 +98,7 @@ test('notifications: create an e-mail channel, warn about a clear-text login, ke
   expect(created?.headers['x-csrf-token']).toBe(ADMIN.csrf_token);
   expect(store.channels.some((item) => item.label === 'On-call')).toBe(true);
   // The edit drawer never shows the password again: the masked hint only.
-  const row = page.getByRole('table', { name: 'Channels with their kind, state and last delivery' }).locator('tbody tr').filter({ hasText: 'On-call' });
+  const row = dataTable(page, 'Channels with their kind, state and last delivery').locator(ROWS).filter({ hasText: 'On-call' });
   await row.click();
   const edit = page.getByRole('dialog', { name: 'Edit channel' });
   await expect(edit.getByText(/Stored password: \*/)).toBeVisible();
@@ -131,7 +131,7 @@ test('notifications: a webhook URL is checked first, refused targets stay inline
   await drawer.getByLabel('Webhook URL').fill('https://hooks.example.com/services/T000/B000/XXXX');
   await drawer.getByRole('button', { name: 'Create channel' }).click();
   await expect(page.locator('.co-toast--success')).toContainText('Channel created');
-  const row = page.getByRole('table', { name: 'Channels with their kind, state and last delivery' }).locator('tbody tr').filter({ hasText: 'Ops hook 2' });
+  const row = dataTable(page, 'Channels with their kind, state and last delivery').locator(ROWS).filter({ hasText: 'Ops hook 2' });
   await expect(row).toContainText('Host hooks.example.com');
   await expect(page.locator('body')).not.toContainText('/services/T000');
   await expectNoHorizontalOverflow(page);
@@ -145,15 +145,15 @@ test('notifications: a test answers inline, and the failed answer never changes 
   await installNotificationsApi(page);
   await setView(page, 1440, 'light');
   await page.goto('/notifications');
-  const table = page.getByRole('table', { name: 'Channels with their kind, state and last delivery' });
-  const email = table.locator('tbody tr').filter({ hasText: 'Night crew' });
+  const table = dataTable(page, 'Channels with their kind, state and last delivery');
+  const email = table.locator(ROWS).filter({ hasText: 'Night crew' });
   await email.getByRole('button', { name: 'Send a test' }).click();
   const note = email.getByTestId('test-result');
   await expect(note).toContainText('Test delivered');
   await expect(note).toContainText('The relay accepted the test message.');
   // The badge keeps the stored delivery; a test writes nothing.
   await expect(email).toContainText('Sent');
-  const slack = table.locator('tbody tr').filter({ hasText: 'MSP Slack' });
+  const slack = table.locator(ROWS).filter({ hasText: 'MSP Slack' });
   await slack.getByRole('button', { name: 'Send a test' }).click();
   const failedNote = slack.getByTestId('test-result');
   await expect(failedNote).toContainText('Test failed');
@@ -186,8 +186,8 @@ test('notifications: a rule is created with pickers, and the digest event needs 
   expect(created?.body).toContain('"scope":"client"');
   expect(store.rules.some((item) => item.channel_id === 'ch100000-0000-4000-8000-000000000002' && item.scope === 'client')).toBe(true);
   // The new rule is in the table with its channel and events.
-  const rules = page.getByRole('table', { name: 'Rules with their channel, scope and events' });
-  await expect(rules.locator('tbody tr').filter({ hasText: 'Ops hook' }).filter({ hasText: 'Harbourside Dental' })).toHaveCount(1);
+  const rules = dataTable(page, 'Rules with their channel, scope and events');
+  await expect(rules.locator(ROWS).filter({ hasText: 'Ops hook' }).filter({ hasText: 'Harbourside Dental' })).toHaveCount(1);
   await expectAccessible(page);
   expect(errors()).toEqual([]);
 });
@@ -198,19 +198,19 @@ test('notifications: the history filters by status and the System page links to 
   const store = await installNotificationsApi(page);
   await setView(page, 1440, 'light');
   await page.goto('/notifications?tab=history');
-  const history = page.getByRole('table', { name: 'Notifications with their status, subject, channel, attempts and error' });
-  await expect(history.locator('tbody tr')).toHaveCount(2);
+  const history = dataTable(page, 'Notifications with their status, subject, channel, attempts and error');
+  await expect(history.locator(ROWS)).toHaveCount(2);
   await page.getByRole('combobox', { name: 'Status' }).click();
   await page.getByRole('option', { name: 'Failed' }).click();
-  await expect(history.locator('tbody tr')).toHaveCount(1);
-  await expect(history.locator('tbody tr')).toContainText('Failed');
+  await expect(history.locator(ROWS)).toHaveCount(1);
+  await expect(history.locator(ROWS)).toContainText('Failed');
   expect(store.calls.some((call) => call.url.includes('status=failed'))).toBe(true);
   await expect(page).toHaveURL(/tab=history&status=failed/);
   // The System page's failed link lands on the same filtered history.
   await page.goto('/system');
   await page.getByRole('link', { name: 'Open the failed notifications' }).click();
   await expect(page).toHaveURL(/tab=history&status=failed/);
-  await expect(history.locator('tbody tr')).toHaveCount(1);
+  await expect(history.locator(ROWS)).toHaveCount(1);
   expect(errors()).toEqual([]);
 });
 
@@ -260,11 +260,41 @@ test('notifications: hostile names, labels and error sentences stay text', async
   await installNotificationsApi(page, { channels: [], rules: [], notifications: [hostile] });
   await setView(page, 1440, 'light');
   await page.goto('/notifications?tab=history');
-  await expect(page.getByRole('table', { name: 'Notifications with their status, subject, channel, attempts and error' })).toContainText('The relay said');
+  await expect(dataTable(page, 'Notifications with their status, subject, channel, attempts and error')).toContainText('The relay said');
   await expectNothingRan(page);
   await expectAccessible(page);
   expect(errors()).toEqual([]);
 });
+
+for (const scheme of SCHEMES) {
+  for (const width of WIDTHS) {
+    test(`notifications and settings as a technician at ${width} px, ${scheme}: counts as sentences, Admins only in order`, async ({ page }) => {
+      const errors = watchConsole(page);
+      await stubApi(page, { me: TECHNICIAN });
+      await installNotificationsApi(page);
+      await setView(page, width, scheme);
+      await page.goto('/notifications');
+      await expect(dataRows(dataTable(page, 'Channels with their kind, state and last delivery'))).toHaveCount(3);
+      // The count ends its sentence before the read-only note.
+      await expect(page.getByTestId('channels-tab').locator('.co-notif__lead')).toHaveText('3 channels. Admins create and change channels and rules; technicians can read them.');
+      await expectNoCutColumns(page);
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('notifications-technician', width, scheme), fullPage: width > 390 });
+      await page.getByRole('tab', { name: /Rules/ }).click();
+      await expect(page.getByTestId('rules-tab').locator('.co-notif__lead')).toHaveText(/^\d+ rules?\. Admins create and change channels and rules; technicians can read them\.$/);
+      await expectNoCutColumns(page);
+      await page.screenshot({ path: shot('notifications-rules-technician', width, scheme), fullPage: width > 390 });
+      // Settings General is the admins': Admins only is an h2 under the h1.
+      await page.goto('/settings');
+      await expect(page.getByRole('heading', { level: 2, name: 'Admins only' })).toBeVisible();
+      await expectAccessible(page);
+      await expectHeadingOrder(page);
+      await page.screenshot({ path: shot('settings-admins-only', width, scheme) });
+      expect(errors()).toEqual([]);
+    });
+  }
+}
 
 test('notifications: the technician reads without any control', async ({ page }) => {
   const errors = watchConsole(page);
@@ -272,15 +302,15 @@ test('notifications: the technician reads without any control', async ({ page })
   await installNotificationsApi(page);
   await setView(page, 768, 'dark');
   await page.goto('/notifications');
-  const channels = page.getByRole('table', { name: 'Channels with their kind, state and last delivery' });
-  await expect(channels.locator('tbody tr')).toHaveCount(3);
+  const channels = dataTable(page, 'Channels with their kind, state and last delivery');
+  await expect(channels.locator(ROWS)).toHaveCount(3);
   await expect(page.getByText('Admins create and change channels and rules; technicians can read them.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'New channel' })).toHaveCount(0);
   await expect(page.getByRole('switch')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Send a test' })).toHaveCount(0);
   // The digest settings are not the technician's: General shows Admins only.
   await page.goto('/settings');
-  await expect(page.getByRole('heading', { level: 3, name: 'Admins only' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Admins only' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Daily digest' })).toHaveCount(0);
   expect(errors()).toEqual([]);
 });
@@ -295,7 +325,7 @@ for (const scheme of SCHEMES) {
       await installNotificationsApi(page, { channels: [EMAIL_CHANNEL, WEBHOOK_CHANNEL, SLACK_CHANNEL, PLAIN_RELAY_CHANNEL] });
       await setView(page, width, scheme);
       await page.goto('/notifications');
-      await page.getByRole('table', { name: 'Channels with their kind, state and last delivery' }).locator('tbody tr').filter({ hasText: 'Office relay' }).click();
+      await dataTable(page, 'Channels with their kind, state and last delivery').locator(ROWS).filter({ hasText: 'Office relay' }).click();
       const edit = page.getByRole('dialog', { name: 'Edit channel' });
       const starttls = edit.getByRole('switch', { name: 'Use STARTTLS' });
       await expect(starttls).not.toBeChecked();
@@ -315,7 +345,7 @@ for (const scheme of SCHEMES) {
       await page.keyboard.press('Escape');
       await expect(edit).toBeHidden();
       // A relay stored with STARTTLS on says nothing about it.
-      await page.getByRole('table', { name: 'Channels with their kind, state and last delivery' }).locator('tbody tr').filter({ hasText: 'Night crew' }).click();
+      await dataTable(page, 'Channels with their kind, state and last delivery').locator(ROWS).filter({ hasText: 'Night crew' }).click();
       await expect(page.getByRole('dialog', { name: 'Edit channel' }).getByRole('switch', { name: 'Use STARTTLS' })).toBeChecked();
       await expect(page.getByTestId('cleartext-warning')).toHaveCount(0);
       expect(errors()).toEqual([]);

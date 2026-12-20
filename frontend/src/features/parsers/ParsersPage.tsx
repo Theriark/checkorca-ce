@@ -70,7 +70,7 @@ export function ParsersPage() {
     },
     { id: 'version', header: copy.columns.version, sortValue: (pack) => pack.version, numeric: true, cell: (pack) => <span className="tabular">{pack.version}</span> },
     { id: 'source', header: copy.columns.source, sortValue: (pack) => pack.source, cell: (pack) => <PackSourceChip source={pack.source} size="sm" /> },
-    { id: 'status', header: copy.columns.status, sortValue: (pack) => pack.status, cell: (pack) => <PackStatusBadge status={pack.status} size="sm" /> },
+    { id: 'status', card: 'state', header: copy.columns.status, sortValue: (pack) => pack.status, cell: (pack) => <PackStatusBadge status={pack.status} size="sm" /> },
     {
       id: 'enabled',
       header: copy.columns.enabled,

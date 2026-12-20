@@ -13,6 +13,40 @@ export interface DataTableColumn<Row> {
   readonly width?: string;
   /** Tabular figures (numbers and times). */
   readonly numeric?: boolean;
+  /** Where the cell goes in the phone card layout: the title line
+   *  ('primary', the first column by default), the state beside it
+   *  ('state'), the row menu at the top right ('action', the default of a
+   *  column with the id 'actions'), a labelled line
+   *  under the title ('detail', the default) or nowhere ('hidden'). */
+  readonly card?: CardSlot;
+  /** The label of a card detail line when the header is not plain text. */
+  readonly cardLabel?: string;
+}
+
+export type CardSlot = 'primary' | 'state' | 'detail' | 'action' | 'hidden';
+
+/** Below this width a DataTable is a list of cards: name and state on the
+ *  first line, the other fields under it, nothing cut off to the side. */
+export const CARD_LAYOUT_QUERY = '(max-width: 639px)';
+
+/** The card slot of each column: the first column is the title unless a
+ *  column claims it. */
+export function cardSlot<Row>(column: DataTableColumn<Row>, index: number, columns: readonly DataTableColumn<Row>[]): CardSlot {
+  if (column.card) {
+    return column.card;
+  }
+  if (column.id === 'actions') {
+    return 'action';
+  }
+  if (index === 0 && !columns.some((item) => item.card === 'primary')) {
+    return 'primary';
+  }
+  return 'detail';
+}
+
+/** An empty cell (null, undefined, false or '') gets no detail line. */
+export function isEmptyCell(value: unknown): boolean {
+  return value === null || value === undefined || value === false || value === '';
 }
 
 export interface SavedView {

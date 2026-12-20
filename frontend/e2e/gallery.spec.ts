@@ -63,7 +63,7 @@ test('gallery overlays: dialog traps focus, toast announces, command search filt
   await page.screenshot({ path: 'screenshots/gallery-toast-1440-light.png' });
 
   await page.getByRole('button', { name: 'Open command search' }).click();
-  const input = page.getByRole('combobox', { name: 'Command search' });
+  const input = page.getByRole('combobox', { name: 'Go to a section or run an action' });
   await expect(input).toBeFocused();
   await input.fill('jo');
   await expect(page.getByRole('option')).toHaveCount(1);

@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { ADMIN_USER, FAKE_TOKEN_VALUE, SEED_TOKENS, TECHNICIAN_TOKENS, installAccessApi, installFakeApi } from './fakeApi';
 import { installDashboardApi } from './fakeDashboard';
-import { ADMIN, PW_AGAIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
+import { ADMIN, PW_AGAIN, SCHEMES, TECHNICIAN, WIDTHS, dataRows, dataTable, expectAccessible, expectHeadingOrder, expectNoCutColumns, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole, ROWS } from './helpers';
 
 const USERS_TABLE = 'Users with their role, state and creation date';
 const TOKENS_TABLE = 'API tokens with their scope, creator, use and state';
@@ -29,12 +29,13 @@ for (const scheme of SCHEMES) {
       await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
       const subnav = page.getByRole('navigation', { name: 'Settings sections' });
       await expect(subnav.getByRole('link', { name: 'Users' })).toHaveAttribute('aria-current', 'page');
-      const users = page.getByRole('table', { name: USERS_TABLE });
-      await expect(users.locator('tbody tr')).toHaveCount(5);
+      const users = dataTable(page, USERS_TABLE);
+      await expect(dataRows(users)).toHaveCount(5);
       await expect(page.getByText('5 users')).toBeVisible();
-      await expect(users.locator('tbody tr').filter({ hasText: ADMIN_USER.email })).toContainText('You');
-      await expect(users.locator('tbody tr').filter({ hasText: 'former.tech@example.com' })).toContainText('Disabled');
-      await expect(users.locator('tbody tr').filter({ hasText: 'locked.out@example.com' })).toContainText('Locked until');
+      await expect(dataRows(users).filter({ hasText: ADMIN_USER.email })).toContainText('You');
+      await expect(dataRows(users).filter({ hasText: 'former.tech@example.com' })).toContainText('Disabled');
+      await expect(dataRows(users).filter({ hasText: 'locked.out@example.com' })).toContainText('Locked until');
+      await expectNoCutColumns(page);
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       await page.screenshot({ path: shot('settings-users', width, scheme), fullPage: width > 390 });
@@ -42,6 +43,7 @@ for (const scheme of SCHEMES) {
       await page.getByRole('button', { name: 'Add user' }).first().click();
       const add = page.getByRole('dialog', { name: 'Add user' });
       await expect(add.getByLabel('E-mail address')).toBeFocused();
+      await expect(add.getByText('The person signs in with this address and password. An admin can set a new password later from this list.')).toBeVisible();
       await add.getByLabel('E-mail address').fill('new.tech@example.com');
       await add.getByLabel('Initial password').fill('short');
       await add.getByRole('button', { name: 'Add user' }).click();
@@ -54,11 +56,12 @@ for (const scheme of SCHEMES) {
 
       await subnav.getByRole('link', { name: 'API tokens' }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'API tokens' })).toBeVisible();
-      const tokens = page.getByRole('table', { name: TOKENS_TABLE });
-      await expect(tokens.locator('tbody tr')).toHaveCount(3);
+      const tokens = dataTable(page, TOKENS_TABLE);
+      await expect(dataRows(tokens)).toHaveCount(3);
       await expect(page.getByText('3 tokens, 2 active')).toBeVisible();
-      await expect(tokens.locator('tbody tr').filter({ hasText: 'Old laptop script' })).toContainText('Revoked');
-      await expect(tokens.locator('tbody tr').filter({ hasText: 'Grafana morning board' })).toContainText('night.shift@example.com');
+      await expect(dataRows(tokens).filter({ hasText: 'Old laptop script' })).toContainText('Revoked');
+      await expect(dataRows(tokens).filter({ hasText: 'Grafana morning board' })).toContainText('night.shift@example.com');
+      await expectNoCutColumns(page);
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       await page.screenshot({ path: shot('settings-tokens', width, scheme), fullPage: width > 390 });
@@ -132,10 +135,11 @@ for (const scheme of SCHEMES) {
         ['/settings/tokens', 'tokens'],
       ] as const) {
         await page.goto(path);
-        await expect(page.getByRole('heading', { level: 3, name: 'Admins only' })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 2, name: 'Admins only' })).toBeVisible();
         await expect(page.getByRole('link', { name: 'Go to the morning check' })).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await expectAccessible(page);
+        await expectHeadingOrder(page);
         await page.screenshot({ path: shot(`settings-${name}-admins-only`, width, scheme) });
       }
       expect(errors()).toEqual([]);
@@ -149,8 +153,8 @@ test('admin adds a technician, then disables and re-enables it', async ({ page }
   const store = await installAccessApi(page);
   await setView(page, 1440, 'light');
   await page.goto('/settings/users');
-  const table = page.getByRole('table', { name: USERS_TABLE });
-  await expect(table.locator('tbody tr')).toHaveCount(5);
+  const table = dataTable(page, USERS_TABLE);
+  await expect(table.locator(ROWS)).toHaveCount(5);
 
   await page.getByRole('button', { name: 'Add user' }).first().click();
   const add = page.getByRole('dialog', { name: 'Add user' });
@@ -160,7 +164,7 @@ test('admin adds a technician, then disables and re-enables it', async ({ page }
   await add.getByRole('button', { name: 'Add user' }).click();
   await expect(add).toBeHidden();
   await expect(page.locator('.co-toast--success')).toContainText('User added');
-  const row = table.locator('tbody tr').filter({ hasText: 'new.tech@example.com' });
+  const row = table.locator(ROWS).filter({ hasText: 'new.tech@example.com' });
   await expect(row).toContainText('Technician');
   await expect(row).toContainText('Active');
   const created = store.calls.find((call) => call.method === 'POST');
@@ -182,7 +186,7 @@ test('admin adds a technician, then disables and re-enables it', async ({ page }
   expect(patches).toEqual([{ disabled: true }, { disabled: false }]);
 
   // The signed-in admin's own row offers no demote, disable or delete.
-  await table.locator('tbody tr').filter({ hasText: ADMIN_USER.email }).getByRole('button', { name: `Actions for ${ADMIN_USER.email}` }).click();
+  await table.locator(ROWS).filter({ hasText: ADMIN_USER.email }).getByRole('button', { name: `Actions for ${ADMIN_USER.email}` }).click();
   await expect(page.getByRole('menuitem', { name: 'Make technician' })).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByRole('menuitem', { name: 'Disable' })).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByRole('menuitem', { name: 'Delete' })).toHaveAttribute('aria-disabled', 'true');
@@ -197,7 +201,7 @@ test('admin creates a read token: shown once, copy works, gone after close and r
   const store = await installAccessApi(page);
   await setView(page, 1440, 'light');
   await page.goto('/settings/tokens');
-  await expect(page.getByRole('table', { name: TOKENS_TABLE }).locator('tbody tr')).toHaveCount(3);
+  await expect(dataTable(page, TOKENS_TABLE).locator(ROWS)).toHaveCount(3);
 
   await page.getByRole('button', { name: 'New token' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'New API token' });
@@ -220,13 +224,13 @@ test('admin creates a read token: shown once, copy works, gone after close and r
 
   await reveal.getByRole('button', { name: 'I have copied it, close' }).click();
   await expect(reveal).toBeHidden();
-  const row = page.getByRole('table', { name: TOKENS_TABLE }).locator('tbody tr').filter({ hasText: 'Nightly report export' });
+  const row = dataTable(page, TOKENS_TABLE).locator(ROWS).filter({ hasText: 'Nightly report export' });
   await expect(row).toContainText('Read');
   await expect(row).toContainText('Active');
   await expectValueGone(page);
 
   await page.reload();
-  await expect(page.getByRole('table', { name: TOKENS_TABLE }).locator('tbody tr')).toHaveCount(4);
+  await expect(dataTable(page, TOKENS_TABLE).locator(ROWS)).toHaveCount(4);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectValueGone(page);
   expect(errors()).toEqual([]);
@@ -238,8 +242,8 @@ test('admin revokes a token and it stays listed as revoked', async ({ page }) =>
   const store = await installAccessApi(page);
   await setView(page, 1440, 'dark');
   await page.goto('/settings/tokens');
-  const table = page.getByRole('table', { name: TOKENS_TABLE });
-  const row = table.locator('tbody tr').filter({ hasText: 'Veeam post-job script on HV-02' });
+  const table = dataTable(page, TOKENS_TABLE);
+  const row = table.locator(ROWS).filter({ hasText: 'Veeam post-job script on HV-02' });
   await expect(row).toContainText('Active');
   await row.getByRole('button', { name: 'Revoke Veeam post-job script on HV-02' }).click();
   const confirm = page.getByRole('dialog', { name: 'Revoke Veeam post-job script on HV-02?' });
@@ -251,7 +255,7 @@ test('admin revokes a token and it stays listed as revoked', async ({ page }) =>
   await expect(page.locator('.co-toast--success')).toContainText('Token revoked');
   await expect(row).toContainText('Revoked');
   await expect(row.getByRole('button', { name: /Revoke/ })).toHaveCount(0);
-  await expect(table.locator('tbody tr')).toHaveCount(3);
+  await expect(table.locator(ROWS)).toHaveCount(3);
   await expect(page.getByText('3 tokens, 1 active')).toBeVisible();
   expect(store.calls.filter((call) => call.method === 'DELETE').map((call) => call.url)).toEqual(['/api/v1/tokens/t1000000-0000-4000-8000-000000000001']);
   expect(errors()).toEqual([]);
@@ -275,8 +279,9 @@ test('a technician has no Users or Tokens entry, sees Admins only by address, an
 
   for (const path of ['/settings/users', '/settings/tokens']) {
     await page.goto(path);
-    await expect(page.getByRole('heading', { level: 3, name: 'Admins only' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Admins only' })).toBeVisible();
     await expect(page.getByRole('table')).toHaveCount(0);
+    await expect(page.locator('.co-cards')).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link')).toHaveText(['Edition', 'Licences']);
     await expectAccessible(page);
   }
@@ -302,8 +307,8 @@ for (const scheme of SCHEMES) {
       const store = await installAccessApi(page, { tokens: [...SEED_TOKENS, ...TECHNICIAN_TOKENS] });
       await setView(page, width, scheme);
       await page.goto('/settings/users');
-      const table = page.getByRole('table', { name: USERS_TABLE });
-      const row = table.locator('tbody tr').filter({ hasText: TECH_EMAIL });
+      const table = dataTable(page, USERS_TABLE);
+      const row = table.locator(ROWS).filter({ hasText: TECH_EMAIL });
 
       await row.getByRole('button', { name: `Actions for ${TECH_EMAIL}` }).click();
       await page.getByRole('menuitem', { name: 'Disable' }).click();
@@ -340,9 +345,9 @@ for (const scheme of SCHEMES) {
       await deleted.getByRole('link', { name: 'Revoke them in API tokens' }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'API tokens' })).toBeVisible();
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      const tokens = page.getByRole('table', { name: TOKENS_TABLE });
+      const tokens = dataTable(page, TOKENS_TABLE);
       for (const label of LEFT_LABELS) {
-        await expect(tokens.locator('tbody tr').filter({ hasText: label })).toContainText('Active');
+        await expect(tokens.locator(ROWS).filter({ hasText: label })).toContainText('Active');
       }
       expect(store.calls.filter((call) => call.method === 'DELETE').map((call) => call.url)).toEqual(['/api/v1/users/22222222-2222-4222-8222-222222222222']);
       expect(errors()).toEqual([]);
@@ -356,14 +361,14 @@ test('settings users: a disable or delete that leaves no active token closes wit
   await installAccessApi(page);
   await setView(page, 1440, 'light');
   await page.goto('/settings/users');
-  const table = page.getByRole('table', { name: USERS_TABLE });
+  const table = dataTable(page, USERS_TABLE);
   // locked.out made no token; former.tech neither.
-  await table.locator('tbody tr').filter({ hasText: 'locked.out@example.com' }).getByRole('button', { name: 'Actions for locked.out@example.com' }).click();
+  await table.locator(ROWS).filter({ hasText: 'locked.out@example.com' }).getByRole('button', { name: 'Actions for locked.out@example.com' }).click();
   await page.getByRole('menuitem', { name: 'Disable' }).click();
   await page.getByRole('dialog', { name: 'Disable locked.out@example.com?' }).getByRole('button', { name: 'Disable account' }).click();
   await expect(page.locator('.co-toast--success')).toContainText('Account disabled');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await table.locator('tbody tr').filter({ hasText: 'former.tech@example.com' }).getByRole('button', { name: 'Actions for former.tech@example.com' }).click();
+  await table.locator(ROWS).filter({ hasText: 'former.tech@example.com' }).getByRole('button', { name: 'Actions for former.tech@example.com' }).click();
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   await page.getByRole('dialog', { name: 'Delete former.tech@example.com?' }).getByRole('button', { name: 'Delete' }).click();
   await expect(page.locator('.co-toast--success').last()).toContainText('User deleted');

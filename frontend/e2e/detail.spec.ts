@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { HARBOURSIDE, WHITMORE, ORCHARD, SEED_JOBS, installFakeApi, installIngestApi } from './fakeApi';
 import { CLEAN_CLIENT_NAME, CLEAN_JOB_NAME, HOSTILE_CLIENT, HOSTILE_CLIENT_ID, HOSTILE_CLIENT_NAME, HOSTILE_FLIP_REASON, HOSTILE_IMG, HOSTILE_JOB_ID, HOSTILE_JOB_NAME, HOSTILE_LINK, hostileJob, installDashboardApi } from './fakeDashboard';
-import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, expectNothingRan, setView, shot, stubApi, watchConsole } from './helpers';
+import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, dataRows, dataTable, expectAccessible, expectNoCutColumns, expectNoHorizontalOverflow, expectNothingRan, setView, shot, stubApi, watchConsole, ROWS } from './helpers';
 
 const HOSTILE_INBOX = `Alerts ${HOSTILE_IMG} box`;
 
@@ -52,11 +52,22 @@ for (const scheme of SCHEMES) {
       expect(await strip.locator('.co-strip__cell[data-state="failed"]').count()).toBeGreaterThan(0);
       // Schedule and history.
       await expect(page.getByText('Europe/Lisbon')).toBeVisible();
-      const runs = page.getByRole('table', { name: 'Runs' });
-      await expect(runs.locator('tbody tr')).toHaveCount(30);
-      await expect(runs.locator('tbody tr').first()).toHaveAttribute('data-state', 'missed');
+      // The crumbs are two links with a separator between them.
+      await expect(page.locator('.co-pagehead__crumbs')).toHaveText(`All jobs/${CLEAN_CLIENT_NAME}`);
+      const runs = dataTable(page, 'Runs');
+      await expect(dataRows(runs)).toHaveCount(30);
+      await expect(dataRows(runs).first()).toContainText('Missed');
+      // An empty note is a dash, never the word None.
+      expect(await runs.evaluate((element) => Array.from(element.querySelectorAll('*')).filter((node) => node.textContent === 'None' && !node.closest('.sr-only')).length)).toBe(0);
+      expect(await runs.locator('[data-empty]').count()).toBeGreaterThan(0);
+      await expectNoCutColumns(page);
+      // The history in the viewport, its heading just under the header.
+      await page.getByRole('heading', { level: 2, name: 'History' }).evaluate((heading) => {
+        window.scrollTo(0, heading.getBoundingClientRect().top + window.scrollY - 80);
+      });
+      await page.screenshot({ path: shot('job-history', width, scheme) });
       await page.getByRole('tab', { name: /State changes/ }).click();
-      await expect(page.getByRole('table', { name: 'State changes' }).locator('tbody tr')).toHaveCount(2);
+      await expect(dataRows(dataTable(page, 'State changes'))).toHaveCount(2);
       // The raw message, in the mono face.
       const raw = page.getByTestId('job-raw-message');
       await expect(raw).toContainText(`Job: ${CLEAN_JOB_NAME}`);
@@ -110,7 +121,7 @@ test('job detail of the hostile job: the name, the client and the raw message st
   await expect(page.getByRole('heading', { level: 1, name: HOSTILE_JOB_NAME })).toBeVisible();
   await expect(page.getByRole('link', { name: HOSTILE_CLIENT_NAME })).toBeVisible();
   await page.getByRole('tab', { name: /State changes/ }).click();
-  await expect(page.getByRole('table', { name: 'State changes' })).toContainText(HOSTILE_FLIP_REASON);
+  await expect(dataTable(page, 'State changes')).toContainText(HOSTILE_FLIP_REASON);
   // The raw message: literal tags, no element created, nothing ran.
   const raw = page.getByTestId('job-raw-message');
   await expect(raw).toContainText('<script>window.__pwned = 6</script>');
@@ -158,8 +169,8 @@ for (const scheme of SCHEMES) {
       await expectAccessible(page);
       await page.screenshot({ path: shot('client-ribbon', width, scheme), fullPage: width > 390 });
       await page.getByRole('tab', { name: 'History' }).click();
-      const history = page.getByRole('table', { name: 'History' });
-      await expect(history.locator('tbody tr')).toHaveCount(1);
+      const history = dataTable(page, 'History');
+      await expect(history.locator(ROWS)).toHaveCount(1);
       await expect(history).toContainText('SQL dump script');
       await expect(history).toContainText('Finished with warnings');
       const download = page.waitForEvent('download');
@@ -195,8 +206,8 @@ test('client detail of the hostile client: name, notes, aliases, jobs, ribbon an
   await expectNothingRan(page);
   // The history tab: both flips, the job name resolved, the reason with an img onerror.
   await page.getByRole('tab', { name: 'History' }).click();
-  const history = page.getByRole('table', { name: 'History' });
-  await expect(history.locator('tbody tr')).toHaveCount(2);
+  const history = dataTable(page, 'History');
+  await expect(history.locator(ROWS)).toHaveCount(2);
   await expect(history).toContainText(HOSTILE_JOB_NAME);
   await expect(history).toContainText(HOSTILE_FLIP_REASON);
   await expectNothingRan(page);

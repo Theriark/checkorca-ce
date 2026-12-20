@@ -805,7 +805,8 @@ function packOf(id: string, vendor: string, version: number, source: PackOut['so
     enabled: true,
     created_at: '2026-11-20T09:00:00Z',
     updated_at: '2026-11-20T09:00:00Z',
-    yaml: packYaml(id, version, vendor),
+    // A built-in pack opens with a comment line, as the shipped packs do.
+    yaml: source === 'builtin' ? `# ${vendor} reports: the job name from the body, the status from the subject.\n${packYaml(id, version, vendor)}` : packYaml(id, version, vendor),
     ...extra,
   };
 }

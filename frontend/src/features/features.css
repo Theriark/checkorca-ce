@@ -30,6 +30,11 @@
   text-decoration: none;
 }
 
+.co-pagehead__sep {
+  margin: 0 var(--space-1);
+  color: var(--text-secondary);
+}
+
 .co-pagehead__crumb:hover {
   color: var(--text);
   text-decoration: underline;
@@ -1387,6 +1392,13 @@
   font-style: italic;
 }
 
+/* On the tinted active line the secondary colour reads 4.41:1 in light; a
+   fifth of the text colour mixed in lifts it past 4.5:1 in both themes
+   (darker on light, lighter on dark). */
+.co-yaml .cm-activeLine .tok-comment {
+  color: color-mix(in srgb, var(--text-secondary) 80%, var(--text));
+}
+
 .co-yaml .tok-keyword {
   color: var(--status-warning);
 }
@@ -1913,12 +1925,14 @@
 .co-subnav {
   margin-top: calc(-1 * var(--space-2));
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
 }
 
+/* The tabs wrap onto a second line on a phone instead of scrolling: every
+   section stays in view, none hides past the edge. */
 .co-subnav__list {
   display: flex;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2016,6 +2030,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* In a card the address is the title and has the whole width: it wraps
+   instead of ending in an ellipsis. */
+.co-card-row .co-user-cell__email {
+  min-width: 0;
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .co-user-cell__you {

@@ -24,6 +24,16 @@ for (const scheme of SCHEMES) {
       const subnav = page.getByRole('navigation', { name: 'Settings sections' });
       await expect(subnav.getByRole('link')).toHaveText(['General', 'Users', 'API tokens', 'Edition', 'Licences']);
       await expect(subnav.getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page');
+      // Every section tab is in view: the row wraps on a phone, never hides
+      // Licences past the edge.
+      for (const link of await subnav.getByRole('link').all()) {
+        await expect(link).toBeInViewport({ ratio: 1 });
+      }
+      expect(await subnav.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+      // The digest time on a 24-hour clock, as its help text says.
+      const time = page.getByRole('textbox', { name: 'Digest time' });
+      await expect(time).toHaveValue(/^([01]\d|2[0-3]):[0-5]\d$/);
+      await expect(page.getByText('Local time in the zone below, 24-hour clock.')).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       await page.screenshot({ path: shot('settings', width, scheme), fullPage: width > 390 });

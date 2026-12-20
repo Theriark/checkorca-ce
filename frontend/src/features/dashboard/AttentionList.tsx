@@ -20,12 +20,13 @@ import { useAcknowledgeJob } from './queries';
 import './dashboard.css';
 
 export interface AttentionListProps {
+  readonly id?: string;
   readonly items: readonly AttentionItem[];
   readonly actions: JobActions;
   readonly now?: Date;
 }
 
-export function AttentionList({ items, actions, now }: AttentionListProps) {
+export function AttentionList({ id, items, actions, now }: AttentionListProps) {
   const copy = strings.dashboard;
   const { toast } = useToast();
   const acknowledge = useAcknowledgeJob();
@@ -39,7 +40,7 @@ export function AttentionList({ items, actions, now }: AttentionListProps) {
   };
 
   return (
-    <ol className="co-attn" aria-label={copy.attentionTitle}>
+    <ol id={id} className="co-attn" aria-label={copy.attentionTitle}>
       {items.map((item) => {
         const busy = acknowledge.isPending && acknowledge.variables === item.job_id;
         return (

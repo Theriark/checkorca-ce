@@ -71,8 +71,8 @@ describe('Toast', () => {
     );
     await user.click(screen.getByRole('button', { name: 'danger' }));
     const toast = (await screen.findByText('Export failed')).closest('.co-toast') as HTMLElement;
-    expect(toast.textContent).toContain('Failed');
-    expect(toast.textContent).toContain('Export failed');
+    // The word and the title are joined by a colon, never run together.
+    expect(toast.querySelector('.co-toast__title')?.textContent).toBe('Failed: Export failed');
     expect(toast.querySelector('svg')).toBeTruthy();
     await user.click(within(toast).getByRole('button', { name: strings.toast.dismiss }));
     expect(document.querySelector('.co-toast')).toBeNull();

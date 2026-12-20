@@ -92,7 +92,9 @@ function TokensScreen() {
       id: 'createdBy',
       header: strings.tokens.columns.createdBy,
       sortValue: creatorOf,
-      cell: (row) => <span className={row.created_by === null ? 'co-cell-muted co-nowrap' : 'co-nowrap'}>{creatorOf(row)}</span>,
+      // An address may wrap: kept on one line it pushed the table 9 px past
+      // its frame at 1440 px.
+      cell: (row) => <span className={row.created_by === null ? 'co-cell-muted co-cell-sender' : 'co-cell-sender'}>{creatorOf(row)}</span>,
     },
     { id: 'created', header: strings.tokens.columns.created, sortValue: (row) => row.created_at, numeric: true, cell: (row) => <span className="co-nowrap">{formatShortDateTime(row.created_at)}</span> },
     {
@@ -104,6 +106,7 @@ function TokensScreen() {
     },
     {
       id: 'state',
+      card: 'state',
       header: strings.tokens.columns.state,
       sortValue: (row) => (row.revoked_at ? 1 : 0),
       cell: (row) => (
