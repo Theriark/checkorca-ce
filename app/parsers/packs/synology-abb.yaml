@@ -18,6 +18,10 @@
 # once the whole phrase has matched, and skips the rest of a line that does
 # not qualify, so each line is checked at most once. The rule order gives
 # the same status as one combined rule.
+#
+# The not and n't body rules first run back to the start of the line and
+# check that it opens like a "backup task" line, then the exact look-behind:
+# a line with the whole phrase that opens otherwise is refused in one pass.
 id: synology-abb
 version: 3
 vendor: Synology Active Backup for Business
@@ -70,13 +74,13 @@ status_rules:
   - status: failed
     regex: '(?im)\b(?:failed|cancell?ed|aborted)\b(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}\b(?:failed|cancell?ed|aborted)\b)|[^\r\n]*+(*SKIP)(*F))'
   - status: failed
-    regex: '(?im)\bnot[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}\bnot[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run))|[^\r\n]*+(*SKIP)(*F))'
+    regex: '(?im)\bnot[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))(?:(?<=^(?=[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b)[^\r\n]*+)(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}\bnot[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run))|[^\r\n]*+(*SKIP)(*F))'
   - status: failed
     regex: '(?im)\bnever[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}\bnever[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run))|[^\r\n]*+(*SKIP)(*F))'
   - status: failed
     regex: '(?im)\bcannot[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}\bcannot[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run))|[^\r\n]*+(*SKIP)(*F))'
   - status: failed
-    regex: '(?im)n[''’]t[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))(?:(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}n[''’]t[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run))|[^\r\n]*+(*SKIP)(*F))'
+    regex: '(?im)n[''’]t[ \t]++(?:complete|succe|run|yet[ \t]++(?:complete|succe|run|be(?:en)?+[ \t]++(?:complete|succe|run))|be(?:en)?+[ \t]++(?:complete|succe|run))(?:(?<=^(?=[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b)[^\r\n]*+)(?<=^[ \t]*+(?:The[ \t]+)?backup[ \t]+task\b[^\r\n]{0,240}n[''’]t[ \t]+(?:yet[ \t]+)?(?:be(?:en)?[ \t]+)?(?:complete|succe|run))|[^\r\n]*+(*SKIP)(*F))'
   - status: warning
     in: subject
     regex: '(?i)\bpartially[ \t]+(?:completed|successful)\b'

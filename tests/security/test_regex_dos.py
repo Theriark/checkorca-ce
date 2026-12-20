@@ -310,19 +310,40 @@ def cost_units() -> list[str]:
 # a body of words alone never does.
 LINE_OPENINGS = ("Backup task ", "The data backup task ", "Status: ")
 LINE_LENGTH = 255
+# Openings a Synology rule's look-behind refuses, so a whole negated phrase
+# matches and the look-behind then fails on every line: the slowest path.
+NEAR_OPENINGS = (
+    "The data backup task ",
+    "Data backup task ",
+    "x backup task ",
+    "Backup taskx ",
+)
+NEAR_NEGATIONS = ("not", "never", "cannot", "n't", "couldn't")
+NEAR_FILLERS = ("", "yet ", "be ", "yet be ", "been ")
+NEAR_KEYWORDS = ("complete", "succeeded", "run", "failed", "partially completed")
 
 
 def line_units() -> list[str]:
     """Lines of LINE_LENGTH characters: an opening, then one word, negation,
-    contraction or letter repeated, or a negation and be repeated."""
+    contraction or letter repeated, or a negation and be repeated. Then short
+    lines that complete a negated phrase after an opening that fails the
+    look-behind."""
     words = [*NEGATION_WORDS, *CONTRACTIONS, *"acfhinprsw"]
     words += ["is", "was", "has been", "failedx", "cancel", "partially"]
     words += [f"{negation} be" for negation in ("not", "never", "cannot", "n't")]
-    return [
+    units = [
         (opening + f"{word} " * LINE_LENGTH)[:LINE_LENGTH] + "\n"
         for opening in LINE_OPENINGS
         for word in words
     ]
+    units += [
+        f"{opening}{negation} {filler}{keyword}\n"
+        for opening in NEAR_OPENINGS
+        for negation in NEAR_NEGATIONS
+        for filler in NEAR_FILLERS
+        for keyword in NEAR_KEYWORDS
+    ]
+    return units
 
 
 COST_UNITS = cost_units() + line_units()
@@ -392,6 +413,8 @@ def test_the_cost_bodies_hold_every_negation_and_filler() -> None:
     lines = [unit for unit in COST_UNITS if unit.startswith("Backup task ")]
     assert any(line.startswith("Backup task n't n't ") for line in lines)
     assert all(len(line) == LINE_LENGTH + 1 and line[-1] == "\n" for line in lines)
+    assert "Data backup task cannot yet be run\n" in COST_UNITS
+    assert "The data backup task couldn't been partially completed\n" in COST_UNITS
 
 
 # Subjects longer than MAX_DECODED_INPUT in each form a header can take:
