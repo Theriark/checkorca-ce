@@ -13,19 +13,21 @@ Checkorca-CE is an independent open-source project. It is not affiliated with, e
 
 ## Status
 
-Pre-release. The application skeleton, the container image and the CI merge gate are in place; the features are being built and nothing is ready for production use yet. The first release will be 27.0.0.
+The first release is 27.0.0. This is the Checkorca Community Edition, complete for its first release.
 
-## What the Community Edition will include
+## What the Community Edition includes
 
 - One organisation, unlimited clients, jobs and local users (admin and technician roles).
-- Results in by HTTP ping, webhook, its own SMTP listener, IMAP polling and `.eml` upload.
+- Results in by HTTP ping, webhook, its own SMTP listener, IMAP polling and `.eml` upload, with per-inbox sender rules.
 - An expected schedule per job (interval, cron or daily times, time zone, grace, maximum runtime), so a silent job is caught.
-- Declarative parser packs for vendor alert e-mails, a generic keyword pack, a test bench and a pack editor. Vendor packs start as unverified and are written from public documentation.
+- Declarative parser packs for vendor alert e-mails, a generic keyword pack, a test bench and a pack editor. Vendor packs start unverified and are written from public documentation.
 - A morning check page and e-mail digest per client: verified, failed, silent.
-- Alerts by e-mail, Slack, Microsoft Teams and generic webhook; read-only REST API; CSV export; 90 days of history.
-- Docker Compose install, health endpoints, metrics and an optional outbound dead-man heartbeat.
+- Alerts by e-mail, Slack, Microsoft Teams and generic webhook, with rules per client or job and a daily digest; CSV export.
+- Users with an audit trail and API tokens (read or ingest scope), data retention by settings, Prometheus `/metrics` and an optional outbound dead-man heartbeat.
+- The extension API at level 1 ([docs/extension-api.md](docs/extension-api.md)).
+- Docker Compose install, health endpoints and hardened container images.
 
-## Try the skeleton with Docker Compose
+## Try it with Docker Compose
 
 Create a `.env` file next to `docker-compose.yml` with four values of your own: `POSTGRES_PASSWORD` (URL-safe, because it becomes part of the database URL: for example `openssl rand -hex 24`), `SECRET_KEY` (at least 32 characters, for example `openssl rand -hex 32`), `FERNET_KEY` (a Fernet key: 32 random bytes, URL-safe base64) and `BASE_URL` (for example `http://localhost:8080`). Then:
 
