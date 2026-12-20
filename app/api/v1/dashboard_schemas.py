@@ -76,7 +76,6 @@ class DashboardToday(BaseModel):
     coverage: Coverage
     attention: list[AttentionItem]
     heartbeat: HeartbeatOut
-    demo_seeded: bool
 
 
 class RibbonWindow(BaseModel):

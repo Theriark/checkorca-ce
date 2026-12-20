@@ -19,7 +19,7 @@ from app.db.models import Channel, Inbox
 from app.repos.inboxes import InboxRepository
 from app.repos.notifications import ChannelRepository
 from app.security.crypto import SecretBox
-from app.seed.demo import ResetReport
+from app.seed.demo import RefreshReport, ResetReport
 from app.settings import Settings, load_settings
 from helpers import DATABASE_URL, TABLES, TEST_FERNET_KEY
 
@@ -54,7 +54,7 @@ def test_migrate_upgrades_the_database_to_head() -> None:
     scripts = ScriptDirectory.from_config(cli.alembic_config(load_settings()))
     assert cli.main(["migrate"]) == 0
     head = scripts.get_current_head()
-    assert asyncio.run(current_revision()) == head == "c12_seed_results"
+    assert asyncio.run(current_revision()) == head == "c12_seed_channels"
     # A second run finds nothing to do.
     assert cli.main(["migrate"]) == 0
 
@@ -242,12 +242,53 @@ def test_seed_demo_reports_what_it_removed(
     in the log."""
 
     async def reset(settings: Settings) -> ResetReport:
-        return ResetReport(clients=20, messages=7, results=1)
+        return ResetReport(clients=20, messages=7, results=1, channels=3)
 
     monkeypatch.setenv("DEV_DEMO_DATA", "1")
     monkeypatch.setattr(cli, "reseed_demo", reset)
     with caplog.at_level(logging.INFO, logger="app"):
         assert cli.main(["seed", "demo"]) == 0
     out = capsys.readouterr().out
-    assert "removed 20 demo clients, 7 demo messages and 1 results" in out
-    assert "removed 20 demo clients, 7 demo messages and 1 results" in caplog.text
+    removed = (
+        "removed 20 demo clients, 7 demo messages, 1 results and 3 notification "
+        "channels"
+    )
+    assert removed in out
+    assert removed in caplog.text
+
+
+def test_seed_demo_refresh_reports_what_it_added(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """seed demo --refresh delivers the demo runs since the newest one and
+    says how many, on stdout and in the log; nothing is removed."""
+    called: list[str] = []
+
+    async def refresh(settings: Settings) -> RefreshReport:
+        called.append("refresh")
+        return RefreshReport(mails=41, pings=6)
+
+    async def reset(settings: Settings) -> ResetReport:
+        raise AssertionError("--refresh must not remove anything")
+
+    monkeypatch.setenv("DEV_DEMO_DATA", "1")
+    monkeypatch.setattr(cli, "refresh_demo_now", refresh)
+    monkeypatch.setattr(cli, "reseed_demo", reset)
+    with caplog.at_level(logging.INFO, logger="app"):
+        assert cli.main(["seed", "demo", "--refresh"]) == 0
+    assert called == ["refresh"]
+    assert "added 41 demo mails and 6 pings" in capsys.readouterr().out
+    assert "seed demo --refresh: added 41 mails and 6 pings" in caplog.text
+
+
+def test_seed_demo_refresh_needs_dev_demo_data_and_the_demo_target(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["seed", "demo", "--refresh"]) == 2
+    assert "needs DEV_DEMO_DATA=1" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["seed", "--refresh"])
+    assert stopped.value.code == 2
+    assert "--refresh goes with seed demo" in capsys.readouterr().err

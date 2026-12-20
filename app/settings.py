@@ -67,6 +67,18 @@ class Settings(BaseSettings):
     # and 60 jobs with 14 days of history, seeded once by the worker. Same
     # host rule as the seed accounts.
     dev_demo_data: bool = False
+    # Where the three notification channels of the demo data deliver
+    # (app/seed/demo.py): the e-mail relay, and the URLs of the Slack and the
+    # webhook channel (secrets: stored encrypted, never logged). Neutral
+    # defaults on the reserved example.net names; Development points them at
+    # its own receivers through a network alias, so no host name a user sees
+    # tells where they run.
+    dev_demo_relay_host: str = Field(default="smtp.example.net", max_length=255)
+    dev_demo_relay_port: int = Field(default=25, ge=1, le=65535)
+    dev_demo_slack_url: SecretStr = SecretStr(
+        "https://hooks.example.net/services/operations"
+    )
+    dev_demo_webhook_url: SecretStr = SecretStr("https://hooks.example.net/ticketing")
     # Outbound HTTP (webhook channels, the heartbeat; app/security/ssrf.py):
     # private, loopback, link-local and metadata addresses are refused unless
     # ALLOW_PRIVATE_TARGETS is true or the host is exactly one of the
@@ -174,6 +186,8 @@ def known_secrets(settings: Settings) -> list[str]:
     for secret in (
         settings.metrics_token,
         settings.external_heartbeat_url,
+        settings.dev_demo_slack_url,
+        settings.dev_demo_webhook_url,
     ):
         if secret.get_secret_value():
             values.append(secret.get_secret_value())

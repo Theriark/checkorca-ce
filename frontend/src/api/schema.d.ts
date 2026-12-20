@@ -2487,7 +2487,6 @@ one result on); timezone defaults to the digest time zone of Settings. */
       coverage: components["schemas"]["Coverage"];
       attention: components["schemas"]["AttentionItem"][];
       heartbeat: components["schemas"]["HeartbeatOut"];
-      demo_seeded: boolean;
     };
     /** The morning digest of date as it would be sent. */
     DigestPreview: {

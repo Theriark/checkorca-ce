@@ -297,7 +297,7 @@ async def check_the_dashboard(client: httpx.AsyncClient) -> None:
     assert response.status_code == 200
     assert elapsed < 0.5, elapsed
     today: dict[str, Any] = response.json()
-    assert today["demo_seeded"] is True
+    assert "demo_seeded" not in today
     assert today["stats"]["paused"]["value"] == 2
     assert today["stats"]["unmatched"]["value"] == 3
     states = {item["state"] for item in today["attention"]}
@@ -348,7 +348,9 @@ async def test_the_replay_notifies_no_channel(
     seeded = await counts(db_engine)
     assert seeded["flip"] > 0
     async with async_sessionmaker(db_engine)() as db:
+        # No flip of the replay is notified (the digest is not about a flip).
         query = select(func.count()).select_from(Notification)
+        query = query.where(Notification.flip_id.is_not(None))
         assert (await db.execute(query)).scalar_one() == 0
 
 
@@ -416,7 +418,7 @@ async def test_seed_demo_removes_only_the_demo_data_and_the_worker_seeds_again(
         demo.settings.base_url,
         clock.now(),
     )
-    assert reset.clients == 20 and reset.messages == 3
+    assert reset.clients == 20 and reset.messages == 3 and reset.channels == 3
     left = await counts(db_engine)
     assert (left["client"], left["job"], left["raw_message"]) == (1, 0, 0)
     async with async_sessionmaker(db_engine)() as db:

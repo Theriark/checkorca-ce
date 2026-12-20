@@ -148,7 +148,7 @@ def check_moment(moment: datetime, field: str) -> datetime:
 async def app_settings(
     services: Services, db: AsyncSession, principal: Principal
 ) -> AppSettings:
-    """The settings row: the digest zone and time, demo_seeded."""
+    """The settings row: the digest zone and time."""
     settings = SettingsRepository(db, services.policy, services.secret_box)
     return await settings.get(principal)
 
@@ -242,7 +242,6 @@ async def dashboard_today(
     rows = await dashboard.attention(principal, now=now)
     heartbeat = await HeartbeatRepository(db, services.policy).get(principal)
     beat = heartbeat_view(heartbeat, now)
-    settings = await app_settings(services, db, principal)
     expected_now = sum(series[-1] for series in due.values())
     verified_now = due["verified"][-1]
     return DashboardToday(
@@ -264,7 +263,6 @@ async def dashboard_today(
         heartbeat=HeartbeatOut(
             at=beat.at, age_seconds=beat.age_seconds, stale=beat.stale
         ),
-        demo_seeded=settings.demo_seeded,
     )
 
 
