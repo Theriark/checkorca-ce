@@ -304,7 +304,9 @@ class ImapPoller:
         scan_seconds: float = SCAN_SECONDS,
     ) -> None:
         self.context = context
-        self.connector: MailboxConnector = connector or ImapConnector()
+        self.connector: MailboxConnector = (
+            connector or context.mailbox_connector or ImapConnector()
+        )
         self.scan_seconds = scan_seconds
         # Inbox id to the monotonic time of its next poll.
         self._due: dict[uuid.UUID, float] = {}

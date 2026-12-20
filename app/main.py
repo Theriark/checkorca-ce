@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.middleware import Middleware
 
 from app import PRODUCT_NAME, __version__
-from app.access import AccessPolicy, AllowAllPolicy
+from app.access import AccessPolicy
 from app.api import v1
 from app.api.bench import BenchRunner
 from app.api.deps import Services
@@ -25,9 +25,10 @@ from app.api.middleware import RequestContextMiddleware
 from app.api.problems import EXCEPTION_HANDLERS, problem_media_type
 from app.clock import Clock, SystemClock
 from app.db.engine import check_database, make_engine
-from app.ext.audit import AuditSink, DatabaseAuditSink
+from app.ext.audit import AuditSink
+from app.ext.loader import Extensions, load_extensions
 from app.ext.notifications import ChannelKind
-from app.ext.parsers import ParserPackSource, TablePackSource
+from app.ext.parsers import ParserPackSource
 from app.ext.reports import ReportRenderer
 from app.notify.digest import DigestRenderer
 from app.notify.registry import default_kinds
@@ -63,14 +64,19 @@ def create_app(
     bench: BenchRunner | None = None,
     report_renderer: ReportRenderer | None = None,
     channel_kinds: Mapping[str, ChannelKind] | None = None,
+    extensions: Extensions | None = None,
 ) -> FastAPI:
     """Build the application. The engine connects on first use only.
 
-    clock, policy, audit, pack_source, report_renderer and channel_kinds
-    replace the CE defaults (tests, and EE through the extension seams); bench
+    extensions are the CE defaults with the installed plugins (app/ext/loader.py;
+    read from the entry points when None). clock, policy, audit, pack_source,
+    report_renderer and channel_kinds replace what they give (tests); bench
     replaces the test bench runner (tests).
     """
     config = settings or get_settings()
+    kinds = default_kinds()
+    if extensions is None:
+        extensions = load_extensions(reserved_kinds=kinds)
     engine = make_engine(config.database_url.get_secret_value())
     clock = clock or SystemClock()
     services = Services(
@@ -78,17 +84,24 @@ def create_app(
         engine=engine,
         sessionmaker=async_sessionmaker(engine, expire_on_commit=False),
         clock=clock,
-        policy=policy or AllowAllPolicy(),
-        audit=audit or DatabaseAuditSink(),
+        policy=policy or extensions.access_policy,
+        audit=audit or extensions.audit_sink,
         passwords=PasswordService(),
         secret_box=SecretBox(*config.fernet_keys),
         login_limiter=RateLimiter(*LOGIN_RATE, clock=clock),
         token_limiter=RateLimiter(*TOKEN_RATE, clock=clock),
         bench=bench or BenchRunner(),
         bench_limiter=RateLimiter(*BENCH_RATE, clock=clock),
-        pack_source=pack_source or TablePackSource(),
-        report_renderer=report_renderer or DigestRenderer(),
-        channel_kinds=default_kinds() if channel_kinds is None else channel_kinds,
+        pack_source=pack_source or extensions.pack_source,
+        report_renderer=report_renderer
+        or extensions.report_renderer
+        or DigestRenderer(),
+        channel_kinds=(
+            {**kinds, **extensions.channel_kinds}
+            if channel_kinds is None
+            else channel_kinds
+        ),
+        extensions=extensions,
     )
 
     @asynccontextmanager
@@ -158,6 +171,9 @@ def create_app(
         )
 
     app.include_router(v1.router)
+    # The plugins' own routes, each under its name (app/ext/loader.py).
+    for name, router in extensions.routers:
+        app.include_router(router, prefix=f"/api/v1/ext/{name}")
     # C10-B: /metrics, outside /api/v1 and token-gated (docs/ci-cd.md).
     app.include_router(metrics_router)
 

@@ -10,6 +10,7 @@ from app.api.v1 import (
     channels,
     clients,
     dashboard,
+    edition,
     evaluation,
     exports,
     inboxes,
@@ -43,6 +44,7 @@ router.include_router(ingest.router)
 router.include_router(packs.router)
 router.include_router(unmatched.router)
 router.include_router(system.router)
+router.include_router(edition.router)
 router.include_router(dashboard.router)
 router.include_router(exports.router)
 router.include_router(channels.router)
