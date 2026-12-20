@@ -16,7 +16,11 @@ name: Release
 # is never merged into development.
 #
 # dry_run=true checks every precondition, prints the version, commit, digest and
-# notes, and creates no tag, image tag or release. See docs/ci-cd.md.
+# notes, and creates no tag, image tag or release. Before the first Gate 2 promotion
+# Stage has no image; then (and only in a dry run) the digest Development runs stands
+# in for it, and the checks that cannot hold yet (Stage health, stage head, main) are
+# skipped and named in the log and summary. A real run refuses an empty Stage.
+# See docs/ci-cd.md.
 
 on:
   workflow_dispatch:
@@ -52,6 +56,10 @@ jobs:
       # Registered for this product by the setup broker (github_repo_status).
       STAGE_APPLICATION_ID: fCwRCuJlf50NfQhaLImDx
       STAGE_HOST: ce-stg-checkorca.theriark.dev
+      # Read only, and only by a dry run before the first Stage promotion: the
+      # stand-in candidate is the digest Development runs (see "Read what Stage runs").
+      DEV_APPLICATION_ID: zdq2bYVkPCKllskIYhYQZ
+      DEV_HOST: ce-dev-checkorca.theriark.dev
       DRY_RUN_INPUT: ${{ inputs.dry_run }}
       # In the workspace: runner.temp is not available at job level.
       NOTES: release-notes.md
@@ -73,10 +81,9 @@ jobs:
             echo "::error::Release runs from development, got ${GITHUB_REF}"
             exit 1
           }
-          [[ "${STAGE_APPLICATION_ID}" =~ ^[A-Za-z0-9_-]{8,64}$ ]] || {
-            echo "::error::STAGE_APPLICATION_ID is not set in release.yml (registered by the setup broker)"
-            exit 1
-          }
+          for id in STAGE_APPLICATION_ID DEV_APPLICATION_ID; do
+            [[ "${!id}" =~ ^[A-Za-z0-9_-]{8,64}$ ]] || { echo "::error::${id} is not set in release.yml (registered by the setup broker)"; exit 1; }
+          done
           echo "dry_run=${DRY_RUN_INPUT}" >> "${GITHUB_OUTPUT}"
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -91,6 +98,7 @@ jobs:
         shell: bash
         env:
           DRY_RUN: ${{ steps.mode.outputs.dry_run }}
+          GH_TOKEN: ${{ github.token }}
           DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
           DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
           CF_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
@@ -100,47 +108,114 @@ jobs:
           for required in DOKPLOY_URL DOKPLOY_API_KEY CF_ID CF_SECRET; do
             [[ -n "${!required}" ]] || { echo "::error::${required} is missing from the stage environment"; exit 1; }
           done
+          application() {
+            curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --max-time 30 \
+              --header "CF-Access-Client-Id: ${CF_ID}" \
+              --header "CF-Access-Client-Secret: ${CF_SECRET}" \
+              --header "x-api-key: ${DOKPLOY_API_KEY}" \
+              --get "${DOKPLOY_URL%/}/api/application.one" \
+              --data-urlencode "applicationId=$1"
+          }
+          revision_of() {
+            docker buildx imagetools inspect "${IMAGE}@$1" --format '{{json .Image}}' | jq -r '
+                (if has("config") then .config else ([.[]] | first | .config) end)
+                | .Labels["org.opencontainers.image.revision"] // empty'
+          }
           git fetch origin +refs/heads/stage:refs/remotes/origin/stage +refs/heads/main:refs/remotes/origin/main
-          commit="$(git rev-parse refs/remotes/origin/stage)"
-          running="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --max-time 30 \
-            --header "CF-Access-Client-Id: ${CF_ID}" \
-            --header "CF-Access-Client-Secret: ${CF_SECRET}" \
-            --header "x-api-key: ${DOKPLOY_API_KEY}" \
-            --get "${DOKPLOY_URL%/}/api/application.one" \
-            --data-urlencode "applicationId=${STAGE_APPLICATION_ID}" | jq -r '.dockerImage // empty')"
-          digest="${running#"${IMAGE}@"}"
-          [[ "${running}" == "${IMAGE}@${digest}" && "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]] || {
-            echo "::error::Stage runs '${running}', not an immutable ${IMAGE}@sha256 digest"
-            exit 1
-          }
-          curl --fail --silent --show-error --max-time 15 "https://${STAGE_HOST}/healthz" >/dev/null
-          # The digest is the one CI built once for the stage head, and the image
-          # says so itself.
-          published="$(docker buildx imagetools inspect "${IMAGE}:sha-${commit}" --format '{{.Manifest.Digest}}')"
-          [[ "${published}" == "${digest}" ]] || {
-            echo "::error::${IMAGE}:sha-${commit} is ${published}, but Stage runs ${digest}; stage and the Stage application disagree"
-            exit 1
-          }
-          revision="$(docker buildx imagetools inspect "${IMAGE}@${digest}" --format '{{json .Image}}' | jq -r '
-              (if has("config") then .config else ([.[]] | first | .config) end)
-              | .Labels["org.opencontainers.image.revision"] // empty')"
-          [[ "${revision}" == "${commit}" ]] || { echo "::error::the Stage image revision is '${revision}', not ${commit}"; exit 1; }
-          # The gate merges stage into main right before a real run, and this workflow
-          # never does. A real run refuses here, before any write, if main lacks the
-          # stage head; a dry run (before Gate 3, so before that merge) only reports it.
-          in_main=false
-          if git merge-base --is-ancestor "${commit}" refs/remotes/origin/main; then in_main=true; fi
-          if [[ "${in_main}" != "true" && "${DRY_RUN}" == "false" ]]; then
-            echo "::error::main ($(git rev-parse refs/remotes/origin/main)) does not contain the stage head ${commit}. The gate script merges stage into main before it runs this workflow; this workflow never moves main. Nothing was written."
-            exit 1
+          stage_app="$(application "${STAGE_APPLICATION_ID}")"
+          running="$(jq -r '.dockerImage // empty' <<<"${stage_app}")"
+          # Stage gets its first image at the first Gate 2 promotion. Before that only
+          # a dry run may go on, with the digest Development runs as the stand-in
+          # candidate; a real run, and a Stage with any other image, stay as strict.
+          stand_in=false
+          if [[ -z "${running}" && "${DRY_RUN}" == "true" ]] &&
+            jq -e '(.deployments | type) == "array" and (.deployments | length) == 0' <<<"${stage_app}" >/dev/null; then
+            stand_in=true
+          fi
+          if [[ "${stand_in}" == "true" ]]; then
+            # The same lookup and cross-checks as the plan job of promote-stage.yml.
+            running="$(application "${DEV_APPLICATION_ID}" | jq -r '.dockerImage // empty')"
+            digest="${running#"${IMAGE}@"}"
+            [[ "${running}" == "${IMAGE}@${digest}" && "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+              echo "::error::Development runs '${running}', not an immutable ${IMAGE}@sha256 digest"
+              exit 1
+            }
+            commit="$(revision_of "${digest}")"
+            [[ "${commit}" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::${IMAGE}@${digest} carries no revision label"; exit 1; }
+            git merge-base --is-ancestor "${commit}" "${GITHUB_SHA}" || {
+              echo "::error::Development runs ${commit}, which is not a commit of development"
+              exit 1
+            }
+            published="$(docker buildx imagetools inspect "${IMAGE}:sha-${commit}" --format '{{.Manifest.Digest}}')"
+            [[ "${published}" == "${digest}" ]] || {
+              echo "::error::${IMAGE}:sha-${commit} is ${published}, not the ${digest} Development runs"
+              exit 1
+            }
+            run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=development&event=push&status=success&head_sha=${commit}&per_page=10" \
+              --jq '[.workflow_runs[].id] | max // empty')"
+            [[ "${run}" =~ ^[1-9][0-9]*$ ]] || { echo "::error::no successful CI push run on development for ${commit}"; exit 1; }
+            jq -e --arg sha "${commit}" '
+                .path == ".github/workflows/ci.yml" and .event == "push"
+                and .head_branch == "development" and .head_sha == $sha
+                and .status == "completed" and .conclusion == "success"' \
+              <<<"$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}")" >/dev/null || {
+              echo "::error::run ${run} is not a successful CI push run on development for ${commit}"
+              exit 1
+            }
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs" --jq '.jobs[] | [.name, .conclusion] | @tsv' > jobs.tsv
+            grep -Fq $'Deploy Development (build once, deploy the digest)\tsuccess' jobs.tsv || {
+              echo "::error::CI run ${run} has no successful Development deployment job"
+              exit 1
+            }
+            rm -f jobs.tsv
+            curl --fail --silent --show-error --max-time 15 "https://${DEV_HOST}/healthz" >/dev/null
+            # What Gate 2 needs to move stage there later: a fast-forward.
+            git merge-base --is-ancestor refs/remotes/origin/stage "${commit}" || {
+              echo "::error::stage ($(git rev-parse refs/remotes/origin/stage)) is not an ancestor of the commit Development runs (${commit}), so Gate 2 could not fast-forward it"
+              exit 1
+            }
+            in_main="not checked"
+            echo "::notice::Stage has no image yet (first release); dry run checks the Development digest ${IMAGE}@${digest} = ${commit} (CI run ${run}) instead"
+            echo "::notice::Skipped before the first promotion: Stage health, stage head = sha-<commit> = Stage digest, and main contains the stage head. Every other check runs against the stand-in."
+          else
+            commit="$(git rev-parse refs/remotes/origin/stage)"
+            digest="${running#"${IMAGE}@"}"
+            [[ "${running}" == "${IMAGE}@${digest}" && "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+              echo "::error::Stage runs '${running}', not an immutable ${IMAGE}@sha256 digest"
+              exit 1
+            }
+            curl --fail --silent --show-error --max-time 15 "https://${STAGE_HOST}/healthz" >/dev/null
+            # The digest is the one CI built once for the stage head, and the image
+            # says so itself.
+            published="$(docker buildx imagetools inspect "${IMAGE}:sha-${commit}" --format '{{.Manifest.Digest}}')"
+            [[ "${published}" == "${digest}" ]] || {
+              echo "::error::${IMAGE}:sha-${commit} is ${published}, but Stage runs ${digest}; stage and the Stage application disagree"
+              exit 1
+            }
+            revision="$(revision_of "${digest}")"
+            [[ "${revision}" == "${commit}" ]] || { echo "::error::the Stage image revision is '${revision}', not ${commit}"; exit 1; }
+            # The gate merges stage into main right before a real run, and this workflow
+            # never does. A real run refuses here, before any write, if main lacks the
+            # stage head; a dry run (before Gate 3, so before that merge) only reports it.
+            in_main=false
+            if git merge-base --is-ancestor "${commit}" refs/remotes/origin/main; then in_main=true; fi
+            if [[ "${in_main}" != "true" && "${DRY_RUN}" == "false" ]]; then
+              echo "::error::main ($(git rev-parse refs/remotes/origin/main)) does not contain the stage head ${commit}. The gate script merges stage into main before it runs this workflow; this workflow never moves main. Nothing was written."
+              exit 1
+            fi
           fi
           {
             echo "commit=${commit}"
             echo "digest=${digest}"
             echo "main_sha=$(git rev-parse refs/remotes/origin/main)"
             echo "in_main=${in_main}"
+            echo "stand_in=${stand_in}"
           } >> "${GITHUB_OUTPUT}"
-          echo "Stage runs ${IMAGE}@${digest} = ${commit}; in main: ${in_main}"
+          if [[ "${stand_in}" == "true" ]]; then
+            echo "Stand-in (Development) ${IMAGE}@${digest} = ${commit}"
+          else
+            echo "Stage runs ${IMAGE}@${digest} = ${commit}; in main: ${in_main}"
+          fi
 
       - name: Find the candidate and the stable release
         id: rel
@@ -149,13 +224,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ steps.stage.outputs.commit }}
           DIGEST: ${{ steps.stage.outputs.digest }}
+          STAND_IN: ${{ steps.stage.outputs.stand_in }}
         run: |
           set -euo pipefail
           git fetch --force --tags origin
-          bash .github/scripts/release_tags.sh current "${COMMIT}" "${DIGEST}" > rc.env
+          if [[ "${STAND_IN}" == "true" ]]; then
+            # No candidate exists before the first promotion: take the one Gate 2
+            # would create for the stand-in, by the same rules as promote-stage.yml.
+            bash .github/scripts/release_tags.sh next "${COMMIT}" "${DIGEST}" > rc.env
+          else
+            bash .github/scripts/release_tags.sh current "${COMMIT}" "${DIGEST}" > rc.env
+          fi
           # shellcheck disable=SC1091
           source rc.env
           rm -f rc.env
+          if [[ "${STAND_IN}" == "true" ]]; then
+            [[ "${version}" == "27.0.0" ]] || {
+              echo "::error::Stage was never deployed, so this must be the first release 27.0.0; got ${tag}"
+              exit 1
+            }
+            if existing="$(docker buildx imagetools inspect "${IMAGE}:${tag#v}" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
+              [[ "${existing}" == "${DIGEST}" ]] || { echo "::error::${IMAGE}:${tag#v} already points at ${existing}, not ${DIGEST}"; exit 1; }
+            fi
+          fi
           stable="v${version}"
           tag_exists=false
           if git rev-parse -q --verify "refs/tags/${stable}" >/dev/null; then
@@ -182,6 +273,7 @@ jobs:
           {
             echo "version=${version}"
             echo "rc_tag=${tag}"
+            echo "rc_exists=${exists}"
             echo "stable=${stable}"
             echo "tag_exists=${tag_exists}"
             echo "image_exists=${image_exists}"
@@ -249,9 +341,11 @@ jobs:
           DIGEST: ${{ steps.stage.outputs.digest }}
           MAIN_SHA: ${{ steps.stage.outputs.main_sha }}
           IN_MAIN: ${{ steps.stage.outputs.in_main }}
+          STAND_IN: ${{ steps.stage.outputs.stand_in }}
           VERSION: ${{ steps.rel.outputs.version }}
           RC_TAG: ${{ steps.rel.outputs.rc_tag }}
           STABLE: ${{ steps.rel.outputs.stable }}
+          RC_EXISTS: ${{ steps.rel.outputs.rc_exists }}
           TAG_EXISTS: ${{ steps.rel.outputs.tag_exists }}
           IMAGE_EXISTS: ${{ steps.rel.outputs.image_exists }}
           RELEASE_EXISTS: ${{ steps.rel.outputs.release_exists }}
@@ -265,8 +359,16 @@ jobs:
               echo "## checkorca-ce Release ${STABLE}: plan"
             fi
             echo
-            echo "- What Stage runs: commit \`${COMMIT}\` (stage branch head), image \`${IMAGE}@${DIGEST}\`"
-            echo "- Candidate: \`${RC_TAG}\`; version \`${VERSION}\`; no rebuild"
+            if [[ "${STAND_IN}" == "true" ]]; then
+              echo "**Stage has no image yet (first release); dry run checks the Development digest \`${IMAGE}@${DIGEST}\` = \`${COMMIT}\` instead.** A real run refuses an empty Stage."
+              echo
+              echo "- Stand-in for what Stage runs: commit \`${COMMIT}\` (Development, checked like the plan job of Promote - Stage: Dokploy image, revision label, \`sha-<commit>\` tag, green CI deploy run, health; stage branch can fast-forward to it), image \`${IMAGE}@${DIGEST}\`"
+              echo "- Candidate: \`${RC_TAG}\` (exists: ${RC_EXISTS}), the one Gate 2 creates or reuses for this digest. Version \`${VERSION}\`; no rebuild"
+              echo "- Skipped, as they cannot hold before the first promotion: Stage health, stage head = \`sha-<commit>\` = the Stage digest, and main contains the stage head"
+            else
+              echo "- What Stage runs: commit \`${COMMIT}\` (stage branch head), image \`${IMAGE}@${DIGEST}\`"
+              echo "- Candidate: \`${RC_TAG}\`; version \`${VERSION}\`; no rebuild"
+            fi
             echo "- 1. GHCR tag \`${IMAGE}:${VERSION}\` on that digest: $(action "${IMAGE_EXISTS}")"
             echo "- 2. Annotated tag \`${STABLE}\` on \`${COMMIT}\`: $(action "${TAG_EXISTS}")"
             echo "- 3. GitHub Release \`${STABLE}\`: $(action "${RELEASE_EXISTS}")"
@@ -279,18 +381,21 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
       # Every step below writes a tag, an image tag or a release. Each is skipped in a
-      # dry run; the first refuses again itself. A re-run skips whatever already exists.
+      # dry run and with a stand-in candidate; the first refuses again itself. A re-run
+      # skips whatever already exists.
 
       - name: Refuse to write in a dry run and re-check stage
-        if: steps.mode.outputs.dry_run == 'false'
+        if: steps.mode.outputs.dry_run == 'false' && steps.stage.outputs.stand_in == 'false'
         shell: bash
         env:
           DRY_RUN: ${{ steps.mode.outputs.dry_run }}
+          STAND_IN: ${{ steps.stage.outputs.stand_in }}
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ steps.stage.outputs.commit }}
         run: |
           set -euo pipefail
           [[ "${DRY_RUN}" == "false" ]] || { echo "::error::dry run: no step may write"; exit 1; }
+          [[ "${STAND_IN}" == "false" ]] || { echo "::error::stand-in candidate: no step may write"; exit 1; }
           now="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/stage" --jq '.object.sha')"
           [[ "${now}" == "${COMMIT}" ]] || { echo "::error::stage moved to ${now} during the run"; exit 1; }
           # main must still contain the stage head (read only; the gate merged it).
@@ -301,7 +406,7 @@ jobs:
           }
 
       - name: Tag the image with the version
-        if: steps.mode.outputs.dry_run == 'false' && steps.rel.outputs.image_exists == 'false'
+        if: steps.mode.outputs.dry_run == 'false' && steps.stage.outputs.stand_in == 'false' && steps.rel.outputs.image_exists == 'false'
         shell: bash
         env:
           DIGEST: ${{ steps.stage.outputs.digest }}
@@ -313,7 +418,7 @@ jobs:
           [[ "${tagged}" == "${DIGEST}" ]] || { echo "::error::${IMAGE}:${VERSION} is ${tagged}, not ${DIGEST}"; exit 1; }
 
       - name: Create the annotated stable tag
-        if: steps.mode.outputs.dry_run == 'false' && steps.rel.outputs.tag_exists == 'false'
+        if: steps.mode.outputs.dry_run == 'false' && steps.stage.outputs.stand_in == 'false' && steps.rel.outputs.tag_exists == 'false'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -337,7 +442,7 @@ jobs:
             <<<"$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${tag_sha}")" >/dev/null || { echo "::error::${STABLE} did not read back"; exit 1; }
 
       - name: Create the GitHub Release
-        if: steps.mode.outputs.dry_run == 'false' && steps.rel.outputs.release_exists == 'false'
+        if: steps.mode.outputs.dry_run == 'false' && steps.stage.outputs.stand_in == 'false' && steps.rel.outputs.release_exists == 'false'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -349,7 +454,7 @@ jobs:
           [[ "${state}" == "false,false" ]] || { echo "::error::release ${STABLE} is not a published stable release (${state})"; exit 1; }
 
       - name: Record the release
-        if: steps.mode.outputs.dry_run == 'false'
+        if: steps.mode.outputs.dry_run == 'false' && steps.stage.outputs.stand_in == 'false'
         shell: bash
         env:
           COMMIT: ${{ steps.stage.outputs.commit }}
