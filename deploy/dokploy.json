@@ -18,9 +18,7 @@
     {"name": "DEV_SEED_PASSWORD_TECHNICIAN", "kind": "token24"},
     {"name": "DEV_DEMO_DATA", "kind": "literal", "value": "1"},
     {"name": "DEV_DEMO_RELAY_HOST", "kind": "literal", "value": "smtp.example.net"},
-    {"name": "DEV_DEMO_RELAY_PORT", "kind": "literal", "value": "1025"},
-    {"name": "DEV_DEMO_SLACK_URL", "kind": "operator"},
-    {"name": "DEV_DEMO_WEBHOOK_URL", "kind": "operator"}
+    {"name": "DEV_DEMO_RELAY_PORT", "kind": "literal", "value": "1025"}
   ],
   "browserAccounts": [
     {"email": "checkorca.admin@example.com", "label": "admin", "passwordEnv": "DEV_SEED_PASSWORD_ADMIN"},
