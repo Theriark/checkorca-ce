@@ -8,7 +8,7 @@ header (Bearer) for scripts, with the scope ingest or read.
 import ipaddress
 import math
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated
 
 from fastapi import Depends, Request, Response
@@ -20,6 +20,7 @@ from app.api.problems import ProblemError
 from app.clock import Clock
 from app.db.models import AppSession, AppUser
 from app.ext.audit import AuditRecord, AuditSink, DetailValue
+from app.ext.loader import Extensions
 from app.ext.notifications import ChannelKind
 from app.ext.parsers import ParserPackSource
 from app.ext.reports import ReportRenderer
@@ -65,6 +66,8 @@ class Services:
     report_renderer: ReportRenderer
     # The notification channel kinds (channels CRUD and test).
     channel_kinds: Mapping[str, ChannelKind]
+    # The CE defaults with the installed plugins (edition, app/ext/loader.py).
+    extensions: Extensions = field(default_factory=Extensions.community)
 
 
 def get_services(request: Request) -> Services:

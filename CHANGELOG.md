@@ -22,6 +22,7 @@ The first release of the Community Edition. Not yet released: everything below i
 - A Docker Compose install ([docs/quick-start.md](docs/quick-start.md)) and a deterministic demo seed for development hosts (`python -m app seed demo`).
 - Hardened containers: read-only root file system with a small in-memory `/tmp`, no Linux capabilities, no-new-privileges, no setuid or file-capability files in the image, 448 MiB per app container; the worker is healthy once its SMTP listener accepts; `MAIL_DOMAIN` and the SMTP TLS settings are read from `.env` ([docs/security.md](docs/security.md#container-hardening-phase-c11-p)).
 - The project's own security review (phase C11-S): a test for every item of its checklist in `tests/security/` and `frontend/e2e/security.spec.ts`, the findings by severity, the reviewed grype exceptions and the known gaps ([docs/security-review.md](docs/security-review.md)).
+- The extension API, frozen at level 1: every seam as a typed protocol with its CE default, the in-process events, plugins from the `checkorca.plugins` entry-point group (a plugin of another level is refused and CE runs on), and `GET /api/v1/edition` and `GET /api/v1/edition/licences` ([docs/extension-api.md](docs/extension-api.md)).
 
 ### Known limits
 

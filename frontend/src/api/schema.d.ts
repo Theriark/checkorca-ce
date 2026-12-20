@@ -1627,6 +1627,50 @@ export interface paths {
       };
     };
   };
+  "/api/v1/edition": {
+    get: {
+      /** Edition */
+      parameters: {
+        query: never;
+        path: never;
+      };
+      requestBody?: never;
+      responses: {
+        "200": {
+          content: {
+            "application/json": components["schemas"]["EditionOut"];
+          };
+        };
+        "4XX": {
+          content: {
+            "application/problem+json": components["schemas"]["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/api/v1/edition/licences": {
+    get: {
+      /** Licences */
+      parameters: {
+        query: never;
+        path: never;
+      };
+      requestBody?: never;
+      responses: {
+        "200": {
+          content: {
+            "application/json": components["schemas"]["LicenceNotice"][];
+          };
+        };
+        "4XX": {
+          content: {
+            "application/problem+json": components["schemas"]["Problem"];
+          };
+        };
+      };
+    };
+  };
   "/api/v1/dashboard/today": {
     get: {
       /** Dashboard Today */
@@ -2474,6 +2518,13 @@ occurrences, flips and notifications) and audit events. A retention of
       retention_results_days?: number | null;
       retention_audit_days?: number | null;
     };
+    /** The running edition (community in CE), the extension API level it
+provides and every installed plugin, loaded or refused. */
+    EditionOut: {
+      edition: string;
+      extension_api_level: number;
+      plugins: components["schemas"]["PluginOut"][];
+    };
     /** One invalid input: where it is (for example body.email) and why. */
     FieldProblem: {
       field: string;
@@ -2654,6 +2705,12 @@ occurrences, flips and notifications) and audit events. A retention of
       enabled?: boolean | null;
       archived?: boolean | null;
     };
+    /** One licence file of the install: name is LICENSE, NOTICE or
+THIRD_PARTY_NOTICES, text its whole content. */
+    LicenceNotice: {
+      name: components["schemas"]["NoticeName"];
+      text: string;
+    };
     Me: {
       id: string;
       email: string;
@@ -2778,6 +2835,7 @@ client's or the job's id. digest is for scope all only. */
       password: string;
       role: "admin" | "technician";
     };
+    NoticeName: "LICENSE" | "NOTICE" | "THIRD_PARTY_NOTICES";
     /** One notification: about a flip (failing, missed, warning, recovered,
 reminder; flip_id, job and client set) or the digest of digest_day. */
     NotificationOut: {
@@ -2876,6 +2934,17 @@ too-many-records or memory, at path). skipped: the packs left out. */
     /** Without until the job stays paused until it is resumed. */
     PauseRequest: {
       until?: string | null;
+    };
+    /** One entry of the checkorca.plugins group. status is loaded or refused;
+detail says why a plugin was refused (one sentence). */
+    PluginOut: {
+      name: string;
+      package: string | null;
+      version: string | null;
+      extension_api_level: number | null;
+      status: "loaded" | "refused";
+      detail: string | null;
+      ui_extensions: components["schemas"]["UiExtensionOut"][];
     };
     /** An RFC 9457 problem details document. */
     Problem: {
@@ -3069,6 +3138,15 @@ and why it is allowed. A refused URL answers 422 with the reason. */
       failed: number;
       silent: number;
     };
+    /** A page a plugin adds to the web app (app/ext/ui.py). */
+    UiExtensionOut: {
+      id: string;
+      title: string;
+      script: string;
+      placement: components["schemas"]["UiPlacement"];
+      min_role: "admin" | "technician";
+    };
+    UiPlacement: "main" | "settings";
     /** A result no job is bound to yet. */
     UnmatchedOut: {
       result_id: string;
@@ -3193,6 +3271,8 @@ export type operations = {
   suggest_schedule_api_v1_unmatched__result_id__suggest_schedule_get: paths["/api/v1/unmatched/{result_id}/suggest-schedule"]["get"];
   create_job_api_v1_unmatched__result_id__create_job_post: paths["/api/v1/unmatched/{result_id}/create-job"]["post"];
   system_status_api_v1_system_status_get: paths["/api/v1/system/status"]["get"];
+  edition_api_v1_edition_get: paths["/api/v1/edition"]["get"];
+  licences_api_v1_edition_licences_get: paths["/api/v1/edition/licences"]["get"];
   dashboard_today_api_v1_dashboard_today_get: paths["/api/v1/dashboard/today"]["get"];
   dashboard_ribbon_api_v1_dashboard_ribbon_get: paths["/api/v1/dashboard/ribbon"]["get"];
   dashboard_trend_api_v1_dashboard_trend_get: paths["/api/v1/dashboard/trend"]["get"];

@@ -14,7 +14,8 @@ Later phases register here, so the loop itself does not change:
 - RECEIVERS: long-running channels started while the lock is held and stopped
   when it is given up (C4-I: the SMTP listener on 2525 and the IMAP poller).
 - build_context: the context of a worker process, with the NotificationQueue
-  subscriber (C9) that queues a notification for each flip.
+  subscriber (C9) that queues a notification for each flip, and the parts of
+  the installed plugins (C12, app/ext/loader.py).
 """
 
 import asyncio
@@ -28,16 +29,20 @@ from typing import Final, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.access import SYSTEM, AccessPolicy, AllowAllPolicy
+from app.access import SYSTEM, AccessPolicy
 from app.clock import Clock, SystemClock
 from app.db.engine import make_engine
 from app.db.locks import WORKER_LOCK
 from app.evaluator.tick import evaluate_jobs
 from app.ext.events import EventSubscriber
+from app.ext.ingest import MailboxConnector, ResultSource
+from app.ext.loader import Extensions, load_extensions
 from app.ext.notifications import ChannelKind
 from app.ext.parsers import ParserPackSource, TablePackSource
 from app.ext.reports import ReportRenderer
+from app.ext.retention import RetainBySettings, RetentionPolicy
 from app.ext.suppression import NoSuppression, SuppressionProvider
+from app.ext.tickets import TicketSubscriber
 from app.ingest.imap import ImapPoller
 from app.ingest.smtp import SmtpReceiver
 from app.notify.digest import DigestRenderer
@@ -51,6 +56,7 @@ from app.seed.demo import seed_demo_data
 from app.settings import Settings
 from app.worker.lock import WorkerLock, wait_for_stop
 from app.worker.parse import parse_messages
+from app.worker.sources import poll_result_sources
 
 TICK_SECONDS: Final = 60.0
 # How often a waiting worker tries the lock again.
@@ -64,7 +70,8 @@ logger = logging.getLogger(__name__)
 class WorkerContext:
     """What hooks and receivers share: settings, database, clock, policy, the
     parser packs, the maintenance windows, the event subscribers, the channel
-    kinds and the digest renderer."""
+    kinds, the digest renderer, the retention policy, the IMAP connector and
+    the result sources."""
 
     settings: Settings
     engine: AsyncEngine
@@ -82,6 +89,10 @@ class WorkerContext:
     # The kinds the dispatcher delivers with (app/notify/registry.py).
     kinds: Mapping[str, ChannelKind] = field(default_factory=default_kinds)
     report_renderer: ReportRenderer = field(default_factory=DigestRenderer)
+    retention: RetentionPolicy = field(default_factory=RetainBySettings)
+    # None: the CE IMAP connector (app/ingest/imap.py).
+    mailbox_connector: MailboxConnector | None = None
+    result_sources: tuple[ResultSource, ...] = ()
 
 
 type TickHook = Callable[[WorkerContext, datetime], Awaitable[None]]
@@ -104,7 +115,8 @@ class Receiver(Protocol):
 type ReceiverFactory = Callable[[WorkerContext], Receiver]
 
 # Phases append their hooks and receivers here. C8-B: the demo data, once,
-# before anything else (DEV_DEMO_DATA=1 only); C5-B: parse pending messages;
+# before anything else (DEV_DEMO_DATA=1 only); C12-B: the runs of the result
+# sources plugins add (none in CE); C5-B: parse pending messages;
 # C7-B: evaluate the jobs (after the parse, so new results count at once);
 # C9-B: queue the digest and reminders and send what is due (after the
 # evaluator, so a flip of this tick is sent in this tick); C10-B: the
@@ -112,6 +124,7 @@ type ReceiverFactory = Callable[[WorkerContext], Receiver]
 # keeps, and the external heartbeat, last, on every tick.
 TICK_HOOKS: tuple[TickHook, ...] = (
     seed_demo_data,
+    poll_result_sources,
     parse_messages,
     evaluate_jobs,
     dispatch_notifications,
@@ -127,11 +140,26 @@ def default_holder() -> str:
     return f"{socket.gethostname()} pid {os.getpid()}"[:HOLDER_LENGTH]
 
 
-def build_context(settings: Settings, clock: Clock | None = None) -> WorkerContext:
+def build_context(
+    settings: Settings,
+    clock: Clock | None = None,
+    extensions: Extensions | None = None,
+) -> WorkerContext:
+    """The worker's context: the CE defaults with the installed plugins
+    (read from the entry points when extensions is None)."""
+    kinds = default_kinds()
+    if extensions is None:
+        extensions = load_extensions(reserved_kinds=kinds)
     engine = make_engine(settings.database_url.get_secret_value())
     sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
     clock = clock or SystemClock()
-    policy = AllowAllPolicy()
+    policy = extensions.access_policy
+    queue = NotificationQueue(
+        sessionmaker, policy, clock, escalation=extensions.escalation_policy
+    )
+    tickets = (
+        (TicketSubscriber(extensions.ticket_sinks),) if extensions.ticket_sinks else ()
+    )
     return WorkerContext(
         settings=settings,
         engine=engine,
@@ -139,7 +167,14 @@ def build_context(settings: Settings, clock: Clock | None = None) -> WorkerConte
         clock=clock,
         policy=policy,
         secret_box=SecretBox(*settings.fernet_keys),
-        subscribers=(NotificationQueue(sessionmaker, policy, clock),),
+        pack_source=extensions.pack_source,
+        suppression=extensions.suppression,
+        subscribers=(queue, *tickets, *extensions.event_subscribers),
+        kinds={**kinds, **extensions.channel_kinds},
+        report_renderer=extensions.report_renderer or DigestRenderer(),
+        retention=extensions.retention_policy,
+        mailbox_connector=extensions.mailbox_connector,
+        result_sources=extensions.result_sources,
     )
 
 

@@ -68,7 +68,6 @@ from app.db.models import (
 from app.evaluator.model import CLOSED_STATES
 from app.ext.retention import (
     KEEP_FOREVER,
-    RetainBySettings,
     Retention,
     RetentionPolicy,
 )
@@ -230,7 +229,8 @@ class RetentionPurge:
     """The tick hook: purge once per UTC day, on the retention policy."""
 
     def __init__(self, policy: RetentionPolicy | None = None) -> None:
-        self.policy = policy or RetainBySettings()
+        # None: the worker context's policy (CE: RetainBySettings).
+        self.policy = policy
         self.last_day: date | None = None
 
     async def __call__(self, context: WorkerContext, now: datetime) -> None:
@@ -240,7 +240,8 @@ class RetentionPurge:
         async with context.sessionmaker() as db:
             settings = SettingsRepository(db, context.policy, context.secret_box)
             row = await settings.get(SYSTEM)
-            report = await purge(db, self.policy.plan(row, now))
+            policy = self.policy or context.retention
+            report = await purge(db, policy.plan(row, now))
             await db.commit()
         # Only a run that committed leaves its mark: a failed purge tries
         # again on the next tick, not tomorrow.

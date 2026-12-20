@@ -3514,6 +3514,74 @@
         }
       }
     },
+    "/api/v1/edition": {
+      "get": {
+        "tags": [
+          "edition"
+        ],
+        "summary": "Edition",
+        "description": "The edition, the extension API level and the plugins (loaded or\nrefused, with the reason).",
+        "operationId": "edition_api_v1_edition_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionOut"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/edition/licences": {
+      "get": {
+        "tags": [
+          "edition"
+        ],
+        "summary": "Licences",
+        "description": "The licence notices of the install: LICENSE, NOTICE and, in the image,\nTHIRD_PARTY_NOTICES (every third-party package with its licence text).",
+        "operationId": "licences_api_v1_edition_licences_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LicenceNotice"
+                  },
+                  "type": "array",
+                  "title": "Response Licences Api V1 Edition Licences Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/today": {
       "get": {
         "tags": [
@@ -6341,6 +6409,33 @@
         "title": "DigestSettingsPatch",
         "description": "Only the fields sent change; at least one must be sent."
       },
+      "EditionOut": {
+        "properties": {
+          "edition": {
+            "type": "string",
+            "title": "Edition"
+          },
+          "extension_api_level": {
+            "type": "integer",
+            "title": "Extension Api Level"
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/PluginOut"
+            },
+            "type": "array",
+            "title": "Plugins"
+          }
+        },
+        "type": "object",
+        "required": [
+          "edition",
+          "extension_api_level",
+          "plugins"
+        ],
+        "title": "EditionOut",
+        "description": "The running edition (community in CE), the extension API level it\nprovides and every installed plugin, loaded or refused."
+      },
       "FieldProblem": {
         "properties": {
           "field": {
@@ -7696,6 +7791,24 @@
         "title": "JobPatch",
         "description": "Only the fields sent change; null clears parser_pack_id and match_key."
       },
+      "LicenceNotice": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/NoticeName"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "text"
+        ],
+        "title": "LicenceNotice",
+        "description": "One licence file of the install: name is LICENSE, NOTICE or\nTHIRD_PARTY_NOTICES, text its whole content."
+      },
       "Me": {
         "properties": {
           "id": {
@@ -8633,6 +8746,14 @@
         ],
         "title": "NewUser"
       },
+      "NoticeName": {
+        "type": "string",
+        "enum": [
+          "LICENSE",
+          "NOTICE",
+          "THIRD_PARTY_NOTICES"
+        ]
+      },
       "NotificationOut": {
         "properties": {
           "id": {
@@ -9262,6 +9383,85 @@
         "type": "object",
         "title": "PauseRequest",
         "description": "Without until the job stays paused until it is resumed."
+      },
+      "PluginOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "extension_api_level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extension Api Level"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "loaded",
+              "refused"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "ui_extensions": {
+            "items": {
+              "$ref": "#/components/schemas/UiExtensionOut"
+            },
+            "type": "array",
+            "title": "Ui Extensions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "package",
+          "version",
+          "extension_api_level",
+          "status",
+          "detail",
+          "ui_extensions"
+        ],
+        "title": "PluginOut",
+        "description": "One entry of the checkorca.plugins group. status is loaded or refused;\ndetail says why a plugin was refused (one sentence)."
       },
       "Problem": {
         "properties": {
@@ -10427,6 +10627,50 @@
         ],
         "title": "TrendDay",
         "description": "Due runs of one calendar day in the digest zone."
+      },
+      "UiExtensionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "script": {
+            "type": "string",
+            "title": "Script"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/UiPlacement"
+          },
+          "min_role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "technician"
+            ],
+            "title": "Min Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "script",
+          "placement",
+          "min_role"
+        ],
+        "title": "UiExtensionOut",
+        "description": "A page a plugin adds to the web app (app/ext/ui.py)."
+      },
+      "UiPlacement": {
+        "type": "string",
+        "enum": [
+          "main",
+          "settings"
+        ]
       },
       "UnmatchedOut": {
         "properties": {

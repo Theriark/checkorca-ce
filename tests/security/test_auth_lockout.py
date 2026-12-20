@@ -120,6 +120,8 @@ ACCESS: dict[str, str] = {
     "GET /api/v1/unmatched/{result_id}/suggest-schedule": "reader",
     "POST /api/v1/unmatched/{result_id}/create-job": "user",
     "GET /api/v1/system/status": "reader",
+    "GET /api/v1/edition": "reader",
+    "GET /api/v1/edition/licences": "reader",
     "GET /api/v1/dashboard/today": "reader",
     "GET /api/v1/dashboard/ribbon": "reader",
     "GET /api/v1/dashboard/trend": "reader",
