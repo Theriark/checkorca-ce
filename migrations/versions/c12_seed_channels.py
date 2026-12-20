@@ -10,7 +10,7 @@ so the previous release keeps running on this schema (one release back).
 
 Revision ID: c12_seed_channels
 Revises: c12_seed_results
-Create Date: 2026-12-21
+Create Date: 2026-12-20
 """
 
 from collections.abc import Sequence

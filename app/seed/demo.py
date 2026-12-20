@@ -788,16 +788,20 @@ async def _newest_delivery(
     return max(times) if times else None
 
 
-async def _pinged(
+async def _reported(
     db: AsyncSession, job_id: uuid.UUID, moment: datetime, runtime: timedelta
 ) -> bool:
-    """Whether the job has a result from the run due at moment (a ping
-    arrives before the run's longest runtime has passed)."""
+    """Whether the job has a result of the run due at moment, whatever
+    brought it (a ping, or a mail with any Message-ID, also one an earlier
+    seed wrote in another format): a result that started, or arrived, after
+    the run was due and before its longest runtime had passed."""
+    window_end = moment + runtime
     query = select(JobResult.id).where(
         JobResult.job_id == job_id,
-        JobResult.raw_message_id.is_(None),
-        JobResult.received_at >= moment,
-        JobResult.received_at <= moment + runtime,
+        or_(
+            JobResult.started_at.between(moment, window_end),
+            JobResult.received_at.between(moment, window_end),
+        ),
     )
     return (await db.execute(query.limit(1))).first() is not None
 
@@ -811,12 +815,14 @@ async def refresh_demo(context: WorkerContext, now: datetime) -> RefreshReport:
     most jobs verified, a few failed or warning, the silent ones silent.
 
     Safe to run at any time and as often as wanted: under DEMO_REFRESH_LOCK,
-    a run already delivered is skipped (a mail by its Message-ID, a ping by
-    its job and time), paused jobs and jobs a user deleted get nothing, and
-    nothing older than DAYS is added (after a long pause the night starts
-    DAYS back). What it adds ages out with the retention purge like any
-    data. Does nothing before the seed ran (demo_seeded) or without the
-    demo inbox. SeedError when the host is not a seed host."""
+    a run its job already has a result of is skipped (whatever brought it,
+    also a mail an earlier seed stored with an older Message-ID), a mail
+    already stored is kept once by its Message-ID, paused jobs and jobs a
+    user deleted get nothing, and nothing older than DAYS is added (after a
+    long pause the night starts DAYS back). What it adds ages out with the
+    retention purge like any data. Does nothing before the seed ran
+    (demo_seeded) or without the demo inbox. SeedError when the host is
+    not a seed host."""
     check_demo_host(context.settings.base_url)
     report = RefreshReport()
     now = now.astimezone(UTC)
@@ -847,6 +853,9 @@ async def refresh_demo(context: WorkerContext, now: datetime) -> RefreshReport:
             for moment, finished, outcome in live_runs(item, since - LONGEST_RUN, now):
                 if outcome is None or finished <= since:
                     continue
+                # Already reported, whatever brought it: never twice.
+                if await _reported(db, job.id, moment, runtime):
+                    continue
                 event = _event(item, moment, finished, outcome)
                 if event.raw is not None:
                     stored = await accept_message(
@@ -859,8 +868,6 @@ async def refresh_demo(context: WorkerContext, now: datetime) -> RefreshReport:
                     )
                     report.mails += 0 if stored.duplicate else 1
                 elif event.status is not None:
-                    if await _pinged(db, job.id, moment, runtime):
-                        continue
                     await record_result(
                         db,
                         context.policy,

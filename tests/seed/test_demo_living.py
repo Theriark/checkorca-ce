@@ -392,3 +392,43 @@ async def test_without_targets_the_seed_goes_on_without_channels(
             assert len((await db.scalars(select(Channel))).all()) == 3
     finally:
         await ready.engine.dispose()
+
+
+async def test_a_refresh_after_an_older_seed_delivers_no_run_twice(
+    demo: WorkerContext,
+    db_engine: AsyncEngine,
+    clock: FakeClock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """F-1: on a database seeded before the vendor-style Message-IDs, a
+    refresh must not deliver a run its job already has a result of, even
+    though the new Message-ID cannot match the stored one."""
+    await DemoSeedHook()(demo, clock.now())
+    async with demo.sessionmaker() as db:
+        mails = (await db.scalars(select(RawMessage))).all()
+        assert len(mails) > 300
+        for number, mail in enumerate(mails):
+            mail.message_id = f"<run-{number:04d}-202701040300@mail.example.net>"
+        await db.commit()
+        before = len((await db.scalars(select(JobResult))).all())
+    # Look back two days instead of one hour: every run in that span was
+    # delivered by the older seed and must be found by its job and time.
+    monkeypatch.setattr(demo_module, "REFRESH_OVERLAP", timedelta(days=2))
+    clock.advance(minutes=1)
+    report = await refresh_demo(demo, clock.now())
+    await drain(demo, clock.now())
+    assert report.mails == 0
+    async with demo.sessionmaker() as db:
+        rows = (await db.scalars(select(JobResult))).all()
+    assert len(rows) - before == report.pings
+    # No run has two results: per job, results lie a run apart at least.
+    by_job: dict[Any, list[datetime]] = {}
+    for row in rows:
+        if row.job_id is not None:
+            by_job.setdefault(row.job_id, []).append(row.started_at or row.received_at)
+    for times in by_job.values():
+        times.sort()
+        gaps = [
+            later - earlier for earlier, later in zip(times, times[1:], strict=False)
+        ]
+        assert all(gap > timedelta(minutes=30) for gap in gaps), gaps
