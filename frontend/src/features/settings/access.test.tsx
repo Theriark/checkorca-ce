@@ -77,12 +77,12 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>, email: string)
 }
 
 describe('/settings sub-navigation', () => {
-  it('lists General, Users and API tokens for an admin and marks the current page', async () => {
+  it('lists General, Users, API tokens, Edition and Licences for an admin and marks the current page', async () => {
     stubFetch({ ...ME, ...STATUS, 'GET /api/v1/users': { status: 200, body: USERS } });
     renderApp('/settings/users');
     const nav = await screen.findByRole('navigation', { name: strings.settingsNav.label });
     const links = within(nav).getAllByRole('link');
-    expect(links.map((link) => link.textContent)).toEqual([strings.settingsNav.general, strings.settingsNav.users, strings.settingsNav.tokens]);
+    expect(links.map((link) => link.textContent)).toEqual([strings.settingsNav.general, strings.settingsNav.users, strings.settingsNav.tokens, strings.settingsNav.edition, strings.settingsNav.licences]);
     expect(within(nav).getByRole('link', { name: strings.settingsNav.users }).getAttribute('aria-current')).toBe('page');
     expect(within(nav).getByRole('link', { name: strings.settingsNav.general }).getAttribute('href')).toBe('/settings');
   });
@@ -160,13 +160,15 @@ describe('/settings/users', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
-  it('shows Admins only to a technician without asking the API, and no Settings entries', async () => {
+  it('shows Admins only to a technician without asking the API, with only Edition and Licences in Settings', async () => {
     const { calls } = stubFetch({ 'GET /api/v1/auth/me': { status: 200, body: TECHNICIAN }, ...STATUS });
     renderApp('/settings/users');
     expect(await screen.findByRole('heading', { level: 3, name: strings.adminOnly.title })).toBeTruthy();
-    expect(screen.queryByRole('navigation', { name: strings.settingsNav.label })).toBeNull();
+    const nav = screen.getByRole('navigation', { name: strings.settingsNav.label });
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([strings.settingsNav.edition, strings.settingsNav.licences]);
+    // The technician's Settings entry opens on Edition.
     const primary = screen.getAllByRole('navigation', { name: strings.nav.primary })[0] as HTMLElement;
-    expect(within(primary).queryByRole('link', { name: strings.nav.settings })).toBeNull();
+    expect(within(primary).getByRole('link', { name: strings.nav.settings }).getAttribute('href')).toBe('/settings/edition');
     expect(calls.some((call) => call.url.includes('/api/v1/users'))).toBe(false);
   });
 

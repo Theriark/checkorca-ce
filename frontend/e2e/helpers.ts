@@ -77,8 +77,10 @@ export function watchConsole(page: Page, expectedStatuses: readonly number[] = [
   return () => errors;
 }
 
-/** Stub the auth routes: me (session), setup-state and login; and the
- *  system status (a ticking worker unless workerStale is set). */
+/** Stub the auth routes: me (session), setup-state and login; the system
+ *  status (a ticking worker unless workerStale is set); and the edition the
+ *  PluginHost reads once signed in (the Community Edition, no plugin; a spec
+ *  that needs plugins installs its own answer after this, fakeEdition.ts). */
 export async function stubApi(
   page: Page,
   options: { readonly me?: Me | null; readonly needsFirstRun?: boolean; readonly loginStatus?: number; readonly workerStale?: boolean } = {},
@@ -86,6 +88,9 @@ export async function stubApi(
   const me = options.me ?? null;
   await page.route('**/api/v1/system/status', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(systemStatus(options.workerStale ?? false)) }),
+  );
+  await page.route('**/api/v1/edition', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ edition: 'community', extension_api_level: 1, plugins: [] }) }),
   );
   await page.route('**/api/v1/auth/me', (route) => {
     if (me) {

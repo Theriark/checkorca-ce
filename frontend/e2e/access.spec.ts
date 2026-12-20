@@ -267,16 +267,17 @@ test('a technician has no Users or Tokens entry, sees Admins only by address, an
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   await expect(nav.getByRole('link', { name: 'Clients' })).toBeVisible();
-  for (const name of ['Settings', 'Users', 'API tokens']) {
+  for (const name of ['Users', 'API tokens']) {
     await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(0);
   }
-  await expect(page.getByRole('navigation', { name: 'Settings sections' })).toHaveCount(0);
+  // Settings leads a technician to Edition; Users and API tokens stay admin only.
+  await expect(nav.getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('href', '/settings/edition');
 
   for (const path of ['/settings/users', '/settings/tokens']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 3, name: 'Admins only' })).toBeVisible();
     await expect(page.getByRole('table')).toHaveCount(0);
-    await expect(page.getByRole('navigation', { name: 'Settings sections' })).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link')).toHaveText(['Edition', 'Licences']);
     await expectAccessible(page);
   }
   // The page never asked; the API refuses a technician anyway.

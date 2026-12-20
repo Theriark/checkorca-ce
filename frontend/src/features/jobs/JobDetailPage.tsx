@@ -256,11 +256,11 @@ function LatestMessage({ jobId, enabled }: { readonly jobId: string; readonly en
       </SkeletonGroup>
     );
   } else if (results.isLoadingError) {
-    body = <ErrorState error={results.error} onRetry={() => void results.refetch()} compact />;
+    body = <ErrorState error={results.error} onRetry={() => void results.refetch()} retrying={results.isFetching} compact />;
   } else if (!messageId) {
     body = <p className="co-summary__muted">{copy.rawNone}</p>;
   } else if (message.isError) {
-    body = message.error instanceof ApiError && message.error.status === 404 ? <p className="co-summary__muted">{copy.rawGone}</p> : <ErrorState error={message.error} onRetry={() => void message.refetch()} compact />;
+    body = message.error instanceof ApiError && message.error.status === 404 ? <p className="co-summary__muted">{copy.rawGone}</p> : <ErrorState error={message.error} onRetry={() => void message.refetch()} retrying={message.isFetching} compact />;
   } else if (message.data) {
     body = (
       <>
@@ -425,7 +425,7 @@ export function JobDetailPage() {
             <Skeleton height={40} radius="md" />
           </SkeletonGroup>
         ) : occurrences.isLoadingError ? (
-          <ErrorState error={occurrences.error} onRetry={() => void occurrences.refetch()} compact />
+          <ErrorState error={occurrences.error} onRetry={() => void occurrences.refetch()} retrying={occurrences.isFetching} compact />
         ) : occurrences.data.length === 0 ? (
           <EmptyState compact visual="none" title={copy.stripEmptyTitle} description={copy.stripEmptyLead} />
         ) : (
@@ -456,7 +456,7 @@ export function JobDetailPage() {
                     <Skeleton height={32} />
                   </SkeletonGroup>
                 ) : occurrences.isLoadingError ? (
-                  <ErrorState error={occurrences.error} onRetry={() => void occurrences.refetch()} compact />
+                  <ErrorState error={occurrences.error} onRetry={() => void occurrences.refetch()} retrying={occurrences.isFetching} compact />
                 ) : (
                   <RunsTable runs={runs} />
                 ),
@@ -471,7 +471,7 @@ export function JobDetailPage() {
                     <Skeleton height={32} />
                   </SkeletonGroup>
                 ) : flips.isLoadingError ? (
-                  <ErrorState error={flips.error} onRetry={() => void flips.refetch()} compact />
+                  <ErrorState error={flips.error} onRetry={() => void flips.refetch()} retrying={flips.isFetching} compact />
                 ) : (
                   <>
                     <FlipsTable flips={flipItems} />

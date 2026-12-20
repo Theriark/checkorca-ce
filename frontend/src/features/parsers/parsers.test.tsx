@@ -359,4 +359,26 @@ describe('/parsers/bench', () => {
     expect(screen.getByText('The mail is 1025 KB; the bench takes up to 1024 KB.')).toBeTruthy();
     expect(posts).toBe(3);
   });
+
+  it('shows a server failure with its request id and a retry', async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    stubFetch({
+      ...ME,
+      ...STATUS,
+      'POST /api/v1/packs/test': () => {
+        posts += 1;
+        return posts === 1 ? { status: 500, body: { title: 'Internal Server Error', status: 500, detail: 'The bench failed.', request_id: 'req-bench-500' } } : { status: 200, body: makeBenchAnswer() };
+      },
+    });
+    renderApp('/parsers/bench');
+    await screen.findByRole('heading', { level: 1, name: strings.bench.title });
+    await user.click(screen.getByRole('button', { name: strings.bench.sample }));
+    await user.click(screen.getByRole('button', { name: strings.bench.run }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('req-bench-500');
+    await user.click(within(alert).getByRole('button', { name: strings.states.retry }));
+    expect(await screen.findByRole('region', { name: strings.bench.resultTitle })).toBeTruthy();
+    expect(posts).toBe(2);
+  });
 });

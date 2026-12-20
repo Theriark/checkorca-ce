@@ -1,3 +1,4 @@
+import { isExtensionPath } from '../plugins/extensions';
 import type { SectionKey } from '../shell/navigation';
 
 /** The CE sections under the shell, path by path. Literal paths, so the
@@ -28,6 +29,9 @@ export const BENCH_PATH = '/parsers/bench';
  *  "Admins only" state there, never the 404. */
 export const SETTINGS_USERS_PATH = '/settings/users';
 export const SETTINGS_TOKENS_PATH = '/settings/tokens';
+/** Settings sub-pages every reader opens, technicians included (C12-F). */
+export const SETTINGS_EDITION_PATH = '/settings/edition';
+export const SETTINGS_LICENCES_PATH = '/settings/licences';
 
 /** /clients/<id>: one path segment after /clients, nothing else. */
 export function isClientDetailPath(pathname: string): boolean {
@@ -60,6 +64,9 @@ export function isSectionPath(pathname: string): boolean {
     isPackDetailPath(pathname) ||
     pathname === BENCH_PATH ||
     pathname === SETTINGS_USERS_PATH ||
-    pathname === SETTINGS_TOKENS_PATH
+    pathname === SETTINGS_TOKENS_PATH ||
+    pathname === SETTINGS_EDITION_PATH ||
+    pathname === SETTINGS_LICENCES_PATH ||
+    isExtensionPath(pathname)
   );
 }

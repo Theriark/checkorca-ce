@@ -1420,7 +1420,7 @@ export const strings = {
 
   settings: {
     title: 'Settings',
-    lead: 'The daily digest, how long records are kept, and what arrives in later phases.',
+    lead: 'The daily digest, how long records are kept, the edition and the licences.',
     digestTitle: 'Daily digest',
     digestLead: 'When the digest goes out and which local day the morning check counts by. A channel with a digest rule receives it.',
     digestTime: 'Digest time',
@@ -1454,12 +1454,6 @@ export const strings = {
     retentionResultsRange: `Enter 0, or 23 to 3650 days: ${PRODUCT_NAME} reads up to 22 days of results to judge a job.`,
     retentionSave: 'Save retention',
     retentionSaved: 'Retention saved',
-    laterTitle: 'Arrives in a later phase',
-    laterLead: 'These parts of Settings are planned and not built yet.',
-    laterItems: [
-      'Edition: Community, with its extension API level (phase C12)',
-      'Licences: the notices of every open-source component (phase C12)',
-    ],
   },
 
   clientHistory: {
@@ -1478,6 +1472,8 @@ export const strings = {
     general: 'General',
     users: 'Users',
     tokens: 'API tokens',
+    edition: 'Edition',
+    licences: 'Licences',
   },
 
   adminOnly: {
@@ -1485,6 +1481,60 @@ export const strings = {
     usersLead: `Only an admin can see and change the accounts of this ${PRODUCT_NAME}. Ask an admin if you need an account changed or a password reset.`,
     tokensLead: `Only an admin can see, create and revoke the API tokens of this ${PRODUCT_NAME}. Ask an admin if a script needs a token.`,
     back: 'Go to the morning check',
+    generalLead: `Only an admin can change the digest time and retention of this ${PRODUCT_NAME}. Edition and Licences are open to every role.`,
+  },
+
+  editionPage: {
+    title: 'Edition',
+    lead: 'Which edition runs, the extension API it offers and the plugins installed on the server.',
+    community: 'Community Edition',
+    other: '{name} Edition',
+    communityLead: `${PRODUCT_NAME} under the MIT licence: every feature, free to use, no limit.`,
+    level: 'Extension API level',
+    version: 'Version',
+    licence: 'Licence',
+    plugins: 'Plugins',
+    otherEditions: 'Other editions add to this one through the same extension API, as plugins; this edition is complete without them.',
+    pluginsTitle: 'Plugins',
+    pluginsLead: 'Installed in the entry-point group checkorca.plugins. A refused plugin is not used; the reason is under its name.',
+    pluginsCount: '{loaded} loaded, {refused} refused',
+    noPlugins: 'No plugins',
+    noPluginsLead: `This ${PRODUCT_NAME} runs without plugins. A plugin built for extension API level {level} appears here once it is installed on the server and the server restarts.`,
+    columns: { plugin: 'Plugin', version: 'Version', level: 'API level', status: 'Status' },
+    tableCaption: 'Plugins with their version, extension API level and status',
+    unknown: 'Not given',
+    status: { loaded: 'Loaded', refused: 'Refused' },
+    refusedBecause: 'Why it was refused',
+    pages: 'Pages',
+    placement: { main: 'Main menu', settings: 'Settings' },
+    adminPage: ', admins only',
+  },
+
+  licences: {
+    title: 'Licences',
+    lead: `The licence of ${PRODUCT_NAME} and the notices of every component it ships, as installed on this server.`,
+    contents: 'On this page',
+    lines: '{count} lines',
+    lineOne: '1 line',
+    toTop: 'Back to the top',
+    textLabel: 'Text of {name}',
+    about: {
+      LICENSE: `The licence of ${PRODUCT_NAME}.`,
+      NOTICE: 'Copyright and attribution notices.',
+      THIRD_PARTY_NOTICES: 'Every third-party package in the image, with its licence text.',
+    },
+    emptyTitle: 'No licence notices found',
+    emptyLead: 'The server found none of LICENSE, NOTICE and THIRD_PARTY_NOTICES next to the app. The project repository holds the licence.',
+  },
+
+  extensions: {
+    pageTitle: 'Plugin page',
+    loadingLabel: 'Loading the page',
+    failedTitle: 'This page did not load',
+    failedLead: 'The script of {title} could not be loaded. Try again; if it keeps failing, check the plugin on the server.',
+    noMountTitle: 'This page cannot start',
+    noMountLead: 'The script of {title} has no mount function, so there is nothing to show. The plugin needs an update.',
+    from: 'Added by the plugin {plugin}',
   },
 
   users: {

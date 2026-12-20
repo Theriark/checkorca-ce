@@ -105,6 +105,7 @@ export function JobsPage() {
         loading={list.isPending}
         error={list.isError ? list.error : undefined}
         onRetry={() => void list.refetch()}
+        retrying={list.isFetching}
         showClient
         onEdit={(job) => setDrawer({ open: true, job })}
         actions={actions}

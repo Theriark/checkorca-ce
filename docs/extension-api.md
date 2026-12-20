@@ -100,4 +100,17 @@ Nothing a refused plugin registered is used. A plugin that sets an `AccessPolicy
 
 `GET /api/v1/edition/licences` (the same readers) answers a list of `LicenceNotice` (`name`, `text`): `LICENSE`, `NOTICE` and, in the container image, `THIRD_PARTY_NOTICES` with every third-party package and its licence text ([licences.md](licences.md)). A file that is not there (a source checkout has no `THIRD_PARTY_NOTICES`) is left out. `system/status` reports the same `extension_api_level`.
 
+### Web pages
+
+The web app reads `ui_extensions` from `GET /api/v1/edition` once a user is signed in (`frontend/src/plugins/PluginHost.tsx`). It uses the pages of loaded plugins only and shows each one the user's role may open (`min_role` `admin` hides it from technicians): placement `main` in the sidebar, `settings` in the Settings sub-navigation. The page lives at `/ext/<id>`; it imports `script` as an ES module, which must export
+
+```js
+export function mount(element, context) {
+  // context: { user: { email, role }, theme: 'light' | 'dark', apiBase: '/api/v1/ext/<plugin>/' }
+  // draw into element; optionally return a function that runs when the page is left
+}
+```
+
+A script that does not load shows an error with a retry; one without `mount` says so. The Edition page (`/settings/edition`) lists every plugin with its version, level and status, and the reason for a refused one; the Licences page (`/settings/licences`) shows the notices below.
+
 The schemas are in `app/api/v1/edition_schemas.py`; the web app's types come from `docs/openapi.json` (`components["schemas"]["EditionOut"]`, `PluginOut`, `UiExtensionOut` and `LicenceNotice` in `frontend/src/api/schema.d.ts`).

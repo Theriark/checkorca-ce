@@ -127,6 +127,7 @@ function ClientJobs({ client, onNew, actions, onEdit }: { readonly client: Clien
         loading={list.isPending}
         error={list.isError ? list.error : undefined}
         onRetry={() => void list.refetch()}
+        retrying={list.isFetching}
         showClient={false}
         onEdit={onEdit}
         actions={actions}
@@ -202,7 +203,7 @@ export function ClientDetailPage() {
   if (client.isPending) {
     return (
       <div className="co-page">
-        <SkeletonGroup className="co-page">
+        <SkeletonGroup className="co-stack">
           <Skeleton height={40} width="40%" radius="md" />
           <Skeleton height={140} radius="md" />
           <Skeleton height={320} radius="md" />

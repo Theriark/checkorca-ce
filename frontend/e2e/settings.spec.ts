@@ -5,7 +5,7 @@ import { ADMIN, SCHEMES, WIDTHS, expectAccessible, expectNoHorizontalOverflow, s
 
 for (const scheme of SCHEMES) {
   for (const width of WIDTHS) {
-    test(`settings: digest, retention and the later-phase card at ${width} px, ${scheme}`, async ({ page }) => {
+    test(`settings: digest, retention and the sub-navigation at ${width} px, ${scheme}`, async ({ page }) => {
       const errors = watchConsole(page);
       await stubApi(page, { me: ADMIN });
       await installNotificationsApi(page);
@@ -19,14 +19,11 @@ for (const scheme of SCHEMES) {
       await expect(retention.getByLabel('Results and history')).toHaveValue('90');
       await expect(retention.getByLabel('Audit log')).toHaveValue('365');
       await expect(retention).toContainText('23 to 3650');
-      const later = page.locator('section', { has: page.getByRole('heading', { level: 2, name: 'Arrives in a later phase' }) });
-      // Users and API tokens have their own pages now (C11-F).
-      await expect(later.getByRole('listitem')).toHaveCount(2);
-      await expect(later).toContainText('Edition');
-      await expect(later).toContainText('Licences');
-      await expect(later).not.toContainText('Users and API tokens');
-      await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page');
-      await expect(later).not.toContainText('What it will hold');
+      // Edition and Licences are built (C12-F): no later-phase card is left.
+      await expect(page.getByRole('heading', { level: 2, name: 'Arrives in a later phase' })).toHaveCount(0);
+      const subnav = page.getByRole('navigation', { name: 'Settings sections' });
+      await expect(subnav.getByRole('link')).toHaveText(['General', 'Users', 'API tokens', 'Edition', 'Licences']);
+      await expect(subnav.getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page');
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       await page.screenshot({ path: shot('settings', width, scheme), fullPage: width > 390 });

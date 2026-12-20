@@ -2,7 +2,8 @@
 /**
  * After a product build (npm run build, no VITE_GALLERY), proves that the
  * component gallery is not in the bundle: no gallery page, demo rows, words
- * or stylesheet in any file under dist/. Also proves that no asset was inlined
+ * or stylesheet in any file under dist/, and no name of the test-only server
+ * plugin. Also proves that no asset was inlined
  * as a data: URL: the server's Content Security Policy allows fonts and images
  * from 'self' only, so an inlined font subset is blocked on the live site.
  * Exits 1 with the offending file and marker otherwise. The Docker image build
@@ -17,6 +18,11 @@ const MARKERS = [
   'co-gallery',
   'Harbourside Dental',
   'Test build only',
+  // The test-only server plugin (src/test/extensionPlugin.ts, e2e/fakeEdition.ts).
+  'shift-notes',
+  'Shift notes',
+  'ticket-bridge',
+  'Escalation matrix',
   'data:font/',
   'data:application/font',
   'data:application/x-font',

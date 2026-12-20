@@ -134,6 +134,7 @@ export function ParsersPage() {
         loading={list.isPending}
         error={list.isError ? list.error : undefined}
         onRetry={() => void list.refetch()}
+        retrying={list.isFetching}
         defaultSort={{ column: 'pack', direction: 'asc' }}
         onRowClick={open}
         // Six narrow columns (the date is a day, the id has the vendor under

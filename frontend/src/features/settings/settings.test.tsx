@@ -42,12 +42,18 @@ describe('/settings', () => {
     expect(within(card).getByRole('switch', { name: strings.settings.reminder })).toBeTruthy();
     expect((within(card).getByRole('switch', { name: strings.settings.reminder }) as HTMLInputElement).checked).toBe(false);
     expect(within(card).getByRole('button', { name: strings.settings.save })).toBeTruthy();
-    // The later-phase card lists what is still to come, and only that.
-    const later = screen.getByRole('heading', { level: 2, name: strings.settings.laterTitle }).closest('section') as HTMLElement;
-    const items = within(later).getAllByRole('listitem').map((item) => item.textContent);
-    expect(items).toEqual([...strings.settings.laterItems]);
-    expect(items.some((item) => /retention/i.test(item ?? ''))).toBe(false);
-    expect(within(later).queryByText(strings.placeholder.lead)).toBeNull();
+    // Edition and Licences are built (C12-F): no later-phase card is left,
+    // and the sub-navigation leads to every Settings page.
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([strings.settings.digestTitle, strings.settings.retentionTitle]);
+    expect(screen.queryByText(strings.placeholder.lead)).toBeNull();
+    const nav = screen.getByRole('navigation', { name: strings.settingsNav.label });
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      strings.settingsNav.general,
+      strings.settingsNav.users,
+      strings.settingsNav.tokens,
+      strings.settingsNav.edition,
+      strings.settingsNav.licences,
+    ]);
   });
 
   it('saves only what changed, with the CSRF header, and toasts', async () => {

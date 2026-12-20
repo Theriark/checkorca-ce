@@ -6,8 +6,10 @@
  * With `pack` the YAML being edited takes the place of the stored pack with
  * its id. A 503 (two tests already run, or the child did not answer) waits a
  * few seconds and tries once more, then offers a button; never an error page.
+ * A server or network failure shows its sentence (with the request id) and
+ * a retry.
  */
-import { FlaskConical, Play } from 'lucide-react';
+import { FlaskConical, Play, RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ApiError, toApiError } from '../../api/client';
@@ -354,6 +356,13 @@ export function TestBench({ pack = null, editing = false, idPrefix = 'bench' }: 
                   </li>
                 ))}
               </ul>
+            )}
+            {(error.isNetworkError || error.status >= 500) && (
+              <span className="co-binding__action">
+                <Button size="sm" variant="secondary" iconStart={<RotateCw size={16} />} onClick={() => void execute(false)} loading={running}>
+                  {strings.states.retry}
+                </Button>
+              </span>
             )}
           </Alert>
         )}

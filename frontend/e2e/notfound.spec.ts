@@ -21,12 +21,14 @@ for (const scheme of SCHEMES) {
   }
 }
 
-test('the technician cannot open Settings by address', async ({ page }) => {
+test('the technician gets Admins only on the General settings, with the way to Edition and Licences', async ({ page }) => {
   await stubApi(page, { me: TECHNICIAN });
   await setView(page, 1440, 'light');
   await page.goto('/settings');
-  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
-  await expect(page.getByText('This section is for admins.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Admins only' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link')).toHaveText(['Edition', 'Licences']);
+  await expect(page.getByRole('heading', { name: 'Daily digest' })).toHaveCount(0);
 });
 
 test('the product build has no gallery route', async ({ page }) => {

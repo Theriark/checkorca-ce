@@ -171,5 +171,20 @@ describe('DataTable', () => {
     expect(screen.getByRole('alert').textContent).toContain('req-5');
     await user.click(screen.getByRole('button', { name: strings.states.retry }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+
+    // While the retry runs, its button says so.
+    rerender(
+      <DataTable
+        tableId="t5"
+        caption="Jobs"
+        columns={COLUMNS}
+        rows={[]}
+        getRowId={(row) => row.id}
+        error={new ApiError({ title: 'Bad Gateway', status: 502, request_id: 'req-5' })}
+        onRetry={onRetry}
+        retrying
+      />,
+    );
+    expect(within(screen.getByRole('alert')).getByRole('button').getAttribute('aria-busy')).toBe('true');
   });
 });

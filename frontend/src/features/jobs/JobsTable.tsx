@@ -26,6 +26,7 @@ export interface JobsTableProps {
   readonly loading: boolean;
   readonly error?: unknown;
   readonly onRetry?: () => void;
+  readonly retrying?: boolean;
   readonly toolbar?: ReactNode;
   readonly emptyTitle: ReactNode;
   readonly emptyDescription?: ReactNode;
@@ -57,6 +58,7 @@ export function JobsTable({
   loading,
   error,
   onRetry,
+  retrying,
   toolbar,
   emptyTitle,
   emptyDescription,
@@ -151,6 +153,7 @@ export function JobsTable({
       loading={loading}
       error={error}
       onRetry={onRetry}
+      retrying={retrying}
       toolbar={toolbar}
       emptyTitle={emptyTitle}
       emptyDescription={emptyDescription}

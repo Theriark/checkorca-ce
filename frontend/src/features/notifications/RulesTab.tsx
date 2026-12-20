@@ -199,6 +199,7 @@ export function RulesTab({ canEdit, onCount, onGoChannels }: RulesTabProps) {
           void list.refetch();
           void channels.refetch();
         }}
+        retrying={list.isFetching || channels.isFetching}
         defaultSort={{ column: 'created', direction: 'desc' }}
         onRowClick={canEdit ? openEdit : undefined}
         minWidth={canEdit ? 760 : 640}

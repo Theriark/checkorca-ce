@@ -38,6 +38,8 @@ export interface DataTableProps<Row> {
   readonly loading?: boolean;
   readonly error?: unknown;
   readonly onRetry?: () => void;
+  /** The retry is running: the button shows it is busy. */
+  readonly retrying?: boolean;
   readonly emptyTitle?: ReactNode;
   readonly emptyDescription?: ReactNode;
   readonly emptyAction?: ReactNode;
@@ -63,6 +65,7 @@ export function DataTable<Row>({
   loading = false,
   error,
   onRetry,
+  retrying = false,
   emptyTitle,
   emptyDescription,
   emptyAction,
@@ -289,7 +292,7 @@ export function DataTable<Row>({
 
       {!loading && error !== undefined && error !== null && (
         <div className="co-table__state">
-          <ErrorState error={error} onRetry={onRetry} compact />
+          <ErrorState error={error} onRetry={onRetry} retrying={retrying} compact />
         </div>
       )}
       {!loading && !error && !hasRows && (

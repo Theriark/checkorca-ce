@@ -4,7 +4,7 @@
  * bar under 640 px with the four primary sections and a "More" sheet.
  */
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
-import { LayoutGrid, LogOut, Mail, Moon, Search } from 'lucide-react';
+import { Blocks, LayoutGrid, LogOut, Mail, Moon, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Me } from '../api/auth';
@@ -13,6 +13,7 @@ import { Button } from '../components/ui/Button';
 import { CommandSearch, type CommandItem } from '../components/ui/CommandSearch';
 import { Dialog } from '../components/ui/Dialog';
 import { useToast } from '../components/ui/useToast';
+import { extensionPath, useUiExtensions } from '../plugins/extensions';
 import { usePluginSlot } from '../plugins/slots';
 import { APP_VERSION, PRODUCT_NAME, strings } from '../strings';
 import { useTheme } from '../theme/useTheme';
@@ -60,7 +61,13 @@ export function AppShell({ user }: { readonly user: Me }) {
   const { toggle, theme } = useTheme();
   const { signOut } = useAuth();
   const { toast } = useToast();
-  const pluginMenu = usePluginSlot('menu');
+  const slotMenu = usePluginSlot('menu');
+  const extensions = useUiExtensions('main');
+  // Build-time plugin entries, then the main pages of the server plugins.
+  const pluginMenu = useMemo<readonly LinkItem[]>(
+    () => [...slotMenu, ...extensions.map((extension) => ({ to: extensionPath(extension.id), label: extension.title, icon: Blocks }))],
+    [slotMenu, extensions],
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 

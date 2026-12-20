@@ -159,6 +159,7 @@ export function MessagesPage() {
         loading={list.isPending}
         error={list.isError ? list.error : undefined}
         onRetry={() => void list.refetch()}
+        retrying={list.isFetching}
         defaultSort={{ column: 'received', direction: 'desc' }}
         onRowClick={open}
         minWidth={880}
