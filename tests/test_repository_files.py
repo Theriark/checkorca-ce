@@ -203,8 +203,9 @@ def test_the_registered_application_ids_are_in_the_workflows() -> None:
     assert dev in workflow("promote-stage.yml")
     assert stage in workflow("promote-stage.yml")
     assert stage in workflow("release.yml")
+    # release.yml reads Development only for the dry-run stand-in (see below).
+    assert dev in workflow("release.yml")
     assert "STAGE_APPLICATION_ID" not in workflow("ci.yml")
-    assert "DEV_APPLICATION_ID" not in workflow("release.yml")
 
 
 def test_dependabot_targets_development_on_every_entry() -> None:
@@ -365,3 +366,43 @@ def test_promote_stage_attaches_the_sbom_of_the_development_digest() -> None:
     assert steps[upload]["with"]["if-no-files-found"] == "error"
     check = steps[syft + 1]["run"]
     assert "(.packages | length > 0)" in check
+
+
+def test_release_dry_run_stands_in_development_only_for_an_empty_stage() -> None:
+    steps = yaml.safe_load(workflow("release.yml"))["jobs"]["release"]["steps"]
+    stage = next(s for s in steps if s.get("id") == "stage")["run"]
+    # Only a dry run with a Stage that has no image and no deployment stands in.
+    assert 'if [[ -z "${running}" && "${DRY_RUN}" == "true" ]] &&' in stage
+    assert "(.deployments | length) == 0" in stage
+    # Everything else keeps the strict refusal, a real run on an empty Stage too.
+    strict = stage.split('if [[ "${stand_in}" == "true" ]]; then', 1)[1]
+    assert strict.count("::error::Stage runs '${running}', not an immutable") == 1
+    # The stand-in is found and cross-checked like the plan job of promote-stage.yml.
+    for check in (
+        '--data-urlencode "applicationId=$1"',
+        'application "${DEV_APPLICATION_ID}"',
+        "carries no revision label",
+        '"${IMAGE}:sha-${commit}"',
+        "Deploy Development (build once, deploy the digest)",
+        'git merge-base --is-ancestor refs/remotes/origin/stage "${commit}"',
+        "::notice::Stage has no image yet (first release); dry run checks the Develop",
+    ):
+        assert check in stage, check
+    rel = next(s for s in steps if s.get("id") == "rel")["run"]
+    assert 'release_tags.sh next "${COMMIT}" "${DIGEST}"' in rel
+    assert 'release_tags.sh current "${COMMIT}" "${DIGEST}"' in rel
+    assert '[[ "${version}" == "27.0.0" ]]' in rel
+    # No step after the summary runs in a dry run or with a stand-in candidate.
+    names = [s.get("name") for s in steps]
+    summary = names.index("Summary of what this run does")
+    assert "Stage has no image yet (first release)" in steps[summary]["run"]
+    writes = steps[summary + 1 :]
+    assert len(writes) == 5
+    for step in writes:
+        guard = step["if"].split(" && ")[:2]
+        assert guard == [
+            "steps.mode.outputs.dry_run == 'false'",
+            "steps.stage.outputs.stand_in == 'false'",
+        ], step["name"]
+    # Every step before them only reads.
+    assert all("if" not in s for s in steps[: summary + 1])
