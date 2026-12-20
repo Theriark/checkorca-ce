@@ -598,16 +598,23 @@ async def channel_targets_missing(settings: Settings) -> str:
 async def ensure_demo_channels(context: WorkerContext, now: datetime) -> str:
     """The three channels of the demo data, made once their targets are
     ready (channel_targets_missing); "" when they exist or were made now,
-    else why not. Never raises for a target that is not ready."""
+    else why not. Never raises for a target that is not ready.
+
+    The hosts are resolved first, outside any lock (up to RESOLVE_TIMEOUT
+    each); then one transaction takes DEMO_REFRESH_LOCK, checks again that
+    no demo channel exists and creates them. So two callers at once (the
+    worker's tick and the CLI, or the seed and a refresh) make one set."""
+    made = select(Channel.id).where(Channel.seed_data.is_(True)).limit(1)
     async with context.sessionmaker() as db:
-        made = select(Channel.id).where(Channel.seed_data.is_(True)).limit(1)
         if (await db.execute(made)).first() is not None:
             return ""
     missing = await channel_targets_missing(context.settings)
     if missing:
         return missing
     async with context.sessionmaker() as db:
-        await _create_channels(db, context, now)
+        await db.execute(select(func.pg_advisory_xact_lock(DEMO_REFRESH_LOCK)))
+        if (await db.execute(made)).first() is None:
+            await _create_channels(db, context, now)
         await db.commit()
     return ""
 

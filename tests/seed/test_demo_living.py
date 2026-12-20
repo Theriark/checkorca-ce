@@ -2,6 +2,7 @@
 night's runs, the seeded notification channels take their targets from the
 settings, and every mail carries a Message-ID in its sender's style."""
 
+import asyncio
 import logging
 import re
 from collections.abc import AsyncIterator
@@ -35,6 +36,7 @@ from app.seed.demo import (
     DemoSeedHook,
     channel_targets_missing,
     demo_plan,
+    ensure_demo_channels,
     job_events,
     live_runs,
     message_id,
@@ -432,3 +434,27 @@ async def test_a_refresh_after_an_older_seed_delivers_no_run_twice(
             later - earlier for earlier, later in zip(times, times[1:], strict=False)
         ]
         assert all(gap > timedelta(minutes=30) for gap in gaps), gaps
+
+
+async def test_two_callers_at_once_make_one_set_of_channels(
+    demo: WorkerContext,
+    db_engine: AsyncEngine,
+    clock: FakeClock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """N-1: both callers find no channel and resolve slowly at the same
+    time; DEMO_REFRESH_LOCK and the second check let only one create."""
+
+    async def slow(host: str) -> bool:
+        await asyncio.sleep(0.5)
+        return True
+
+    monkeypatch.setattr(demo_module, "resolves", slow)
+    first, second = await asyncio.gather(
+        ensure_demo_channels(demo, clock.now()),
+        ensure_demo_channels(demo, clock.now()),
+    )
+    assert (first, second) == ("", "")
+    async with demo.sessionmaker() as db:
+        assert len((await db.scalars(select(Channel))).all()) == 3
+        assert len((await db.scalars(select(ChannelRule))).all()) == 3
