@@ -13,9 +13,10 @@ web app and the worker each load it):
 
 - a plugin built for another level is refused with one log line and not
   called at all; Checkorca keeps running without it;
-- a plugin whose loading or register raises, or that sets a part another
+- a plugin whose loading or register raises or exits (SystemExit: sys.exit()
+  or argparse over Checkorca's own arguments), or that sets a part another
   plugin already set, is refused the same way, and nothing it registered is
-  used;
+  used; KeyboardInterrupt still stops the process;
 - the parts of the accepted plugins replace or extend the CE defaults
   (Extensions.community).
 
@@ -276,6 +277,10 @@ def load_extensions(
             continue
         try:
             plugin = entry.load()
+        except SystemExit:
+            # sys.exit() or argparse at import must not stop Checkorca.
+            infos.append(_refuse(info, "it exited during import (SystemExit)"))
+            continue
         except Exception as error:
             infos.append(
                 _refuse(info, f"it cannot be imported ({type(error).__name__})")
@@ -313,6 +318,9 @@ def load_extensions(
             extensions = _merge(extensions, registry, owners, reserved)
         except PluginConflict as error:
             infos.append(_refuse(info, str(error)))
+            continue
+        except SystemExit:
+            infos.append(_refuse(info, "its register() exited (SystemExit)"))
             continue
         except Exception as error:
             infos.append(

@@ -66,7 +66,7 @@ def register(registry):
 The web app and the worker each read the group once when they start. A plugin is **refused**, with one error log line and without stopping Checkorca, when:
 
 - it was built for another level (`plugin example (example-plugin 1.0) refused: it was built for extension API level 2; this is level 1; Checkorca-CE runs without it`); its `register` is never called;
-- it cannot be imported, has no `register`, or its `register` raises;
+- it cannot be imported, has no `register`, or its `register` raises; also when the import or `register` exits (`SystemExit`, such as `sys.exit()` or argparse reading Checkorca's own arguments), so no plugin can stop Checkorca at start-up;
 - it sets a part another plugin set, adds a channel kind that exists or a page id another plugin added;
 - its name is not 1 to 40 of `a-z`, `0-9`, `_` and `-`, or another plugin has the same name.
 

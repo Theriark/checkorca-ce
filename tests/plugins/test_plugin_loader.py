@@ -37,7 +37,7 @@ class Entry:
 
     name: str
     plugin: object = None
-    error: Exception | None = None
+    error: BaseException | None = None
     dist: Any = None
     value: str = "example_plugin:plugin"
     group: str = GROUP
@@ -297,6 +297,49 @@ def _pop() -> Connector:
     connector = Connector()
     connector.kind = "pop3"
     return connector
+
+
+def exit_now(registry: PluginRegistry) -> None:
+    registry.set_entitlements(Edition())
+    raise SystemExit(2)
+
+
+@pytest.mark.parametrize(
+    ("entry", "detail"),
+    [
+        (
+            Entry("argv", error=SystemExit(2)),
+            "it exited during import (SystemExit)",
+        ),
+        (
+            Entry("quits", Plugin(parts=[exit_now])),
+            "its register() exited (SystemExit)",
+        ),
+    ],
+    ids=["import", "register"],
+)
+def test_a_plugin_that_exits_is_refused_and_ce_runs_on(
+    entry: Entry, detail: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A plugin that parses sys.argv at import, or calls sys.exit() over a
+    missing setting, must not stop Checkorca at start-up."""
+    good = Entry(
+        "zgood", Plugin(parts=[lambda r: r.add_event_subscriber(Subscriber())])
+    )
+    with caplog.at_level(logging.ERROR, logger=LOG):
+        extensions = load_extensions([entry, good])
+    assert [(p.name, p.status, p.detail) for p in extensions.plugins] == [
+        (entry.name, "refused", detail),
+        ("zgood", "loaded", None),
+    ]
+    assert extensions.edition == "community"
+    assert [type(s) for s in extensions.event_subscribers] == [Subscriber]
+    assert f"refused: {detail}; Checkorca-CE runs without it" in caplog.text
+
+
+def test_keyboard_interrupt_still_stops_the_loader() -> None:
+    with pytest.raises(KeyboardInterrupt):
+        load_extensions([Entry("stop", error=KeyboardInterrupt())])
 
 
 def test_a_part_set_by_two_plugins_goes_to_the_first() -> None:
