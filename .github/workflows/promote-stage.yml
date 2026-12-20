@@ -13,6 +13,9 @@ name: Promote - Stage
 # fast-forwards stage to the new candidate tag with the operator token. So the run
 # refuses, before any write, when stage is not an ancestor of the commit.
 #
+# The plan job attaches the SPDX SBOM of that exact digest as the artefact
+# sbom-development-<first 12 hex of the digest>.spdx.json, in a dry run too.
+#
 # dry_run=true checks every precondition and runs the tests, then stops: no tag, no
 # image tag, no deployment. The plan job prints what a real run does.
 #
@@ -164,6 +167,53 @@ jobs:
             echo "run=${run}"
           } >> "${GITHUB_OUTPUT}"
           echo "Development runs ${IMAGE}@${digest} = ${commit} (CI run ${run})"
+
+      # SBOM of the exact digest Development runs (legal R-4), read only, so it is
+      # made in a dry run too: the same syft action and format as CI's sbom job, on
+      # the pushed image itself, never a rebuild.
+      - name: Name the SBOM of the Development digest
+        id: sbom
+        shell: bash
+        env:
+          DIGEST: ${{ steps.dev.outputs.digest }}
+        run: |
+          set -euo pipefail
+          short="${DIGEST#sha256:}"
+          echo "file=sbom-development-${short:0:12}.spdx.json" >> "${GITHUB_OUTPUT}"
+      - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.dev.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+          format: spdx-json
+          output-file: ${{ steps.sbom.outputs.file }}
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Check the SBOM of the Development digest
+        shell: bash
+        env:
+          FILE: ${{ steps.sbom.outputs.file }}
+          DIGEST: ${{ steps.dev.outputs.digest }}
+          COMMIT: ${{ steps.dev.outputs.commit }}
+        run: |
+          set -euo pipefail
+          jq -e '.spdxVersion and (.packages | length > 0)' "${FILE}" >/dev/null || {
+            echo "::error::${FILE} is not an SPDX document with packages"
+            exit 1
+          }
+          packages="$(jq '.packages | length' "${FILE}")"
+          {
+            echo "## checkorca-ce SBOM of the Development digest"
+            echo
+            echo "- Artefact: \`${FILE}\` (SPDX JSON from syft), ${packages} packages"
+            echo "- Image: \`${IMAGE}@${DIGEST}\` = commit \`${COMMIT}\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.sbom.outputs.file }}
+          path: ${{ steps.sbom.outputs.file }}
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Check that the gate can fast-forward stage to the commit
         id: stage
