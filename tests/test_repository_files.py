@@ -303,3 +303,36 @@ def test_development_deploys_only_after_a_green_gate_and_never_silently_skips() 
     step = guard["steps"][0]
     assert step["env"]["DEPLOY"] == "${{ needs.deploy-development.result }}"
     assert 'if [[ "${DEPLOY}" != "success" ]]; then' in step["run"]
+
+
+def test_promote_stage_attaches_the_sbom_of_the_development_digest() -> None:
+    jobs = yaml.safe_load(workflow("promote-stage.yml"))["jobs"]
+    plan = jobs["plan"]
+    # The plan job runs in a dry run too and never writes.
+    assert "if" not in plan
+    assert plan["permissions"] == {
+        "actions": "read",
+        "contents": "read",
+        "packages": "read",
+    }
+    steps = plan["steps"]
+    uses = [step.get("uses", "") for step in steps]
+    dev = next(i for i, s in enumerate(steps) if s.get("id") == "dev")
+    syft = next(i for i, u in enumerate(uses) if u.startswith("anchore/sbom-action@"))
+    upload = next(
+        i for i, u in enumerate(uses) if u.startswith("actions/upload-artifact@")
+    )
+    assert dev < syft < upload
+    # The same syft action as CI's sbom job, on the exact digest, never a rebuild.
+    ci_syft = re.search(r"uses: (anchore/sbom-action@\S+)", workflow("ci.yml"))
+    assert ci_syft is not None and uses[syft] == ci_syft.group(1)
+    assert "docker/build-push-action" not in workflow("promote-stage.yml")
+    options = steps[syft]["with"]
+    assert options["image"] == "${{ env.IMAGE }}@${{ steps.dev.outputs.digest }}"
+    assert options["format"] == "spdx-json"
+    name = next(s for s in steps if s.get("id") == "sbom")["run"]
+    assert "file=sbom-development-${short:0:12}.spdx.json" in name
+    assert steps[upload]["with"]["name"] == "${{ steps.sbom.outputs.file }}"
+    assert steps[upload]["with"]["if-no-files-found"] == "error"
+    check = steps[syft + 1]["run"]
+    assert "(.packages | length > 0)" in check
