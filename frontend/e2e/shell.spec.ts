@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { installFakeApi, installIngestApi, installNotificationsApi, installParserApi } from './fakeApi';
 import { installDashboardApi } from './fakeDashboard';
-import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectLogo, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
+import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectLogo, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole, dataTable } from './helpers';
 
 const SECTIONS = ['Morning check', 'Clients', 'Jobs', 'Unmatched', 'Inboxes', 'Parsers', 'Notifications', 'System', 'Settings'];
 // Sections with a built table page (C3, C4, C5); Morning check and System
@@ -58,7 +58,7 @@ for (const scheme of SCHEMES) {
       await setView(page, width, scheme);
       await page.goto('/jobs');
       await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
-      await expect(page.getByRole('table', { name: 'Jobs with their schedule and state' })).toBeVisible();
+      await expect(dataTable(page, 'Jobs with their schedule and state')).toBeVisible();
       if (width !== 390) {
         const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
         // A technician's Settings opens on Edition (C12-F).
@@ -93,7 +93,7 @@ test('shell: every section link opens its page or a designed placeholder, never 
       // A queue and a split view, not a table.
       await expect(page.getByRole('list', { name: 'Unmatched results' })).toBeVisible();
     } else if (BUILT.includes(section)) {
-      await expect(page.getByRole('table')).toBeVisible();
+      await expect(page.getByRole('table').or(page.locator('.co-cards')).first()).toBeVisible();
     } else {
       await expect(page.getByText(/Arrives in phase C\d+/)).toBeVisible();
     }
@@ -139,8 +139,10 @@ test('shell: Ctrl K opens the command search and goes to Clients', async ({ page
   await setView(page, 1440, 'light');
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'Morning check' })).toBeVisible();
+  // The header names what the palette does: go to a section, run an action.
+  await expect(page.getByRole('banner').getByRole('button', { name: /^Go to…/ })).toHaveText(/Go to…/);
   await page.keyboard.press('Control+k');
-  const input = page.getByRole('combobox', { name: 'Command search' });
+  const input = page.getByRole('combobox', { name: 'Go to a section or run an action' });
   await expect(input).toBeFocused();
   await input.fill('cli');
   await page.keyboard.press('Enter');

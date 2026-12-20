@@ -71,7 +71,7 @@ const ROWS: readonly JobRow[] = [
 const COLUMNS: readonly DataTableColumn<JobRow>[] = [
   { id: 'client', header: 'Client', cell: (row) => row.client, sortValue: (row) => row.client },
   { id: 'job', header: 'Job', cell: (row) => row.job, sortValue: (row) => row.job },
-  { id: 'state', header: 'State', cell: (row) => <SeverityBadge severity={row.state} />, sortValue: (row) => row.state },
+  { id: 'state', card: 'state', header: 'State', cell: (row) => <SeverityBadge severity={row.state} />, sortValue: (row) => row.state },
   { id: 'last', header: 'Last success', cell: (row) => row.lastSuccess, numeric: true },
   { id: 'runs', header: 'Runs (14 d)', cell: (row) => row.runs, sortValue: (row) => row.runs, align: 'end', numeric: true },
 ];

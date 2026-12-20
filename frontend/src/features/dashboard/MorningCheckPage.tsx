@@ -43,7 +43,9 @@ import '../features.css';
 import './dashboard.css';
 
 const ALL = 'all';
-const ATTENTION_LIMIT = 50;
+// The list shows the first ten in the API's priority order (unacknowledged
+// first, then silent, failed, warnings); "Show all" opens the rest in place.
+export const ATTENTION_TOP = 10;
 /** Under this width the ribbon is a list of chips (design direction). */
 const CHIPS_QUERY = '(max-width: 639px)';
 
@@ -157,6 +159,7 @@ export function MorningCheckPage() {
   const { toast } = useToast();
   const today = useToday();
   const [problemsOnly, setProblemsOnly] = useState(false);
+  const [showAllAttention, setShowAllAttention] = useState(false);
   const ribbon = useRibbon({ problems_only: problemsOnly });
   const trend = useTrend(TREND_DAYS);
   const [by, setBy] = useState<BreakdownBy>('vendor');
@@ -285,10 +288,18 @@ export function MorningCheckPage() {
                 <EmptyState compact visual="none" title={copy.attentionEmptyTitle} description={copy.attentionEmptyLead} />
               ) : data ? (
                 <>
-                  <AttentionList items={data.attention.slice(0, ATTENTION_LIMIT)} actions={actions} />
-                  {data.attention.length > ATTENTION_LIMIT && (
+                  <AttentionList id="attention-list" items={showAllAttention ? data.attention : data.attention.slice(0, ATTENTION_TOP)} actions={actions} />
+                  {data.attention.length > ATTENTION_TOP && (
                     <p className="co-dash__more">
-                      <Link to="/jobs">{fill(copy.moreAttention, { count: data.attention.length - ATTENTION_LIMIT })}</Link>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        aria-controls="attention-list"
+                        aria-expanded={showAllAttention}
+                        onClick={() => setShowAllAttention((current) => !current)}
+                      >
+                        {showAllAttention ? fill(copy.showTopAttention, { count: ATTENTION_TOP }) : fill(copy.showAllAttention, { count: data.attention.length })}
+                      </Button>
                     </p>
                   )}
                 </>

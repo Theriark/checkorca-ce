@@ -111,6 +111,8 @@ describe('/notifications channels tab', () => {
     expect(screen.queryByRole('button', { name: strings.channels.new })).toBeNull();
     expect(screen.queryByRole('button', { name: strings.channels.test })).toBeNull();
     expect(screen.getByText(strings.notifications.readOnly)).toBeTruthy();
+    // The count and the note are two sentences: "3 channels. Admins create…"
+    expect(screen.getByTestId('channels-tab').querySelector('.co-notif__lead')?.textContent).toBe(`3 channels. ${strings.notifications.readOnly}`);
     expect(within(table).getAllByText(strings.common.yes).length).toBe(3);
   });
 

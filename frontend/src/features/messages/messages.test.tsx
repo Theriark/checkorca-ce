@@ -6,7 +6,7 @@ import { MAX_MESSAGE_BYTES } from '../../api/messages';
 import { strings } from '../../strings';
 import { IMAP_INBOX, WEBHOOK_INBOX, makeClient, makeInbox, makeMessage, makeMessageDetail, makeStatus } from '../../test/fixtures';
 import { ADMIN, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
-import { duplicateIds, formatSize } from './queries';
+import { PENDING_POLL_MS, duplicateIds, formatSize, pendingPollInterval } from './queries';
 import { isTooLarge, tooLargeSentence } from './upload';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
@@ -134,6 +134,53 @@ describe('/messages/:id', () => {
     expect(within(results).getByText(strings.messages.resultStatuses.success)).toBeTruthy();
     expect(within(results).getByText('run-77')).toBeTruthy();
     expect(screen.getByText(strings.messages.detail.truncated)).toBeTruthy();
+  });
+
+  it('asks again while the message is pending, then shows the parse state, the client and the results, and stops asking', async () => {
+    const client = makeClient();
+    const pending = makeMessageDetail({ parse_state: 'pending' });
+    const parsed = makeMessageDetail({
+      parse_state: 'parsed',
+      client_id: client.id,
+      results: [
+        { id: 'r2', job_id: 'j1000000-0000-4000-8000-000000000001', client_hint: null, job_name: 'Nightly server backup', status: 'success', started_at: null, finished_at: '2026-11-19T23:04:00Z', received_at: '2026-11-19T23:05:00Z', raw_message_id: pending.id, run_id: null, details: {} },
+      ],
+    });
+    let asked = 0;
+    const { calls } = stubFetch({
+      ...ME,
+      ...STATUS,
+      ...INBOXES,
+      ...CLIENTS,
+      [`GET /api/v1/messages/${pending.id}`]: () => {
+        asked += 1;
+        return { status: 200, body: asked === 1 ? pending : parsed };
+      },
+    });
+    renderApp(`/messages/${pending.id}`);
+    expect((await screen.findAllByText(strings.messages.states.pending)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('table', { name: strings.messages.detail.results })).toBeNull();
+    // The page asks again by itself: no reload.
+    const results = await screen.findByRole('table', { name: strings.messages.detail.results }, { timeout: PENDING_POLL_MS * 2 + 1000 });
+    expect(within(results).getByText('Nightly server backup')).toBeTruthy();
+    expect(screen.getAllByText(strings.messages.states.parsed).length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: client.name })).toBeTruthy();
+    // Empty result fields are a dash, never the word None.
+    expect(within(results).getAllByText(strings.common.emptyValue).length).toBe(2);
+    expect(within(results).queryByText('None', { ignore: '.sr-only' })).toBeNull();
+    // Parsed: no more requests for it.
+    const count = () => calls.filter((call) => call.url.endsWith(`/api/v1/messages/${pending.id}`)).length;
+    const settled = count();
+    await new Promise((resolve) => setTimeout(resolve, PENDING_POLL_MS + 500));
+    expect(count()).toBe(settled);
+  }, 20_000);
+
+  it('polls only a pending message', () => {
+    expect(pendingPollInterval({ parse_state: 'pending' })).toBe(PENDING_POLL_MS);
+    for (const state of ['parsed', 'unmatched', 'error']) {
+      expect(pendingPollInterval({ parse_state: state })).toBe(false);
+    }
+    expect(pendingPollInterval(undefined)).toBe(false);
   });
 
   it('shows the not-found state for an unknown id, inside the shell', async () => {

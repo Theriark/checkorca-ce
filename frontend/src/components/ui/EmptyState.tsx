@@ -13,6 +13,9 @@ export interface EmptyStateProps {
   /** 'ribbon' shows the signature visual, 'mark' the orca mark, 'none' nothing. */
   readonly visual?: 'ribbon' | 'mark' | 'none';
   readonly compact?: boolean;
+  /** The title's heading level: 3 inside a card under an h2 (the default),
+   *  2 when the state sits right under the page title. */
+  readonly headingLevel?: 2 | 3;
   readonly className?: string;
 }
 
@@ -23,8 +26,10 @@ export function EmptyState({
   steps,
   visual = 'ribbon',
   compact = false,
+  headingLevel = 3,
   className,
 }: EmptyStateProps) {
+  const Heading = headingLevel === 2 ? 'h2' : 'h3';
   const classes = ['co-empty'];
   if (compact) {
     classes.push('co-empty--compact');
@@ -42,7 +47,7 @@ export function EmptyState({
       {visual === 'mark' && (
         <img className="co-empty__mark" src="/brand/logo-mark-256x256.png" width={64} height={64} alt="" />
       )}
-      <h3 className="co-empty__title">{title}</h3>
+      <Heading className="co-empty__title">{title}</Heading>
       {description && <p className="co-empty__description">{description}</p>}
       {steps && steps.length > 0 && (
         <ol className="co-empty__steps">

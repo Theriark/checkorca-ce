@@ -18,6 +18,7 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton';
+import { EmptyValue } from '../../components/ui/EmptyValue';
 import { fill, formatDateTime } from '../../lib/format';
 import { strings } from '../../strings';
 import { ResultStatusBadge } from '../messages/MessageBadges';
@@ -51,7 +52,7 @@ function Queue({ items, selectedId, onSelect }: { readonly items: readonly Unmat
 }
 
 function Value({ value }: { readonly value: string | null | undefined }) {
-  return value ? <>{value}</> : <span className="co-summary__muted">{strings.common.none}</span>;
+  return value ? <>{value}</> : <EmptyValue className="co-summary__muted" />;
 }
 
 function Fields({ result, stored }: { readonly result: UnmatchedOut; readonly stored: ResultOut | null }) {

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { IMAP_INBOX, PLAIN_IMAP_INBOX, SMTP_INBOX, WEBHOOK_INBOX, installFakeApi, installIngestApi } from './fakeApi';
-import { ADMIN, PW_AGAIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
+import { ADMIN, PW_AGAIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole, ROWS, dataTable } from './helpers';
 
 for (const scheme of SCHEMES) {
   for (const width of WIDTHS) {
@@ -13,16 +13,16 @@ for (const scheme of SCHEMES) {
       await setView(page, width, scheme);
       await page.goto('/inboxes');
       await expect(page.getByRole('heading', { level: 1, name: 'Inboxes' })).toBeVisible();
-      const table = page.getByRole('table', { name: 'Inboxes with their kind, sender rules and last message' });
-      await expect(table.locator('tbody tr')).toHaveCount(3);
+      const table = dataTable(page, 'Inboxes with their kind, sender rules and last message');
+      await expect(table.locator(ROWS)).toHaveCount(3);
       await expect(page.getByText('3 inboxes')).toBeVisible();
       // The kind is icon plus word; the SMTP address sits under the label.
-      const smtp = table.locator('tbody tr').filter({ hasText: 'Veeam reports' });
+      const smtp = table.locator(ROWS).filter({ hasText: 'Veeam reports' });
       await expect(smtp.locator('.co-kind svg')).toHaveCount(1);
       await expect(smtp).toContainText('SMTP');
       await expect(smtp).toContainText('@checkorca.example.com');
-      await expect(table.locator('tbody tr').filter({ hasText: 'Alerts mailbox' })).toContainText('DKIM required');
-      await expect(table.locator('tbody tr').filter({ hasText: 'Script results' })).toContainText('Webhook');
+      await expect(table.locator(ROWS).filter({ hasText: 'Alerts mailbox' })).toContainText('DKIM required');
+      await expect(table.locator(ROWS).filter({ hasText: 'Script results' })).toContainText('Webhook');
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       await page.screenshot({ path: shot('inboxes', width, scheme), fullPage: width > 390 });
@@ -54,7 +54,7 @@ for (const scheme of SCHEMES) {
       const created = store.calls.find((call) => call.method === 'POST' && call.url === '/api/v1/inboxes');
       expect(created?.body).toContain('"kind":"webhook"');
       expect(created?.body).toContain('"sender_allowlist":["@cove.example.com"]');
-      const row = table.locator('tbody tr').filter({ hasText: 'Cove results' });
+      const row = table.locator(ROWS).filter({ hasText: 'Cove results' });
       await expect(row).toBeVisible();
       // The edit drawer never shows the token again.
       await row.click();
@@ -111,7 +111,7 @@ test(`inboxes: an IMAP host change needs the password again, locally and from th
   const store = await installIngestApi(page);
   await setView(page, width, scheme);
   await page.goto('/inboxes');
-  await page.getByRole('table').locator('tbody tr').filter({ hasText: 'Alerts mailbox' }).click();
+  await dataTable(page, 'Inboxes with their kind, sender rules and last message').locator(ROWS).filter({ hasText: 'Alerts mailbox' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit inbox' });
   await expect(edit.getByLabel('Label')).toBeFocused();
   // The password is a masked hint, never the value; the field starts empty.
@@ -139,7 +139,7 @@ test(`inboxes: an IMAP host change needs the password again, locally and from th
   await expect(edit).toBeHidden();
   const patch = store.calls.filter((call) => call.method === 'PATCH').pop();
   expect(JSON.parse(patch?.body ?? '{}')).toEqual({ imap: { host: 'imap2.example.com', password: PW_AGAIN } });
-  await expect(page.getByRole('table').locator('tbody tr').filter({ hasText: 'Alerts mailbox' })).toContainText('imap2.example.com');
+  await expect(dataTable(page, 'Inboxes with their kind, sender rules and last message').locator(ROWS).filter({ hasText: 'Alerts mailbox' })).toContainText('imap2.example.com');
 
   // An SMTP inbox: the ready dialog shows the address and URL with copy buttons, no token.
   await page.getByRole('button', { name: 'New inbox' }).first().click();
@@ -165,7 +165,7 @@ test('inboxes: rotate a webhook token (shown once) and delete an inbox from the 
   const store = await installIngestApi(page);
   await setView(page, 1440, 'dark');
   await page.goto('/inboxes');
-  const row = page.getByRole('table').locator('tbody tr').filter({ hasText: 'Script results' });
+  const row = dataTable(page, 'Inboxes with their kind, sender rules and last message').locator(ROWS).filter({ hasText: 'Script results' });
   await row.getByRole('button', { name: 'Actions for Script results' }).click();
   await page.getByRole('menuitem', { name: 'Rotate token' }).click();
   const confirm = page.getByRole('dialog', { name: 'Rotate the token of Script results' });
@@ -180,7 +180,7 @@ test('inboxes: rotate a webhook token (shown once) and delete an inbox from the 
   expect(store.calls.some((call) => call.method === 'POST' && call.url.endsWith(`/inboxes/${WEBHOOK_INBOX.id}/token`))).toBe(true);
 
   // Copy the SMTP address from the menu.
-  await page.getByRole('table').locator('tbody tr').filter({ hasText: 'Veeam reports' }).getByRole('button', { name: 'Actions for Veeam reports' }).click();
+  await dataTable(page, 'Inboxes with their kind, sender rules and last message').locator(ROWS).filter({ hasText: 'Veeam reports' }).getByRole('button', { name: 'Actions for Veeam reports' }).click();
   await expect(page.getByRole('menuitem', { name: 'Copy address' })).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -202,7 +202,7 @@ test('inboxes: the kind filter asks the server', async ({ page }) => {
   const store = await installIngestApi(page);
   await setView(page, 768, 'light');
   await page.goto('/inboxes');
-  const rows = page.getByRole('table').locator('tbody tr');
+  const rows = dataTable(page, 'Inboxes with their kind, sender rules and last message').locator(ROWS);
   await expect(rows).toHaveCount(3);
   await page.getByRole('combobox', { name: 'Kind' }).click();
   await page.getByRole('option', { name: 'IMAP' }).click();
@@ -243,7 +243,7 @@ for (const scheme of SCHEMES) {
       await installIngestApi(page, { inboxes: [SMTP_INBOX, WEBHOOK_INBOX, IMAP_INBOX, PLAIN_IMAP_INBOX] });
       await setView(page, width, scheme);
       await page.goto('/inboxes');
-      await page.getByRole('table').locator('tbody tr').filter({ hasText: 'Office mailbox' }).click();
+      await dataTable(page, 'Inboxes with their kind, sender rules and last message').locator(ROWS).filter({ hasText: 'Office mailbox' }).click();
       const edit = page.getByRole('dialog', { name: 'Edit inbox' });
       const tls = edit.getByRole('switch', { name: 'Use TLS' });
       await expect(tls).not.toBeChecked();
@@ -262,7 +262,7 @@ for (const scheme of SCHEMES) {
       await page.keyboard.press('Escape');
       await expect(edit).toBeHidden();
       // An inbox stored with TLS on says nothing about it.
-      await page.getByRole('table').locator('tbody tr').filter({ hasText: 'Alerts mailbox' }).click();
+      await dataTable(page, 'Inboxes with their kind, sender rules and last message').locator(ROWS).filter({ hasText: 'Alerts mailbox' }).click();
       await expect(page.getByRole('dialog', { name: 'Edit inbox' }).getByRole('switch', { name: 'Use TLS' })).toBeChecked();
       await expect(page.getByTestId('cleartext-warning')).toHaveCount(0);
       expect(errors()).toEqual([]);

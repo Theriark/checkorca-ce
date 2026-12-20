@@ -111,6 +111,25 @@ export interface DashboardOptions {
   readonly fake?: FakeStore;
   /** The script-carrying names, links and digest (never for a plain screenshot). */
   readonly hostile?: boolean;
+  /** Further silent jobs on the needs-attention list (a long night). */
+  readonly extraAttention?: number;
+}
+
+// Neutral office names for a long needs-attention list.
+const EXTRA_CLIENTS = ['Alder Street Pharmacy', 'Brookfield Architects', 'Calder Veterinary Group', 'Dunmore Accountancy', 'Elmwood Dental Care', 'Fernhill Logistics', 'Glenrock Surveyors', 'Hartley Physiotherapy', 'Ivybridge Opticians', 'Juniper Lane Nursery', 'Kestrel Print Works', 'Linden Family Law', 'Marlow Garden Centre', 'Northgate Insurance', 'Oakridge Engineering', 'Pinecrest Clinic', 'Quayside Studios', 'Rowan Estates', 'Saltmarsh Brewing', 'Thornbury Travel'];
+
+function extraAttention(start: Date, count: number): AttentionItem[] {
+  return Array.from({ length: count }, (_, index) => ({
+    client_id: `c9000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    client_name: EXTRA_CLIENTS[index % EXTRA_CLIENTS.length] ?? 'Office',
+    job_id: `j9000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    job_name: index % 2 === 0 ? 'File server to NAS' : 'Mailbox export',
+    state: 'missed' as const,
+    expected_by: at(start, 9 + (index % 3) * 0.5),
+    last_success_at: at(start, -24 - index),
+    raw_message_id: null,
+    acknowledged_at: null,
+  }));
 }
 
 function nightOf(start: Date) {
@@ -292,7 +311,10 @@ export async function installDashboardApi(page: Page, options: DashboardOptions 
   const empty = options.empty ?? false;
   const names = options.hostile ? HOSTILE : CLEAN;
   const store: DashboardStore = {
-    today: empty ? emptyToday() : buildToday(start, names),
+    today: empty ? emptyToday() : (() => {
+      const today = buildToday(start, names);
+      return options.extraAttention ? { ...today, attention: [...today.attention, ...extraAttention(start, options.extraAttention)] } : today;
+    })(),
     ribbon: empty ? { ...buildRibbon(start, false, names), clients: [] } : buildRibbon(start, false, names),
     trend: buildTrend(30, empty),
     activity: empty ? [] : buildActivity(start, names),

@@ -95,6 +95,7 @@ export function HistoryTab({ status, onStatusChange, onCount }: HistoryTabProps)
   const columns: DataTableColumn<NotificationOut>[] = [
     {
       id: 'status',
+      card: 'state',
       header: copy.columns.status,
       sortValue: (notification) => notification.status,
       cell: (notification) => (
@@ -105,6 +106,7 @@ export function HistoryTab({ status, onStatusChange, onCount }: HistoryTabProps)
     },
     {
       id: 'about',
+      card: 'primary',
       header: copy.columns.about,
       sortValue: (notification) => notification.job_name ?? notification.digest_day ?? '',
       cell: (notification) => (

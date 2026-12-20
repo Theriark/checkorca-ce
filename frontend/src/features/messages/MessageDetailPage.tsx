@@ -14,6 +14,7 @@ import type { MessageDetail } from '../../api/messages';
 import { Alert } from '../../components/ui/Alert';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton';
+import { EmptyValue } from '../../components/ui/EmptyValue';
 import { formatDateTime } from '../../lib/format';
 import { strings } from '../../strings';
 import { useClientOptions } from '../clients/queries';
@@ -176,9 +177,9 @@ function Results({ message }: { readonly message: MessageDetail }) {
                     <ResultStatusBadge status={result.status} size="sm" />
                   </td>
                   <td>{result.job_name ?? (result.job_id ? <span className="mono">{result.job_id.slice(0, 8)}</span> : <span className="co-cell-muted">{detail.unbound}</span>)}</td>
-                  <td>{result.client_hint ?? <span className="co-cell-muted">{strings.common.none}</span>}</td>
-                  <td className="mono">{result.run_id ?? <span className="co-cell-muted">{strings.common.none}</span>}</td>
-                  <td className="tabular">{result.finished_at ? formatDateTime(result.finished_at) : <span className="co-cell-muted">{strings.common.none}</span>}</td>
+                  <td>{result.client_hint ?? <EmptyValue />}</td>
+                  <td className="mono">{result.run_id ?? <EmptyValue />}</td>
+                  <td className="tabular">{result.finished_at ? formatDateTime(result.finished_at) : <EmptyValue />}</td>
                 </tr>
               ))}
             </tbody>

@@ -26,7 +26,7 @@ test('the technician gets Admins only on the General settings, with the way to E
   await setView(page, 1440, 'light');
   await page.goto('/settings');
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 3, name: 'Admins only' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Admins only' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link')).toHaveText(['Edition', 'Licences']);
   await expect(page.getByRole('heading', { name: 'Daily digest' })).toHaveCount(0);
 });

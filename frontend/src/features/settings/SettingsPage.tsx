@@ -120,7 +120,17 @@ function GeneralSettings() {
               <div className="co-form__row co-form__row--digest">
                 <Input
                   label={copy.digestTime}
-                  type="time"
+                  // A text field, not type="time": the native control follows
+                  // the browser locale (07:30 AM in en-US), the help text and
+                  // the server speak a 24-hour HH:MM.
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={5}
+                  placeholder="07:30"
+                  mono
+                  pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
                   value={state.time}
                   required
                   disabled={busy}

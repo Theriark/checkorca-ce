@@ -103,7 +103,7 @@ export function MessagesPage() {
       numeric: true,
       cell: (message) => formatDateTime(message.received_at),
     },
-    { id: 'state', header: strings.messages.columns.state, sortValue: (message) => message.parse_state, cell: (message) => <ParseStateBadge state={message.parse_state} size="sm" /> },
+    { id: 'state', card: 'state', header: strings.messages.columns.state, sortValue: (message) => message.parse_state, cell: (message) => <ParseStateBadge state={message.parse_state} size="sm" /> },
     {
       id: 'client',
       header: strings.messages.columns.client,

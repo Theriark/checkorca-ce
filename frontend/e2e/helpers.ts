@@ -1,7 +1,7 @@
 /* Shared pieces of the Playwright run: widths, schemes, API stubs (the
    preview server has no backend), the axe check and the screenshot path. */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 import type { components } from '../src/api/schema';
 
@@ -131,6 +131,13 @@ export async function expectAccessible(page: Page, { frames = true }: { frames?:
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
 }
 
+/** Axe's heading-order rule (a best practice, outside the WCAG tags above):
+ *  no heading skips a level after the one before it. */
+export async function expectHeadingOrder(page: Page) {
+  const results = await new AxeBuilder({ page }).withRules(['heading-order']).analyze();
+  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+}
+
 /** The hostile fixtures (script tags, img onerror, javascript: links) are
  *  on screen as text only: no inline script, no element with an onerror
  *  attribute, no javascript: link in the page, and none of them ran (each
@@ -207,6 +214,41 @@ export async function expectLogo(page: Page, name: string, minWidth: number) {
     .toBe(true);
   const box = await logo.boundingBox();
   expect(box?.width ?? 0).toBeGreaterThanOrEqual(minWidth);
+}
+
+/** A DataTable by its caption: the table, or its card list where the
+ *  table would not fit (a phone, or an icon-rail tablet). */
+export function dataTable(scope: Page | Locator, name: string): Locator {
+  return scope.getByRole('table', { name, exact: true }).or(scope.getByRole('list', { name, exact: true }));
+}
+
+/** The body rows of a DataTable: table rows or cards. */
+export const ROWS = ':scope > tbody > tr, :scope > li';
+
+export function dataRows(table: Locator): Locator {
+  return table.locator(ROWS);
+}
+
+/** Every column of every table is in view (no table wider than its frame,
+ *  so no column is cut), and on a phone every card shows its state beside
+ *  the name inside the viewport. */
+export async function expectNoCutColumns(page: Page) {
+  const report = await page.evaluate(() => {
+    const found: string[] = [];
+    for (const scroll of Array.from(document.querySelectorAll<HTMLElement>('.co-table__scroll'))) {
+      if (scroll.scrollWidth > scroll.clientWidth + 1) {
+        found.push(`table wider than its frame: ${scroll.scrollWidth} > ${scroll.clientWidth} (${scroll.querySelector('caption')?.textContent ?? ''})`);
+      }
+    }
+    for (const state of Array.from(document.querySelectorAll<HTMLElement>('.co-card-row__state'))) {
+      const rect = state.getBoundingClientRect();
+      if (rect.width === 0 || rect.right > window.innerWidth + 0.5 || rect.left < -0.5) {
+        found.push(`card state out of view: left=${Math.round(rect.left)} right=${Math.round(rect.right)}`);
+      }
+    }
+    return found;
+  });
+  expect(report, report.join('\n')).toEqual([]);
 }
 
 export function shot(name: string, width: number, scheme: Scheme): string {

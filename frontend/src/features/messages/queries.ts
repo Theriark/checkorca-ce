@@ -28,10 +28,21 @@ export function useMessageList(filters: MessageFilters) {
   });
 }
 
+/** How often an open message is asked again while the worker has not
+ *  parsed it yet; once it is parsed, unmatched or in error it stops. */
+export const PENDING_POLL_MS = 3_000;
+
+export function pendingPollInterval(message: { readonly parse_state: string } | undefined): number | false {
+  return message?.parse_state === 'pending' ? PENDING_POLL_MS : false;
+}
+
 export function useMessage(messageId: string) {
   return useQuery({
     queryKey: messageKey(messageId),
     queryFn: ({ signal }) => messagesApi.get(messageId, signal),
+    // The parse state, the linked client and the results arrive together
+    // with the message, so polling it updates the whole page.
+    refetchInterval: (query) => pendingPollInterval(query.state.data),
     retry: (count, error) => !(error instanceof Error && 'status' in error && error.status === 404) && count < 1,
   });
 }

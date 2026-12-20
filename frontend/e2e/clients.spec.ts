@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { HARBOURSIDE, installFakeApi } from './fakeApi';
-import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
+import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, dataRows, dataTable, expectAccessible, expectNoCutColumns, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole, ROWS } from './helpers';
 
 for (const scheme of SCHEMES) {
   for (const width of WIDTHS) {
@@ -12,11 +12,15 @@ for (const scheme of SCHEMES) {
       await setView(page, width, scheme);
       await page.goto('/clients');
       await expect(page.getByRole('heading', { level: 1, name: 'Clients' })).toBeVisible();
-      const table = page.getByRole('table', { name: 'Clients with their job counts and worst state' });
+      const table = dataTable(page, 'Clients with their job counts and worst state');
       await expect(table).toBeVisible();
       // Two live clients; the archived one is behind the toggle.
-      await expect(table.locator('tbody tr')).toHaveCount(2);
+      await expect(dataRows(table)).toHaveCount(2);
       await expect(page.getByText('2 clients')).toBeVisible();
+      // Every column in view; on a phone or a tablet each card shows its
+      // worst state beside the name.
+      await expect(dataRows(table).first().locator('[data-severity]')).toBeInViewport();
+      await expectNoCutColumns(page);
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       // Full page above the phone width; at 390 a full-page shot would paint
@@ -26,7 +30,8 @@ for (const scheme of SCHEMES) {
       await page.getByRole('link', { name: HARBOURSIDE.name }).click();
       await expect(page.getByRole('heading', { level: 1, name: HARBOURSIDE.name })).toBeVisible();
       await expect(page.getByRole('tab', { name: /Jobs/ })).toHaveAttribute('aria-selected', 'true');
-      await expect(page.getByRole('table', { name: 'Jobs with their schedule and state' }).locator('tbody tr')).toHaveCount(2);
+      await expect(dataRows(dataTable(page, 'Jobs with their schedule and state'))).toHaveCount(2);
+      await expectNoCutColumns(page);
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
       await page.screenshot({ path: shot('client-detail', width, scheme), fullPage: width > 390 });
@@ -68,7 +73,7 @@ test('clients: search, status filter and the archived toggle', async ({ page }) 
   await installFakeApi(page);
   await setView(page, 1440, 'dark');
   await page.goto('/clients');
-  const rows = page.getByRole('table').locator('tbody tr');
+  const rows = dataTable(page, 'Clients with their job counts and worst state').locator(ROWS);
   await expect(rows).toHaveCount(2);
   await page.getByRole('searchbox', { name: 'Search clients' }).fill('hd clinic');
   await expect(rows).toHaveCount(1);
@@ -179,7 +184,8 @@ test('clients at 320 px: the table toolbar stacks and nothing crosses the viewpo
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/clients');
-  await expect(page.getByRole('table')).toBeVisible();
+  await expect(dataTable(page, 'Clients with their job counts and worst state')).toBeVisible();
+  await expectNoCutColumns(page);
   await expectNoHorizontalOverflow(page);
   // The stacked groups are as tall as their controls: no blank block between
   // the filters and the table (the row layout's flex-basis must not become a height).

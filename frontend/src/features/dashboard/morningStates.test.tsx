@@ -2,7 +2,7 @@
    loading skeleton and first-load error with retry, a failed refresh that
    keeps the last numbers, the digest dialog states, the export failures and
    hostile text in the breakdown, the activity and the digest subject. */
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -211,8 +211,13 @@ describe('/ (morning check) digest preview states', () => {
     return screen.findByRole('dialog', { name: strings.digest.title });
   }
 
-  function dateField(dialog: HTMLElement): HTMLInputElement {
-    return within(dialog).getByLabelText(strings.digest.date) as HTMLInputElement;
+  function dateField(dialog: HTMLElement): HTMLElement {
+    return within(dialog).getByRole('combobox', { name: strings.digest.date });
+  }
+
+  async function pickDay(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, label: string) {
+    await user.click(dateField(dialog));
+    await user.click(await screen.findByRole('option', { name: label }));
   }
 
   it('asks without a date first, shows the date the server answered, then asks the day picked', async () => {
@@ -228,31 +233,31 @@ describe('/ (morning check) digest preview states', () => {
     const asked = () => calls.filter((call) => call.url.includes('/digest/preview'));
     expect(asked().length).toBeGreaterThan(0);
     expect(asked().every((call) => !urlOf(call).searchParams.has('date'))).toBe(true);
-    // The field shows the day of the answer, not the browser's today.
-    expect(dateField(dialog).value).toBe(DIGEST.date);
-    fireEvent.change(dateField(dialog), { target: { value: other.date } });
+    // The field shows the day of the answer, not the browser's today, with
+    // the weekday and the month as a word: never 11/20/2026.
+    expect(dateField(dialog).textContent).toContain('Fri 20 Nov 2026');
+    await pickDay(user, dialog, 'Wed 18 Nov 2026');
     expect(await within(dialog).findByText(other.subject)).toBeTruthy();
     expect(asked().some((call) => urlOf(call).searchParams.get('date') === other.date)).toBe(true);
-    expect(dateField(dialog).value).toBe(other.date);
+    expect(dateField(dialog).textContent).toContain('Wed 18 Nov 2026');
   });
 
-  it('says the day is invalid instead of asking the server, and asks again once a valid day is back', async () => {
+  it('offers the server today and the 30 days before it, newest first, and keeps that range after a pick', async () => {
     const user = userEvent.setup();
-    const { calls } = stubFetch(routes());
+    stubFetch(routes());
     renderApp('/');
     const dialog = await openDigest(user);
     expect(await within(dialog).findByTestId('digest-frame')).toBeTruthy();
-    const askedBefore = calls.filter((call) => call.url.includes('/digest/preview')).length;
-    fireEvent.change(dateField(dialog), { target: { value: '' } });
-    const message = await within(dialog).findByText(strings.digest.invalidDate);
-    expect(message.closest('.co-alert--warning')).toBeTruthy();
-    expect(within(dialog).queryByTestId('digest-frame')).toBeNull();
-    expect(within(dialog).queryByText(DIGEST.subject)).toBeNull();
-    expect(calls.filter((call) => call.url.includes('/digest/preview')).length).toBe(askedBefore);
-    fireEvent.change(dateField(dialog), { target: { value: '2026-11-19' } });
-    expect(await within(dialog).findByTestId('digest-frame')).toBeTruthy();
-    expect(within(dialog).queryByText(strings.digest.invalidDate)).toBeNull();
-    expect(calls.some((call) => call.url.includes('/digest/preview') && urlOf(call).searchParams.get('date') === '2026-11-19')).toBe(true);
+    await user.click(dateField(dialog));
+    const options = await screen.findAllByRole('option');
+    expect(options).toHaveLength(31);
+    expect(options[0]?.textContent).toBe('Fri 20 Nov 2026');
+    expect(options[30]?.textContent).toBe('Wed 21 Oct 2026');
+    await user.click(options[2] as HTMLElement);
+    await user.click(dateField(dialog));
+    const again = await screen.findAllByRole('option');
+    expect(again[0]?.textContent).toBe('Fri 20 Nov 2026');
+    expect(again).toHaveLength(31);
   });
 
   it('shows a loading skeleton while the digest is built', async () => {
@@ -266,13 +271,14 @@ describe('/ (morning check) digest preview states', () => {
       expect(status.getAttribute('aria-busy')).toBe('true');
       expect(within(status).getByText(strings.digest.loading)).toBeTruthy();
       expect(within(dialog).queryByTestId('digest-frame')).toBeNull();
-      expect(dateField(dialog).value).toBe('');
+      // No answer yet: the field waits for the server's today.
+      expect(dateField(dialog).hasAttribute('disabled') || dateField(dialog).getAttribute('data-disabled') !== null).toBe(true);
     } finally {
       release();
     }
     expect(await within(dialog).findByTestId('digest-frame')).toBeTruthy();
     expect(dialog.querySelector('[aria-busy="true"]')).toBeNull();
-    expect(dateField(dialog).value).toBe(DIGEST.date);
+    expect(dateField(dialog).textContent).toContain('Fri 20 Nov 2026');
   });
 
   it('shows the error state with a retry when the digest cannot be built', async () => {

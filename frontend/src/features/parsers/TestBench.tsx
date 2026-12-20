@@ -18,6 +18,7 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { FileField } from '../../components/ui/FileField';
 import { Textarea } from '../../components/ui/Textarea';
+import { EmptyValue } from '../../components/ui/EmptyValue';
 import { fill, formatDateTime } from '../../lib/format';
 import { strings } from '../../strings';
 import { ResultStatusBadge } from '../messages/MessageBadges';
@@ -55,23 +56,23 @@ function ResultCard({ result, index }: { readonly result: BenchResult; readonly 
       <dl className="co-kv co-kv--bench">
         <div className="co-kv__item">
           <dt className="co-kv__label">{field.job_name}</dt>
-          <dd className="co-kv__value">{result.job_name ?? <span className="co-summary__muted">{strings.common.none}</span>}</dd>
+          <dd className="co-kv__value">{result.job_name ?? <EmptyValue className="co-summary__muted" />}</dd>
         </div>
         <div className="co-kv__item">
           <dt className="co-kv__label">{field.client_hint}</dt>
-          <dd className="co-kv__value">{result.client_hint ?? <span className="co-summary__muted">{strings.common.none}</span>}</dd>
+          <dd className="co-kv__value">{result.client_hint ?? <EmptyValue className="co-summary__muted" />}</dd>
         </div>
         <div className="co-kv__item">
           <dt className="co-kv__label">{field.started_at}</dt>
-          <dd className="co-kv__value tabular">{result.started_at ? formatDateTime(result.started_at) : <span className="co-summary__muted">{strings.common.none}</span>}</dd>
+          <dd className="co-kv__value tabular">{result.started_at ? formatDateTime(result.started_at) : <EmptyValue className="co-summary__muted" />}</dd>
         </div>
         <div className="co-kv__item">
           <dt className="co-kv__label">{field.finished_at}</dt>
-          <dd className="co-kv__value tabular">{result.finished_at ? formatDateTime(result.finished_at) : <span className="co-summary__muted">{strings.common.none}</span>}</dd>
+          <dd className="co-kv__value tabular">{result.finished_at ? formatDateTime(result.finished_at) : <EmptyValue className="co-summary__muted" />}</dd>
         </div>
         <div className="co-kv__item">
           <dt className="co-kv__label">{field.run_id}</dt>
-          <dd className="co-kv__value mono">{result.run_id ?? <span className="co-summary__muted">{strings.common.none}</span>}</dd>
+          <dd className="co-kv__value mono">{result.run_id ?? <EmptyValue className="co-summary__muted" />}</dd>
         </div>
         <div className="co-kv__item co-kv__item--wide">
           <dt className="co-kv__label">{field.details}</dt>

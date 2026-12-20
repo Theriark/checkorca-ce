@@ -151,7 +151,7 @@ describe('shell', () => {
     const { calls } = stubFetch({ 'GET /api/v1/auth/me': { status: 200, body: TECHNICIAN } });
     renderApp('/settings');
     expect(await screen.findByRole('heading', { level: 1, name: strings.settings.title })).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 3, name: strings.adminOnly.title })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: strings.adminOnly.title })).toBeTruthy();
     expect(screen.getByText(strings.adminOnly.generalLead)).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: strings.settingsNav.label });
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([strings.settingsNav.edition, strings.settingsNav.licences]);
@@ -198,6 +198,10 @@ describe('shell', () => {
     stubFetch({ 'GET /api/v1/auth/me': { status: 200, body: ADMIN } });
     const { history } = renderApp('/');
     await screen.findByRole('navigation', { name: strings.nav.primary });
+    // The header button says what the palette does: it goes to sections and
+    // runs actions; it does not search clients or jobs.
+    expect(screen.getByRole('button', { name: /^Go to…/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Search/ })).toBeNull();
     await user.keyboard('{Control>}k{/Control}');
     const input = await screen.findByRole('combobox', { name: strings.search.label });
     await user.type(input, 'jobs');

@@ -37,7 +37,15 @@ describe('/settings', () => {
     renderApp('/settings');
     expect(await screen.findByRole('heading', { level: 1, name: strings.settings.title })).toBeTruthy();
     const card = (await screen.findByRole('heading', { level: 2, name: strings.settings.digestTitle })).closest('section') as HTMLElement;
-    expect((within(card).getByLabelText(strings.settings.digestTime) as HTMLInputElement).value).toBe('07:00');
+    const time = within(card).getByLabelText(strings.settings.digestTime) as HTMLInputElement;
+    expect(time.value).toBe('07:00');
+    // A 24-hour HH:MM field, as the help text says: not the native time
+    // control, which shows 07:00 AM in an en-US browser.
+    expect(time.type).toBe('text');
+    expect(time.getAttribute('inputmode')).toBe('numeric');
+    expect(time.getAttribute('maxlength')).toBe('5');
+    expect(new RegExp(`^${time.getAttribute('pattern') ?? ''}$`).test('19:45')).toBe(true);
+    expect(new RegExp(`^${time.getAttribute('pattern') ?? ''}$`).test('7:45 PM')).toBe(false);
     expect((within(card).getByLabelText(strings.settings.digestZone) as HTMLInputElement).value).toBe('Europe/Lisbon');
     expect(within(card).getByRole('switch', { name: strings.settings.reminder })).toBeTruthy();
     expect((within(card).getByRole('switch', { name: strings.settings.reminder }) as HTMLInputElement).checked).toBe(false);

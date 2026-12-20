@@ -46,10 +46,10 @@ export const strings = {
   },
 
   search: {
-    open: 'Search',
+    open: 'Go to…',
     shortcut: 'Ctrl K',
     placeholder: 'Go to a section or run an action',
-    label: 'Command search',
+    label: 'Go to a section or run an action',
     noResults: 'Nothing matches',
     sections: 'Sections',
     actions: 'Actions',
@@ -174,6 +174,10 @@ export const strings = {
     sortedAscending: 'sorted ascending',
     sortedDescending: 'sorted descending',
     sortBy: 'Sort by',
+    sortOption: '{column}, {direction}',
+    ascending: 'ascending',
+    descending: 'descending',
+    asListed: 'As listed',
     views: 'Saved views',
     saveView: 'Save view',
     saveViewLead: 'Keeps the current sort and density under a name on this browser.',
@@ -245,6 +249,7 @@ export const strings = {
     copied: 'Copied to the clipboard',
     copyFailed: 'Copying failed. Select the text and copy it by hand.',
     none: 'None',
+    emptyValue: '—',
     never: 'Never',
     yes: 'Yes',
     no: 'No',
@@ -990,7 +995,8 @@ export const strings = {
     noMessage: 'No message: a silent run, a ping or the results API.',
     openJob: 'Open job',
     openClient: 'Open client',
-    moreAttention: '{count} more on the jobs list',
+    showAllAttention: 'Show all {count}',
+    showTopAttention: 'Show the top {count}',
     ribbonTitle: 'Night Ribbon',
     ribbonLead: 'Every expected run of the night, {from} to {to}. A filled ring reported; a hollow ring stayed silent.',
     ribbonLeadShort: 'Every expected run of the night. A filled ring reported; a hollow ring stayed silent.',
@@ -1088,7 +1094,6 @@ export const strings = {
     date: 'Day',
     loading: 'Building the digest',
     empty: 'The digest has no content for this day.',
-    invalidDate: 'Choose a day between 2000 and 2099.',
   },
 
   jobDetail: {
@@ -1193,6 +1198,7 @@ export const strings = {
     rulesTab: 'Rules',
     historyTab: 'History',
     readOnly: 'Admins create and change channels and rules; technicians can read them.',
+    countSentence: '{count}.',
   },
 
   channels: {
@@ -1556,7 +1562,7 @@ export const strings = {
     lockedHint: 'Too many failed sign-ins. A new password ends the lock at once.',
     add: 'Add user',
     addTitle: 'Add user',
-    addLead: 'The person signs in with this address and password and can change the password afterwards.',
+    addLead: 'The person signs in with this address and password. An admin can set a new password later from this list.',
     email: 'E-mail address',
     role: 'Role',
     initialPassword: 'Initial password',

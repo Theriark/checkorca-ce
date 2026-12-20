@@ -112,7 +112,7 @@ export function JobsTable({
         </span>
       ),
     },
-    { id: 'state', header: strings.jobs.columns.state, sortValue: (job) => job.state, cell: (job) => <StateCell job={job} /> },
+    { id: 'state', card: 'state', header: strings.jobs.columns.state, sortValue: (job) => job.state, cell: (job) => <StateCell job={job} /> },
     {
       id: 'last',
       header: strings.jobs.columns.lastSuccess,

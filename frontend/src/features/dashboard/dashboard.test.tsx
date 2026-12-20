@@ -7,6 +7,7 @@ import { fill, formatShortDateTime } from '../../lib/format';
 import { strings } from '../../strings';
 import { ACTIVITY_ITEMS, BREAKDOWN_CLIENT, BREAKDOWN_VENDOR, DIGEST, EMPTY_RIBBON, EMPTY_TODAY, HOSTILE_JOB, HOSTILE_NAME, makeJob, makeRibbon, makeStatus, makeToday, makeTrend } from '../../test/fixtures';
 import { ADMIN, TECHNICIAN, holdFetch, renderApp, stubFetch, warmUpApp } from '../../test/render';
+import { ATTENTION_TOP } from './MorningCheckPage';
 
 const ME = { 'GET /api/v1/auth/me': { status: 200, body: ADMIN } };
 const STATUS = { 'GET /api/v1/system/status': { status: 200, body: makeStatus() } };
@@ -239,7 +240,7 @@ describe('/ (morning check)', () => {
     await screen.findByTestId('night-ribbon');
     await user.click(screen.getByRole('button', { name: strings.digest.preview }));
     const dialog = await screen.findByRole('dialog', { name: strings.digest.title });
-    expect((within(dialog).getByLabelText(strings.digest.date) as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(within(dialog).getByRole('combobox', { name: strings.digest.date }).textContent).toMatch(/^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2} \d{4}$/);
     const frame = (await within(dialog).findByTestId('digest-frame')) as HTMLIFrameElement;
     expect(frame.getAttribute('sandbox')).toBe('');
     expect(frame.getAttribute('srcdoc')).toContain('Morning check, 20 Nov 2026');
@@ -286,5 +287,44 @@ describe('/ (morning check)', () => {
     expect(await screen.findByTestId('night-ribbon')).toBeTruthy();
     expect(screen.getByRole('button', { name: strings.exports.day })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: strings.dashboard.acknowledge }).length).toBeGreaterThan(0);
+  });
+
+  it('shows the top 10 of a long needs-attention list in priority order, with Show all N and back', async () => {
+    const user = userEvent.setup();
+    const base = makeToday().attention[0];
+    if (!base) {
+      throw new Error('fixture has no attention item');
+    }
+    const many = Array.from({ length: 23 }, (_, index) => ({
+      ...base,
+      client_name: `Client ${index + 1}`,
+      job_id: `j2000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+      job_name: `Job ${index + 1}`,
+    }));
+    stubFetch(routes(makeToday({ attention: many })));
+    renderApp('/');
+    const list = await screen.findByRole('list', { name: strings.dashboard.attentionTitle });
+    const names = () => Array.from(list.querySelectorAll('.co-attn__job')).map((link) => link.textContent);
+    // The first ten in the API's order: the order is the priority.
+    expect(names()).toEqual(many.slice(0, ATTENTION_TOP).map((item) => item.job_name));
+    expect(screen.getByText(fill(strings.dashboard.attentionCount, { count: 23 }))).toBeTruthy();
+    const more = screen.getByRole('button', { name: fill(strings.dashboard.showAllAttention, { count: 23 }) });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(more.getAttribute('aria-controls')).toBe(list.id);
+    await user.click(more);
+    expect(names()).toEqual(many.map((item) => item.job_name));
+    const less = screen.getByRole('button', { name: fill(strings.dashboard.showTopAttention, { count: ATTENTION_TOP }) });
+    expect(less.getAttribute('aria-expanded')).toBe('true');
+    await user.click(less);
+    expect(names()).toHaveLength(ATTENTION_TOP);
+    // The 30-day trend card stays beside the list.
+    expect(screen.getByRole('heading', { level: 2, name: strings.dashboard.trendTitle })).toBeTruthy();
+  });
+
+  it('has no Show all button when ten or fewer jobs need attention', async () => {
+    stubFetch(routes());
+    renderApp('/');
+    await screen.findByRole('list', { name: strings.dashboard.attentionTitle });
+    expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
   });
 });

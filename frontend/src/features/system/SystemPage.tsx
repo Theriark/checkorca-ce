@@ -10,6 +10,7 @@ import { Link } from '@tanstack/react-router';
 import type { SystemStatus } from '../../api/system';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton';
+import { EmptyValue } from '../../components/ui/EmptyValue';
 import { fill, formatDateTime } from '../../lib/format';
 import { APP_VERSION, strings } from '../../strings';
 import { KindBadge } from '../inboxes/KindBadge';
@@ -62,7 +63,7 @@ function WorkerCard({ status }: { readonly status: SystemStatus }) {
         </div>
         <div className="co-kv__item">
           <dt className="co-kv__label">{copy.startedAt}</dt>
-          <dd className="co-kv__value tabular">{worker.started_at ? formatDateTime(worker.started_at) : <span className="co-summary__muted">{strings.common.none}</span>}</dd>
+          <dd className="co-kv__value tabular">{worker.started_at ? formatDateTime(worker.started_at) : <EmptyValue className="co-summary__muted" />}</dd>
         </div>
         <div className="co-kv__item">
           <dt className="co-kv__label">{copy.evaluatorLag}</dt>

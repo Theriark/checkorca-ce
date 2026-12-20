@@ -195,6 +195,8 @@ for (const scheme of SCHEMES) {
       expect(firstPreview?.url).toBeDefined();
       expect(firstPreview?.url).not.toContain('date=');
       await expect(dialog.locator('.co-digest__subject-text')).toHaveText(CLEAN_DIGEST.subject);
+      // The Day field names the weekday and the month: never 12/20/2026.
+      await expect(dialog.getByRole('combobox', { name: 'Day' })).toHaveText(/^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2} \d{4}$/);
       const frame = dialog.getByTestId('digest-frame');
       await expect(frame).toHaveAttribute('sandbox', '');
       const inner = page.frameLocator('[data-testid="digest-frame"]');
@@ -204,6 +206,47 @@ for (const scheme of SCHEMES) {
       await page.screenshot({ path: shot('digest-preview', width, scheme) });
       await dialog.getByRole('tab', { name: 'As text' }).click();
       await expect(dialog.getByTestId('digest-text')).toContainText(`${CLEAN_JOB_NAME} (${CLEAN_CLIENT_NAME}): missed`);
+      expect(errors()).toEqual([]);
+    });
+  }
+}
+
+for (const scheme of SCHEMES) {
+  for (const width of WIDTHS) {
+    test(`morning check with a long needs-attention list at ${width} px, ${scheme}: the top 10, Show all and the trend beside it`, async ({ page }) => {
+      const errors = watchConsole(page);
+      await stubApi(page, { me: ADMIN });
+      const fake = await installFakeApi(page);
+      await installDashboardApi(page, { fake, extraAttention: 54 });
+      await setView(page, width, scheme);
+      await page.goto('/');
+      const list = page.getByRole('list', { name: 'Needs attention' });
+      await expect(list.locator(':scope > li')).toHaveCount(10);
+      await expect(page.getByText('58 jobs')).toBeVisible();
+      const more = page.getByRole('button', { name: 'Show all 58' });
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
+      // The 30-day card stays beside the list, its top level with the list's.
+      if (width === 1440) {
+        const listBox = await page.locator('section[aria-labelledby="attention-title"]').boundingBox();
+        const trendBox = await page.locator('section[aria-labelledby="trend-title"]').boundingBox();
+        expect(Math.abs((listBox?.y ?? 0) - (trendBox?.y ?? 1000))).toBeLessThan(2);
+        expect(trendBox?.x ?? 0).toBeGreaterThan(listBox?.x ?? 0);
+        // Ten rows keep the page short: no long single column of cards.
+        expect(listBox?.height ?? 0).toBeLessThan(1400);
+      }
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      // A phone captures the viewport: bring the list into it. Wider widths
+      // capture the full page from the top.
+      if (width === 390) {
+        await page.locator('section[aria-labelledby="attention-title"]').scrollIntoViewIfNeeded();
+      }
+      await page.screenshot({ path: shot('morning-check-attention', width, scheme), fullPage: width > 390 });
+      await more.click();
+      await expect(list.locator(':scope > li')).toHaveCount(58);
+      await expect(page.getByRole('button', { name: 'Show the top 10' })).toHaveAttribute('aria-expanded', 'true');
+      await page.getByRole('button', { name: 'Show the top 10' }).click();
+      await expect(list.locator(':scope > li')).toHaveCount(10);
       expect(errors()).toEqual([]);
     });
   }

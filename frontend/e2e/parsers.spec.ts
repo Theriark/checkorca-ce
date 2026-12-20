@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { HALDEN_PACK, installFakeApi, installIngestApi, installParserApi, packYaml } from './fakeApi';
-import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
+import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole, ROWS, dataTable } from './helpers';
 
 const SAMPLE = [
   'From: Backup Server <backup@example.com>',
@@ -49,17 +49,17 @@ for (const scheme of SCHEMES) {
       await setView(page, width, scheme);
       await page.goto('/parsers');
       await expect(page.getByRole('heading', { level: 1, name: 'Parsers' })).toBeVisible();
-      const table = page.getByRole('table', { name: 'Parser packs with their vendor, version, source and status' });
-      await expect(table.locator('tbody tr')).toHaveCount(2);
+      const table = dataTable(page, 'Parser packs with their vendor, version, source and status');
+      await expect(table.locator(ROWS)).toHaveCount(2);
       await expect(page.getByText('2 packs')).toBeVisible();
-      const generic = table.locator('tbody tr').filter({ hasText: 'generic-keywords' });
+      const generic = table.locator(ROWS).filter({ hasText: 'generic-keywords' });
       await expect(generic).toContainText('Generic');
       await expect(generic).toContainText('Built-in');
       await expect(generic).toContainText('Unverified');
       await expect(generic).not.toContainText(/synthetic/i);
       await expect(generic.locator('.co-badge svg')).toHaveCount(1);
       await expect(generic.getByRole('switch', { name: 'Enabled: generic-keywords' })).toBeChecked();
-      const halden = table.locator('tbody tr').filter({ hasText: 'halden-backup' });
+      const halden = table.locator(ROWS).filter({ hasText: 'halden-backup' });
       await expect(halden).toContainText('Custom');
       await expect(halden.getByRole('switch', { name: 'Enabled: halden-backup' })).not.toBeChecked();
       await expectNoHorizontalOverflow(page);
@@ -82,6 +82,10 @@ for (const scheme of SCHEMES) {
       await expect(content).toHaveAttribute('aria-label', 'Pack YAML editor');
       await expect(content).toContainText('id: generic-keywords');
       await expect(page.locator('.cm-gutters')).toBeVisible();
+      // A comment on the active line reads at 4.5:1 or more (axe below runs
+      // color-contrast on it): put the cursor on a comment line.
+      await page.locator('.cm-line').filter({ has: page.locator('.tok-comment') }).first().click();
+      await expect(page.locator('.cm-activeLine .tok-comment').first()).toBeVisible();
       expect(await page.locator('script[src]').evaluateAll((nodes) => nodes.map((node) => (node as HTMLScriptElement).src).filter((src) => !src.startsWith(location.origin)))).toEqual([]);
       await expect(page.getByRole('button', { name: 'Save pack' })).toHaveCount(0);
       await expect(page.getByRole('switch', { name: 'Enabled' })).toBeChecked();
@@ -129,7 +133,7 @@ for (const [width, scheme] of [
     const answer = page.getByRole('region', { name: 'What the packs made of it' });
     await expect(answer).toBeVisible();
     await expect(answer.locator('.co-bench__claimant')).toHaveText(HALDEN_PACK.id);
-    await expect(answer.getByRole('table', { name: 'Scores' }).locator('tbody tr').filter({ hasText: HALDEN_PACK.id })).toContainText('edited');
+    await expect(answer.getByRole('table', { name: 'Scores' }).locator(ROWS).filter({ hasText: HALDEN_PACK.id })).toContainText('edited');
     const benchCall = parsers.calls.find((call) => call.method === 'POST' && call.url.endsWith('/packs/test'));
     expect(benchCall?.body).toContain('"pack":"id: halden-backup');
     await expectAccessible(page);
@@ -287,7 +291,7 @@ for (const scheme of SCHEMES) {
       await expect(answer.locator('.co-bench__claimant')).toHaveText('generic-keywords');
       await expect(answer).toContainText('Parsed');
       const scores = answer.getByRole('table', { name: 'Scores' });
-      await expect(scores.locator('tbody tr')).toHaveCount(1);
+      await expect(scores.locator(ROWS)).toHaveCount(1);
       await expect(answer).toContainText('Result 1');
       await expect(answer).toContainText('disk quota exceeded on target');
       const body = page.getByTestId('bench-body');

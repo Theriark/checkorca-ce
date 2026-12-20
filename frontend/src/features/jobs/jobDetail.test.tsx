@@ -100,8 +100,11 @@ describe('/jobs/:id', () => {
     const runs = await screen.findByRole('table', { name: strings.jobDetail.runsTab });
     const rows = within(runs).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(RECENT.length);
-    expect(rows[0]?.getAttribute('data-state')).toBe('missed');
+    expect(within(rows[0] as HTMLElement).getByText(strings.badge.missed)).toBeTruthy();
     expect(within(runs).getByText('disk full')).toBeTruthy();
+    // A run without a note shows a dash, never the word None.
+    expect(within(runs).getAllByText(strings.common.emptyValue).length).toBeGreaterThan(0);
+    expect(within(runs).queryByText('None', { ignore: '.sr-only' })).toBeNull();
     await user.click(screen.getByRole('tab', { name: /State changes/ }));
     const flips = await screen.findByRole('table', { name: strings.jobDetail.flipsTab });
     expect(within(flips).getByText('No result by the deadline')).toBeTruthy();
