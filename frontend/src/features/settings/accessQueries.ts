@@ -85,9 +85,18 @@ export function useUpdateUser() {
   });
 }
 
+/** Delete an account. Its tokens lose their creator, so both lists refresh;
+ *  the answer says which of them still work. */
 export function useDeleteUser() {
-  const after = useAfter(USERS_KEY);
-  return useMutation({ mutationFn: (userId: string) => usersApi.remove(userId), onSuccess: after });
+  const afterUsers = useAfter(USERS_KEY);
+  const afterTokens = useAfter(TOKENS_KEY);
+  return useMutation({
+    mutationFn: (userId: string) => usersApi.remove(userId),
+    onSuccess: () => {
+      afterUsers();
+      afterTokens();
+    },
+  });
 }
 
 export function useRevokeToken() {

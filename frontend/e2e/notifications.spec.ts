@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import type { NotificationOut } from '../src/api/notifications';
-import { installFakeApi, installNotificationsApi } from './fakeApi';
+import { EMAIL_CHANNEL, PLAIN_RELAY_CHANNEL, SLACK_CHANNEL, WEBHOOK_CHANNEL, installFakeApi, installNotificationsApi } from './fakeApi';
 import { ADMIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNothingRan, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
 
 /** The flows that provoke a problem answer on purpose. */
@@ -283,3 +283,41 @@ test('notifications: the technician reads without any control', async ({ page })
   await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
   expect(errors()).toEqual([]);
 });
+
+// C11-S Info 6: a relay stored with STARTTLS off warns next to the switch,
+// the switch names the warning (aria-describedby), and STARTTLS on removes it.
+for (const scheme of SCHEMES) {
+  for (const width of WIDTHS) {
+    test(`notifications: an SMTP relay with STARTTLS off warns about the clear-text password at ${width} px, ${scheme}`, async ({ page }) => {
+      const errors = watchConsole(page);
+      await stubApi(page, { me: ADMIN });
+      await installNotificationsApi(page, { channels: [EMAIL_CHANNEL, WEBHOOK_CHANNEL, SLACK_CHANNEL, PLAIN_RELAY_CHANNEL] });
+      await setView(page, width, scheme);
+      await page.goto('/notifications');
+      await page.getByRole('table', { name: 'Channels with their kind, state and last delivery' }).locator('tbody tr').filter({ hasText: 'Office relay' }).click();
+      const edit = page.getByRole('dialog', { name: 'Edit channel' });
+      const starttls = edit.getByRole('switch', { name: 'Use STARTTLS' });
+      await expect(starttls).not.toBeChecked();
+      const warning = edit.locator('.co-alert--warning').filter({ has: page.getByTestId('cleartext-warning') });
+      await expect(warning).toContainText('Mail is sent in clear text');
+      await expect(warning).toContainText('With STARTTLS off, every alert mail, and the relay password if one is set, crosses the network unencrypted.');
+      await expect(starttls).toHaveAttribute('aria-describedby', (await warning.getAttribute('id')) ?? 'missing');
+      await expect(starttls).toHaveAccessibleDescription(/Mail is sent in clear text/);
+      await warning.scrollIntoViewIfNeeded();
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('channel-starttls-off', width, scheme) });
+      await starttls.click();
+      await expect(edit.getByTestId('cleartext-warning')).toHaveCount(0);
+      await expect(starttls).not.toHaveAttribute('aria-describedby');
+      await expect(edit.getByText('The relay must offer STARTTLS with a certificate this server trusts')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(edit).toBeHidden();
+      // A relay stored with STARTTLS on says nothing about it.
+      await page.getByRole('table', { name: 'Channels with their kind, state and last delivery' }).locator('tbody tr').filter({ hasText: 'Night crew' }).click();
+      await expect(page.getByRole('dialog', { name: 'Edit channel' }).getByRole('switch', { name: 'Use STARTTLS' })).toBeChecked();
+      await expect(page.getByTestId('cleartext-warning')).toHaveCount(0);
+      expect(errors()).toEqual([]);
+    });
+  }
+}

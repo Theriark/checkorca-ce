@@ -440,9 +440,16 @@ export const SMTP_INBOX = inbox('i1000000-0000-4000-8000-000000000001', 'smtp', 
 export const WEBHOOK_INBOX = inbox('i1000000-0000-4000-8000-000000000002', 'webhook', 'Script results', { created_at: '2026-11-11T09:00:00Z', last_message_at: '2026-11-19T22:10:00Z' });
 export const IMAP_INBOX = inbox('i1000000-0000-4000-8000-000000000003', 'imap', 'Alerts mailbox', {
   created_at: '2026-11-12T09:00:00Z',
-  imap: { host: 'imap.example.com', port: 993, username: 'alerts@example.com', folder: 'INBOX', poll_seconds: 300, tls: true, secret_set: true, secret_hint: '****x7Qz' },
+  imap: { host: 'imap.example.com', port: 993, username: 'alerts@example.com', folder: 'INBOX', poll_seconds: 300, tls: true, secret_set: true, secret_hint: '****' },
   sender_allowlist: ['@veeam.example.com', 'backup@example.com'],
   require_auth_results: true,
+});
+
+/** An IMAP inbox stored with TLS off (C11-S Info 6); not in the default
+ *  seed, a spec adds it. */
+export const PLAIN_IMAP_INBOX = inbox('i1000000-0000-4000-8000-000000000004', 'imap', 'Office mailbox', {
+  created_at: '2026-11-13T09:00:00Z',
+  imap: { host: 'mail.office.example.com', port: 143, username: 'backup-alerts', folder: 'INBOX', poll_seconds: 600, tls: false, secret_set: true, secret_hint: '****' },
 });
 
 const VEEAM_TEXT = [
@@ -606,7 +613,7 @@ export async function installIngestApi(page: Page, seed: { readonly inboxes?: re
                   poll_seconds: Number(imap.poll_seconds ?? 300),
                   tls: imap.tls !== false,
                   secret_set: true,
-                  secret_hint: `****${String(imap.password).slice(-4)}`,
+                  secret_hint: '****',
                 }
               : null,
         });
@@ -648,7 +655,7 @@ export async function installIngestApi(page: Page, seed: { readonly inboxes?: re
           folder: typeof imap.folder === 'string' ? imap.folder : found.imap.folder,
           poll_seconds: typeof imap.poll_seconds === 'number' ? imap.poll_seconds : found.imap.poll_seconds,
           tls: typeof imap.tls === 'boolean' ? imap.tls : found.imap.tls,
-          secret_hint: typeof imap.password === 'string' ? `****${imap.password.slice(-4)}` : found.imap.secret_hint,
+          secret_hint: typeof imap.password === 'string' ? '****' : found.imap.secret_hint,
         };
       }
       if (typeof body.label === 'string') {
@@ -1202,6 +1209,12 @@ export const EMAIL_CHANNEL = channel('ch100000-0000-4000-8000-000000000001', 'em
 export const WEBHOOK_CHANNEL = channel('ch100000-0000-4000-8000-000000000002', 'webhook', 'Ops hook');
 export const SLACK_CHANNEL = channel('ch100000-0000-4000-8000-000000000003', 'slack', 'MSP Slack', { last_status: 'failed', last_status_at: '2026-11-20T09:31:00Z', last_error: 'The target answered 404 and no 2xx counts as sent.' });
 
+/** An e-mail relay stored with STARTTLS off (C11-S Info 6); not in the
+ *  default seed, a spec adds it. */
+export const PLAIN_RELAY_CHANNEL = channel('ch100000-0000-4000-8000-000000000004', 'email', 'Office relay', {
+  config: { host: 'smtp.office.example.com', port: 25, starttls: false, username: 'checkorca', from_address: 'checkorca@example.com', to: ['crew@example.com'] },
+});
+
 function rule(id: string, channelId: string, extra: Partial<RuleOut> = {}): RuleOut {
   return { id, channel_id: channelId, scope: 'all', scope_id: null, scope_name: null, events: ['failing', 'missed'], created_at: '2026-11-18T10:00:00Z', ...extra };
 }
@@ -1542,6 +1555,16 @@ export const SEED_TOKENS: readonly TokenOut[] = [
   token('t1000000-0000-4000-8000-000000000003', 'Old laptop script', { created_by: null, created_at: '2026-11-02T16:00:00Z', revoked_at: '2026-11-18T08:00:00Z', last_used_at: '2026-11-17T22:30:00Z' }),
 ];
 
+/** Three active tokens and a revoked one made by the technician account,
+ *  for the notice after a disable or delete (C11-S finding 4); a spec adds
+ *  them to SEED_TOKENS. */
+export const TECHNICIAN_TOKENS: readonly TokenOut[] = [
+  token('t1000000-0000-4000-8000-000000000004', 'Datto RMM nightly export', { scope: 'read', created_by: '22222222-2222-4222-8222-222222222222', created_at: '2026-11-15T09:00:00Z', last_used_at: '2026-11-20T06:30:00Z' }),
+  token('t1000000-0000-4000-8000-000000000005', 'Hyper-V host HV-03 post-job script', { created_by: '22222222-2222-4222-8222-222222222222', created_at: '2026-11-16T10:00:00Z' }),
+  token('t1000000-0000-4000-8000-000000000006', 'Synology Hyper Backup forwarder at Harbourside Dental', { created_by: '22222222-2222-4222-8222-222222222222', created_at: '2026-11-17T11:00:00Z' }),
+  token('t1000000-0000-4000-8000-000000000007', 'Retired NAS script', { created_by: '22222222-2222-4222-8222-222222222222', created_at: '2026-11-04T11:00:00Z', revoked_at: '2026-11-10T08:00:00Z' }),
+];
+
 /** A made-up token value, built at run time so no literal looks like a
  *  credential to the gitleaks scan; it reads like a real one on screen. */
 export const FAKE_TOKEN_VALUE = ['chk', 'q7LmVb94Rt0Xn5Kd', 'Zx81Qp'].join('_');
@@ -1555,7 +1578,10 @@ export interface AccessStore {
 /** Routes /users and /tokens to an in-memory store with the API's rules:
  *  admin only (a technician session gets 403), a taken address 409, a short
  *  password 422, the last enabled admin and the own account protected (409),
- *  the token value in the create answer only, revoke keeps the row. */
+ *  the token value in the create answer only, revoke keeps the row. A
+ *  PATCH answers UserChanged (active_tokens filled while the user is
+ *  disabled, [] while enabled) and DELETE answers UserDeleted, read before
+ *  the delete: the user's unrevoked tokens, oldest first (C11-S finding 4). */
 export async function installAccessApi(
   page: Page,
   seed: { readonly role?: 'admin' | 'technician'; readonly users?: readonly UserOut[]; readonly tokens?: readonly TokenOut[] } = {},
@@ -1575,6 +1601,11 @@ export async function installAccessApi(
   };
   const forbidden = (route: Route) => problem(route, 403, 'Forbidden', 'This action needs the admin role.');
   const enabledAdmins = () => store.users.filter((item) => item.role === 'admin' && !item.disabled);
+  const activeTokensOf = (userId: string) =>
+    store.tokens
+      .filter((item) => item.created_by === userId && item.revoked_at === null)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map((item) => ({ id: item.id, label: item.label, scope: item.scope }));
   const passwordRefusal = (route: Route, value: unknown) =>
     typeof value === 'string' && value.length < 12
       ? problem(route, 422, 'Invalid request', 'One or more fields are invalid.', [{ field: 'body.password', message: 'String should have at least 12 characters' }])
@@ -1627,15 +1658,16 @@ export async function installAccessApi(
       if (typeof body.password === 'string') {
         found.locked_until = null;
       }
-      return ok(route, found);
+      return ok(route, { ...found, active_tokens: found.disabled ? activeTokensOf(found.id) : [] });
     }
     if (method === 'DELETE' && found) {
       if (found.id === ADMIN_USER.id) {
         return problem(route, 409, 'Own account', 'An admin cannot delete themselves.');
       }
+      const activeTokens = activeTokensOf(found.id);
       store.users = store.users.filter((item) => item.id !== found.id);
       store.tokens = store.tokens.map((item) => (item.created_by === found.id ? { ...item, created_by: null } : item));
-      return route.fulfill({ status: 204 });
+      return ok(route, { active_tokens: activeTokens });
     }
     return problem(route, 405, 'Method Not Allowed');
   });

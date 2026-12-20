@@ -20,14 +20,25 @@ type PageQuery = NonNullable<paths['/api/v1/users']['get']['parameters']['query'
 export const USER_ROLES: readonly UserRole[] = ['technician', 'admin'];
 export const TOKEN_SCOPES: readonly TokenScope[] = ['ingest', 'read'];
 
+/** A disable or delete answers the API tokens that user created and nobody
+ *  revoked, oldest first (C11-S finding 4): PATCH with UserChanged (filled
+ *  while the user is disabled, [] while enabled), DELETE with UserDeleted,
+ *  read before the delete. Tokens belong to the installation and keep
+ *  working; the admin revokes them on Settings > API tokens. */
+export type TokenRef = components['schemas']['TokenRef'];
+export type UserChanged = components['schemas']['UserChanged'];
+export type UserDeleted = components['schemas']['UserDeleted'];
+
+
 export const usersApi = {
   list: (query: PageQuery = {}, signal?: AbortSignal) =>
     api.get<UserPage>('/users', { query: { cursor: query.cursor ?? undefined, limit: query.limit }, signal }),
   /** 409 when the address is taken, 422 for a password under 12 characters. */
   create: (body: NewUser) => api.post<UserOut>('/users', { body }),
   /** 409 when the change would leave no enabled admin. */
-  update: (userId: string, body: UserPatch) => api.patch<UserOut>(`/users/${encodeURIComponent(userId)}`, { body }),
-  remove: (userId: string) => api.delete<undefined>(`/users/${encodeURIComponent(userId)}`),
+  update: (userId: string, body: UserPatch) => api.patch<UserChanged>(`/users/${encodeURIComponent(userId)}`, { body }),
+  /** Answers the tokens the deleted user created that still work. */
+  remove: (userId: string) => api.delete<UserDeleted>(`/users/${encodeURIComponent(userId)}`),
 };
 
 export const tokensApi = {

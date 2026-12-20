@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { IMAP_INBOX, SMTP_INBOX, WEBHOOK_INBOX, installFakeApi, installIngestApi } from './fakeApi';
+import { IMAP_INBOX, PLAIN_IMAP_INBOX, SMTP_INBOX, WEBHOOK_INBOX, installFakeApi, installIngestApi } from './fakeApi';
 import { ADMIN, PW_AGAIN, SCHEMES, TECHNICIAN, WIDTHS, expectAccessible, expectNoHorizontalOverflow, setView, shot, stubApi, watchConsole } from './helpers';
 
 for (const scheme of SCHEMES) {
@@ -115,7 +115,7 @@ test(`inboxes: an IMAP host change needs the password again, locally and from th
   const edit = page.getByRole('dialog', { name: 'Edit inbox' });
   await expect(edit.getByLabel('Label')).toBeFocused();
   // The password is a masked hint, never the value; the field starts empty.
-  await expect(edit.getByText('Stored password: ****x7Qz')).toBeVisible();
+  await expect(edit.getByText('Stored password: ****. Leave empty to keep the stored password.')).toBeVisible();
   await expect(edit.getByLabel('Password')).toHaveValue('');
   await expect(edit.getByLabel('Password')).toHaveAttribute('type', 'password');
   await edit.getByLabel('IMAP host').fill('imap2.example.com');
@@ -231,3 +231,41 @@ test('inboxes: the technician has the same screen, and the Inboxes item stays cu
   await expectAccessible(page);
   expect(SMTP_INBOX.kind).toBe('smtp');
 });
+
+// C11-S Info 6: an inbox stored with TLS off warns next to the switch, the
+// switch names the warning (aria-describedby), and TLS on removes it.
+for (const scheme of SCHEMES) {
+  for (const width of WIDTHS) {
+    test(`inboxes: an IMAP inbox with TLS off warns about the clear-text password at ${width} px, ${scheme}`, async ({ page }) => {
+      const errors = watchConsole(page);
+      await stubApi(page, { me: ADMIN });
+      await installFakeApi(page);
+      await installIngestApi(page, { inboxes: [SMTP_INBOX, WEBHOOK_INBOX, IMAP_INBOX, PLAIN_IMAP_INBOX] });
+      await setView(page, width, scheme);
+      await page.goto('/inboxes');
+      await page.getByRole('table').locator('tbody tr').filter({ hasText: 'Office mailbox' }).click();
+      const edit = page.getByRole('dialog', { name: 'Edit inbox' });
+      const tls = edit.getByRole('switch', { name: 'Use TLS' });
+      await expect(tls).not.toBeChecked();
+      const warning = edit.locator('.co-alert--warning').filter({ has: page.getByTestId('cleartext-warning') });
+      await expect(warning).toContainText('The password and the mails are sent in clear text');
+      await expect(warning).toContainText('With TLS off, the IMAP password crosses the network in clear text at every poll, and so do the mails read from this inbox.');
+      await expect(tls).toHaveAttribute('aria-describedby', (await warning.getAttribute('id')) ?? 'missing');
+      await expect(tls).toHaveAccessibleDescription(/The password and the mails are sent in clear text/);
+      await warning.scrollIntoViewIfNeeded();
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+      await page.screenshot({ path: shot('inbox-tls-off', width, scheme) });
+      await tls.click();
+      await expect(edit.getByTestId('cleartext-warning')).toHaveCount(0);
+      await expect(tls).not.toHaveAttribute('aria-describedby');
+      await page.keyboard.press('Escape');
+      await expect(edit).toBeHidden();
+      // An inbox stored with TLS on says nothing about it.
+      await page.getByRole('table').locator('tbody tr').filter({ hasText: 'Alerts mailbox' }).click();
+      await expect(page.getByRole('dialog', { name: 'Edit inbox' }).getByRole('switch', { name: 'Use TLS' })).toBeChecked();
+      await expect(page.getByTestId('cleartext-warning')).toHaveCount(0);
+      expect(errors()).toEqual([]);
+    });
+  }
+}

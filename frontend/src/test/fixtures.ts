@@ -104,7 +104,7 @@ export const IMAP_INBOX = makeInbox({
   label: 'Alerts mailbox',
   address: null,
   ingest_url: null,
-  imap: { host: 'imap.example.test', port: 993, username: 'alerts@example.test', folder: 'INBOX', poll_seconds: 300, tls: true, secret_set: true, secret_hint: '****x7Qz' },
+  imap: { host: 'imap.example.test', port: 993, username: 'alerts@example.test', folder: 'INBOX', poll_seconds: 300, tls: true, secret_set: true, secret_hint: '****' },
   sender_allowlist: ['@veeam.example.test', 'backup@example.test'],
   require_auth_results: true,
   last_message_at: null,

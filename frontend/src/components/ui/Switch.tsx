@@ -9,11 +9,14 @@ export interface SwitchProps {
   readonly disabled?: boolean;
   readonly id?: string;
   readonly className?: string;
+  /** The id of a note that belongs to the switch (a warning, for example);
+   *  screen readers read it after the name and state. */
+  readonly describedBy?: string;
 }
 
 /** A native checkbox with role switch, drawn as a toggle; the label is the
  *  accessible name and a click target. */
-export function Switch({ label, checked, onCheckedChange, disabled, id, className }: SwitchProps) {
+export function Switch({ label, checked, onCheckedChange, disabled, id, className, describedBy }: SwitchProps) {
   const generated = useId();
   const inputId = id ?? `switch-${generated}`;
   const classes = ['co-switch'];
@@ -29,6 +32,7 @@ export function Switch({ label, checked, onCheckedChange, disabled, id, classNam
         className="co-switch__input"
         checked={checked}
         disabled={disabled}
+        aria-describedby={describedBy}
         onChange={(event) => onCheckedChange(event.target.checked)}
       />
       <span className="co-switch__track" aria-hidden="true">
