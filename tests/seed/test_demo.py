@@ -418,7 +418,8 @@ async def test_seed_demo_removes_only_the_demo_data_and_the_worker_seeds_again(
         demo.settings.base_url,
         clock.now(),
     )
-    assert reset.clients == 20 and reset.messages == 3 and reset.channels == 3
+    # No channel targets set here, so the seed made no channel (fail-safe).
+    assert reset.clients == 20 and reset.messages == 3 and reset.channels == 0
     left = await counts(db_engine)
     assert (left["client"], left["job"], left["raw_message"]) == (1, 0, 0)
     async with async_sessionmaker(db_engine)() as db:

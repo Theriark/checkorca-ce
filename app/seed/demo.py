@@ -26,6 +26,7 @@ fresh while it runs. Times follow the moment it runs, so the data ages from
 then on (phase C11-B makes the seed deterministic, D-10).
 """
 
+import asyncio
 import dataclasses
 import hashlib
 import logging
@@ -36,6 +37,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Final, Literal
+from urllib.parse import urlsplit
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -68,6 +70,7 @@ from app.schedule import occurrences, parse_spec
 from app.security.crypto import SecretBox
 from app.seed.accounts import SeedError, check_seed_host
 from app.seed.demo_mail import NAMES_CLIENT, Outcome, Run, render_mail
+from app.settings import Settings
 from app.worker.parse import ParseHook
 
 if TYPE_CHECKING:
@@ -186,6 +189,9 @@ CHANNELS: Final[tuple[tuple[str, str, tuple[str, ...]], ...]] = (
     ("Operations Slack", "slack", ("failing", "missed", "recovered")),
     ("Ticketing webhook", "webhook", ("failing", "missed", "warning", "recovered")),
 )
+# Seconds a channel host gets to resolve before the seed leaves the channels
+# for a later tick.
+RESOLVE_TIMEOUT: Final = 3.0
 CHANNEL_SENDER: Final = "checkorca@example.net"
 CHANNEL_RECIPIENT: Final = "servicedesk@example.net"
 
@@ -493,6 +499,8 @@ class DemoReport:
     pings: int = 0
     ticks: int = 0
     reason: str = ""
+    # Why the notification channels were not made yet ("" when they exist).
+    channels: str = ""
 
 
 async def _keep_alive(context: WorkerContext) -> None:
@@ -552,9 +560,56 @@ async def _create(
         )
         # The marker reset_demo goes by; the label is only for people.
         inbox.seed_data = True
-        await _create_channels(db, context, created)
         await db.commit()
     return inbox, made
+
+
+async def resolves(host: str) -> bool:
+    """Whether host has an address (the DNS answer within RESOLVE_TIMEOUT)."""
+    loop = asyncio.get_running_loop()
+    try:
+        async with asyncio.timeout(RESOLVE_TIMEOUT):
+            return bool(await loop.getaddrinfo(host, None))
+    except OSError, TimeoutError:
+        return False
+
+
+async def channel_targets_missing(settings: Settings) -> str:
+    """Why the demo channels cannot be made yet, or "" when they can: both
+    URLs are set and every target host resolves. Until then the seed makes
+    no channel, so the living night's flips never queue notifications that
+    can only fail (or go out to the reserved example.net names)."""
+    slack = settings.dev_demo_slack_url.get_secret_value()
+    webhook = settings.dev_demo_webhook_url.get_secret_value()
+    if not slack or not webhook:
+        return "DEV_DEMO_SLACK_URL and DEV_DEMO_WEBHOOK_URL are not both set"
+    hosts = [settings.dev_demo_relay_host]
+    for url in (slack, webhook):
+        host = urlsplit(url).hostname
+        if not host:
+            return "DEV_DEMO_SLACK_URL or DEV_DEMO_WEBHOOK_URL has no host"
+        hosts.append(host)
+    for host in dict.fromkeys(hosts):
+        if not await resolves(host):
+            return f"the channel host {host} does not resolve"
+    return ""
+
+
+async def ensure_demo_channels(context: WorkerContext, now: datetime) -> str:
+    """The three channels of the demo data, made once their targets are
+    ready (channel_targets_missing); "" when they exist or were made now,
+    else why not. Never raises for a target that is not ready."""
+    async with context.sessionmaker() as db:
+        made = select(Channel.id).where(Channel.seed_data.is_(True)).limit(1)
+        if (await db.execute(made)).first() is not None:
+            return ""
+    missing = await channel_targets_missing(context.settings)
+    if missing:
+        return missing
+    async with context.sessionmaker() as db:
+        await _create_channels(db, context, now)
+        await db.commit()
+    return ""
 
 
 async def _create_channels(
@@ -701,6 +756,8 @@ class RefreshReport:
     mails: int = 0
     pings: int = 0
     reason: str = ""
+    # Why the notification channels were not made yet ("" when they exist).
+    channels: str = ""
 
 
 async def _demo_jobs(db: AsyncSession) -> dict[tuple[str, str], Job]:
@@ -828,6 +885,8 @@ async def refresh_demo(context: WorkerContext, now: datetime) -> RefreshReport:
             .values(seed_data=True)
         )
         await db.commit()
+    # The channels, once their targets were set after the seed.
+    report.channels = await ensure_demo_channels(context, now)
     return report
 
 
@@ -892,6 +951,8 @@ async def seed_demo(context: WorkerContext, now: datetime) -> DemoReport:
         )
         await db.commit()
     report.seeded = True
+    # After the replay, so its made-up flips never find a channel.
+    report.channels = await ensure_demo_channels(context, now)
     async with context.sessionmaker() as db:
         settings = SettingsRepository(db, context.policy, context.secret_box)
         await settings.mark_demo_seeded(SYSTEM)
@@ -1018,11 +1079,23 @@ class DemoSeedHook:
 
     def __init__(self) -> None:
         self.logged = ""
+        self.channels_logged = ""
 
     def _once(self, reason: str, level: int, text: str, *args: object) -> None:
         if self.logged != reason:
             self.logged = reason
             logger.log(level, text, *args)
+
+    def _channels(self, missing: str) -> None:
+        """One line while the channels wait for their targets; again only
+        when the reason changes."""
+        if missing and self.channels_logged != missing:
+            logger.warning(
+                "demo seed: no notification channels yet: %s; the demo data "
+                "goes on without them",
+                missing,
+            )
+        self.channels_logged = missing
 
     async def __call__(self, context: WorkerContext, now: datetime) -> None:
         if not context.settings.dev_demo_data:
@@ -1034,6 +1107,7 @@ class DemoSeedHook:
             return
         if report.reason == "already seeded":
             refreshed = await refresh_demo(context, now)
+            self._channels(refreshed.channels)
             if refreshed.mails or refreshed.pings:
                 logger.info(
                     "demo data refreshed: %d mails, %d pings",
@@ -1050,6 +1124,7 @@ class DemoSeedHook:
             )
         if report.seeded:
             self.logged = ""
+            self._channels(report.channels)
             logger.info(
                 "demo seed: %d clients, %d jobs, %d mails, %d pings in %d steps",
                 report.clients,

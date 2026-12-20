@@ -82,7 +82,7 @@ The digest names clients and jobs only inside the body (escaped in the HTML), ne
 | `from_address` | required | one plain e-mail address (no display name, comma, angle bracket, quote or control character) |
 | `to` | required | 1 to 20 plain addresses, repeats dropped |
 
-Changing `host`, `port`, `starttls` or `username` needs the password again (422), so a stored password never follows a new target. `smtplib` runs in a thread with 20 seconds per network step and 75 seconds for the whole session, so the thread has ended before the 90-second delivery limit. Once the relay accepted the message, a bad answer to `QUIT` or a dropped connection does not count as a failure (no second copy). With `starttls` false and a user name, the password crosses the network in clear text: C9-F should warn about that in the form. Header values are single lines (a line break in a client or job name cannot add a header); messages carry `Auto-Submitted: auto-generated`. The relay host is not checked by the SSRF guard (`docs/security.md`). Development uses the Mock Platform capture relay `mock-platform:1025` with `starttls` false (simulated).
+Changing `host`, `port`, `starttls` or `username` needs the password again (422), so a stored password never follows a new target. `smtplib` runs in a thread with 20 seconds per network step and 75 seconds for the whole session, so the thread has ended before the 90-second delivery limit. Once the relay accepted the message, a bad answer to `QUIT` or a dropped connection does not count as a failure (no second copy). With `starttls` false and a user name, the password crosses the network in clear text: C9-F should warn about that in the form. Header values are single lines (a line break in a client or job name cannot add a header); messages carry `Auto-Submitted: auto-generated`. The relay host is not checked by the SSRF guard (`docs/security.md`). Development's demo channel uses its capture relay on the network alias `smtp.example.net`, port 1025, with `starttls` false (docs/dashboard.md, Notification channels).
 
 ### slack, teams, webhook (C9-I)
 
@@ -139,7 +139,7 @@ Built from the same `Message` (golden files `slack-<event>.json`, `teams-<event>
 
 #### Development
 
-The Mock Platform (`http://mock-platform:8080/` plus a capture path) runs on the private Docker network, so a live check there needs `OUTBOUND_ALLOWED_HOSTS=mock-platform` on Development only (a Platform and Release Engineer task sets it in Dokploy). Everything it receives is simulated.
+Development's notification receivers run on the private Docker network under the network aliases `hooks.example.net` (HTTP, port 8080, a capture path per kind) and `smtp.example.net` (SMTP, port 1025), so a user sees only those neutral host names. Their private address needs `OUTBOUND_ALLOWED_HOSTS=hooks.example.net,smtp.example.net`, which `deploy/dokploy.json` sets on Development only. The demo data's channels point there (docs/dashboard.md, Notification channels).
 
 ## SSRF rules
 

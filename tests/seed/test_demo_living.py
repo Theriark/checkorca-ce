@@ -2,6 +2,7 @@
 night's runs, the seeded notification channels take their targets from the
 settings, and every mail carries a Message-ID in its sender's style."""
 
+import logging
 import re
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -11,9 +12,18 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
+import app.seed.demo as demo_module
 from app.access import SYSTEM
 from app.db.locks import DEMO_REFRESH_LOCK, USER_BOOTSTRAP_LOCK, WORKER_LOCK
-from app.db.models import AppUser, Channel, ChannelRule, Job, JobResult, RawMessage
+from app.db.models import (
+    AppSettings,
+    AppUser,
+    Channel,
+    ChannelRule,
+    Job,
+    JobResult,
+    RawMessage,
+)
 from app.evaluator.tick import evaluate_jobs
 from app.main import create_app
 from app.repos.messages import RawMessageRepository
@@ -23,6 +33,7 @@ from app.seed.demo import (
     MESSAGE_HOSTS,
     PAUSED,
     DemoSeedHook,
+    channel_targets_missing,
     demo_plan,
     job_events,
     live_runs,
@@ -43,10 +54,24 @@ NOW = datetime(2027, 1, 20, 9, 30, tzinfo=UTC)
 
 
 @pytest.fixture
+def reachable(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every channel host resolves (the hosts asked are kept)."""
+    asked: list[str] = []
+
+    async def resolves(host: str) -> bool:
+        asked.append(host)
+        return True
+
+    monkeypatch.setattr(demo_module, "resolves", resolves)
+    return asked
+
+
+@pytest.fixture
 async def demo(
-    db_engine: AsyncEngine, clock: FakeClock
+    db_engine: AsyncEngine, clock: FakeClock, reachable: list[str]
 ) -> AsyncIterator[WorkerContext]:
-    """A worker context with DEV_DEMO_DATA=1 and the channel targets set."""
+    """A worker context with DEV_DEMO_DATA=1, the channel targets set and
+    resolving."""
     settings = load_settings(
         dev_demo_data=True,
         dev_demo_relay_host=RELAY,
@@ -270,3 +295,100 @@ async def test_a_refresh_before_the_seed_adds_nothing(
         assert (
             await db.execute(select(func.count()).select_from(RawMessage))
         ).scalar_one() == 0
+
+
+@pytest.mark.parametrize(
+    ("changes", "answer", "reason"),
+    [
+        ({}, True, "DEV_DEMO_SLACK_URL and DEV_DEMO_WEBHOOK_URL are not both set"),
+        ({"dev_demo_slack_url": SLACK}, True, "not both set"),
+        (
+            {"dev_demo_slack_url": SLACK, "dev_demo_webhook_url": "hooks"},
+            True,
+            "has no host",
+        ),
+        (
+            {"dev_demo_slack_url": SLACK, "dev_demo_webhook_url": WEBHOOK},
+            False,
+            "the channel host smtp.example.net does not resolve",
+        ),
+        ({"dev_demo_slack_url": SLACK, "dev_demo_webhook_url": WEBHOOK}, True, ""),
+    ],
+    ids=["unset", "one-url", "no-host", "default-relay-unresolved", "ready"],
+)
+async def test_the_channels_wait_for_their_targets(
+    monkeypatch: pytest.MonkeyPatch,
+    changes: dict[str, str],
+    answer: bool,
+    reason: str,
+) -> None:
+    asked: list[str] = []
+
+    async def resolves(host: str) -> bool:
+        asked.append(host)
+        return answer
+
+    monkeypatch.setattr(demo_module, "resolves", resolves)
+    missing = await channel_targets_missing(load_settings(**changes))
+    assert reason in missing if reason else missing == ""
+    if missing == "":
+        assert asked == ["smtp.example.net", "alerts.example.org"]
+
+
+async def test_resolves_answers_for_a_name_that_does_not_exist() -> None:
+    """The real lookup: a name under .invalid never resolves (RFC 6761)."""
+    assert await demo_module.resolves("hooks.checkorca.invalid") is False
+
+
+async def test_without_targets_the_seed_goes_on_without_channels(
+    db_engine: AsyncEngine,
+    clock: FakeClock,
+    reachable: list[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The fail-safe: with the URLs unset the seed and the living night run
+    without channels or rules, one warning says why (not again on the next
+    tick), and once the URLs are set the next refresh makes the channels."""
+    context = build_context(load_settings(dev_demo_data=True), clock)
+    hook = DemoSeedHook()
+    try:
+        with caplog.at_level(logging.WARNING, logger="app.seed.demo"):
+            await hook(context, clock.now())
+            clock.advance(hours=1)
+            await hook(context, clock.now())
+        warnings = [
+            r.getMessage() for r in caplog.records if r.levelno == logging.WARNING
+        ]
+        assert warnings == [
+            "demo seed: no notification channels yet: DEV_DEMO_SLACK_URL and "
+            "DEV_DEMO_WEBHOOK_URL are not both set; the demo data goes on "
+            "without them"
+        ]
+        async with context.sessionmaker() as db:
+            assert (await db.scalars(select(Channel))).all() == []
+            assert (await db.scalars(select(ChannelRule))).all() == []
+            seeded = (await db.scalars(select(AppSettings.demo_seeded))).one()
+        assert seeded is True
+        assert reachable == []
+    finally:
+        await context.engine.dispose()
+
+    ready = build_context(
+        load_settings(
+            dev_demo_data=True, dev_demo_slack_url=SLACK, dev_demo_webhook_url=WEBHOOK
+        ),
+        clock,
+    )
+    try:
+        clock.advance(hours=1)
+        report = await refresh_demo(ready, clock.now())
+        assert report.channels == ""
+        async with ready.sessionmaker() as db:
+            labels = sorted((await db.scalars(select(Channel.label))).all())
+        assert labels == sorted(label for label, *_ in CHANNELS)
+        again = await refresh_demo(ready, clock.now())
+        assert again.channels == ""
+        async with ready.sessionmaker() as db:
+            assert len((await db.scalars(select(Channel))).all()) == 3
+    finally:
+        await ready.engine.dispose()

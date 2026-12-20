@@ -69,16 +69,15 @@ class Settings(BaseSettings):
     dev_demo_data: bool = False
     # Where the three notification channels of the demo data deliver
     # (app/seed/demo.py): the e-mail relay, and the URLs of the Slack and the
-    # webhook channel (secrets: stored encrypted, never logged). Neutral
-    # defaults on the reserved example.net names; Development points them at
-    # its own receivers through a network alias, so no host name a user sees
-    # tells where they run.
+    # webhook channel (secrets: stored encrypted, never logged; no default).
+    # Development points them at its own receivers through a network alias
+    # on the reserved example.net names, so no host name a user sees tells
+    # where they run. The seed makes no channel until both URLs are set and
+    # every host resolves.
     dev_demo_relay_host: str = Field(default="smtp.example.net", max_length=255)
     dev_demo_relay_port: int = Field(default=25, ge=1, le=65535)
-    dev_demo_slack_url: SecretStr = SecretStr(
-        "https://hooks.example.net/services/operations"
-    )
-    dev_demo_webhook_url: SecretStr = SecretStr("https://hooks.example.net/ticketing")
+    dev_demo_slack_url: SecretStr = SecretStr("")
+    dev_demo_webhook_url: SecretStr = SecretStr("")
     # Outbound HTTP (webhook channels, the heartbeat; app/security/ssrf.py):
     # private, loopback, link-local and metadata addresses are refused unless
     # ALLOW_PRIVATE_TARGETS is true or the host is exactly one of the

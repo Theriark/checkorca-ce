@@ -212,10 +212,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                     refreshed.mails,
                     refreshed.pings,
                 )
+            if refreshed.channels:
+                logger.warning(
+                    "seed demo --refresh: no notification channels yet: %s",
+                    refreshed.channels,
+                )
             print(
                 f"checkorca: added {refreshed.mails} demo mails and "
                 f"{refreshed.pings} pings"
                 + (f" ({refreshed.reason})" if refreshed.reason else "")
+                + (
+                    f"; no notification channels yet: {refreshed.channels}"
+                    if refreshed.channels
+                    else ""
+                )
             )
         elif name == "seed" and args.target == "demo":
             reset = asyncio.run(reseed_demo(settings))
