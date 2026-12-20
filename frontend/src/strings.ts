@@ -100,6 +100,7 @@ export const strings = {
     toHome: 'Go to the morning check',
     toLogin: 'Go to sign in',
     adminOnly: 'This section is for admins.',
+    unknownExtension: 'No installed plugin has a page at this address. A plugin page appears only while its plugin is installed and loaded.',
   },
 
   states: {

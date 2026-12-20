@@ -23,6 +23,7 @@ const MARKERS = [
   'Shift notes',
   'ticket-bridge',
   'Escalation matrix',
+  'Shift board',
   'data:font/',
   'data:application/font',
   'data:application/x-font',

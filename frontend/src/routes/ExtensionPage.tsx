@@ -4,6 +4,7 @@
  * loads its ES module and calls mount with the element and the context; the
  * function mount returns runs when the page is left. An unknown id, a page
  * of a refused plugin, or an admin page for a technician is the 404 page.
+ * They render the in-shell 404 (no second toolbar or <main>).
  * A settings page keeps the Settings sub-navigation above it.
  */
 import { useParams } from '@tanstack/react-router';
@@ -19,7 +20,7 @@ import { fill } from '../lib/format';
 import { isExtensionModule, useExtensions, type ExtensionEntry, type UiExtensionCleanup } from '../plugins/extensions';
 import { strings } from '../strings';
 import { useTheme } from '../theme/useTheme';
-import { NotFoundPage } from './NotFoundPage';
+import { InShellNotFound } from './NotFoundPage';
 
 type Mounting = { readonly state: 'loading' } | { readonly state: 'ready' } | { readonly state: 'failed' } | { readonly state: 'no-mount' };
 
@@ -117,7 +118,7 @@ export function ExtensionPage() {
     // Ready (or no session): an unknown page, a refused plugin's page, or an
     // admin page for a technician.
     const hidden = all.some((entry) => entry.id === extensionId);
-    return <NotFoundPage reason={hidden ? strings.notFound.adminOnly : undefined} />;
+    return <InShellNotFound reason={hidden ? strings.notFound.adminOnly : strings.notFound.unknownExtension} />;
   }
   return (
     <div className="co-page">

@@ -114,9 +114,33 @@ for (const scheme of SCHEMES) {
       await expectAccessible(page);
       await page.screenshot({ path: shot('extension-page', width, scheme), fullPage: width > 390 });
 
-      await page.goto('/ext/escalation-matrix');
-      await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
-      await expect(page.getByText('This section is for admins.')).toBeVisible();
+      expect(errors()).toEqual([]);
+    });
+
+    test(`technician: the in-shell 404 for an admin plugin page and an unknown one at ${width} px, ${scheme}`, async ({ page }) => {
+      const errors = watchConsole(page);
+      await stubApi(page, { me: TECHNICIAN });
+      await installEditionApi(page, { edition: PLUGIN_EDITION });
+      await setView(page, width, scheme);
+      for (const [path, name, reason] of [
+        ['/ext/shift-board', 'not-found-admin-page', 'This section is for admins.'],
+        ['/ext/no-such-ext', 'not-found-unknown-page', 'No installed plugin has a page at this address.'],
+      ] as const) {
+        await page.goto(path);
+        const notFound = page.getByTestId('not-found');
+        await expect(notFound.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+        await expect(notFound.getByText(reason)).toBeVisible();
+        await expect(notFound.getByRole('link', { name: 'Go to the morning check' })).toHaveAttribute('href', '/');
+        // The shell's frame, once: one main landmark, one logo, one theme toggle.
+        await expect(page.getByRole('main')).toHaveCount(1);
+        await expect(page.getByRole('main')).toContainText('Page not found');
+        await expect(page.getByRole('img', { name: 'Checkorca-CE' })).toHaveCount(1);
+        await expect(page.locator('[data-theme-toggle]')).toHaveCount(1);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+        await expectNoHorizontalOverflow(page);
+        await expectAccessible(page);
+        await page.screenshot({ path: shot(name, width, scheme), fullPage: width > 390 });
+      }
       expect(await page.evaluate(() => (window as unknown as { __extensionMounted?: number }).__extensionMounted)).toBeUndefined();
       expect(errors()).toEqual([]);
     });

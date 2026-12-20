@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Puzzle } from 'lucide-react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { strings } from '../strings';
+import { PRODUCT_NAME, strings } from '../strings';
 import { CE_EDITION, ESCALATION_SCRIPT, PLUGIN_EDITION, SHIFT_NOTES_SCRIPT, pageLoader } from '../test/extensionPlugin';
 import { makeStatus } from '../test/fixtures';
 import { ADMIN, TECHNICIAN, renderApp, stubFetch, warmUpApp } from '../test/render';
@@ -184,6 +184,26 @@ describe('PluginHost with a server plugin', () => {
     renderApp('/ext/escalation-matrix', undefined, undefined, loader.loadModule);
     expect(await screen.findByText(strings.notFound.adminOnly)).toBeTruthy();
     expect(loader.loaded).toEqual([]);
+  });
+
+  it.each([
+    ['an admin page', '/ext/escalation-matrix', strings.notFound.adminOnly],
+    ['an unknown page', '/ext/no-such-ext', strings.notFound.unknownExtension],
+  ])('shows %s to a technician as the in-shell 404: no second main, toolbar, logo or theme toggle', async (_, path, reason) => {
+    stubFetch(editionRoutes(TECHNICIAN));
+    renderApp(path, undefined, undefined, pageLoader().loadModule);
+    expect(await screen.findByText(reason)).toBeTruthy();
+    const notFound = screen.getByTestId('not-found');
+    expect(within(notFound).getByRole('heading', { level: 1, name: strings.notFound.title })).toBeTruthy();
+    expect(within(notFound).getByRole('link', { name: strings.notFound.toHome }).getAttribute('href')).toBe('/');
+    expect(notFound.querySelector('main, .co-notfound__toolbar, img')).toBeNull();
+    expect(within(notFound).queryByRole('button')).toBeNull();
+    // The shell's own frame, once: one main (which holds the 404), one logo, one theme toggle.
+    expect(document.querySelectorAll('main')).toHaveLength(1);
+    expect(document.querySelector('main')?.contains(notFound)).toBe(true);
+    expect(screen.getAllByRole('img', { name: PRODUCT_NAME })).toHaveLength(1);
+    expect(document.querySelectorAll('[data-theme-toggle]')).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 
   it('shows no plugin entry in the Community Edition', async () => {

@@ -28,6 +28,7 @@ export const PLUGIN_EDITION = {
       ui_extensions: [
         { id: 'shift-notes', title: 'Shift notes', script: '/api/v1/ext/shift-notes/page.js', placement: 'main', min_role: 'technician' },
         { id: 'escalation-matrix', title: 'Escalation matrix', script: '/api/v1/ext/shift-notes/escalation.js', placement: 'settings', min_role: 'admin' },
+        { id: 'shift-board', title: 'Shift board', script: '/api/v1/ext/shift-notes/board.js', placement: 'main', min_role: 'admin' },
       ],
     },
     {
@@ -117,6 +118,9 @@ export async function installEditionApi(page: Page, options: { readonly edition?
   );
   await page.route('**/api/v1/ext/shift-notes/page.js**', (route) =>
     route.fulfill({ status: 200, contentType: 'text/javascript', body: pageModule('Tonight', 'Notes the night shift leaves for the morning check.') }),
+  );
+  await page.route('**/api/v1/ext/shift-notes/board.js**', (route) =>
+    route.fulfill({ status: 200, contentType: 'text/javascript', body: pageModule('Shift board', 'Who is on call tonight.') }),
   );
   await page.route('**/api/v1/ext/shift-notes/escalation.js**', (route) =>
     route.fulfill({ status: 200, contentType: 'text/javascript', body: pageModule('Escalation order', 'Who hears about a failed job, and when.') }),
