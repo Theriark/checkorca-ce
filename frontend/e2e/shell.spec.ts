@@ -61,7 +61,8 @@ for (const scheme of SCHEMES) {
       await expect(page.getByRole('table', { name: 'Jobs with their schedule and state' })).toBeVisible();
       if (width !== 390) {
         const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-        await expect(sidebar.getByRole('link', { name: 'Settings' })).toHaveCount(0);
+        // A technician's Settings opens on Edition (C12-F).
+        await expect(sidebar.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings/edition');
         await expect(sidebar.getByRole('link', { name: 'Jobs' })).toHaveAttribute('aria-current', 'page');
       }
       await expectNoHorizontalOverflow(page);

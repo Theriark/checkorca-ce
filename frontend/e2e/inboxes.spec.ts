@@ -224,7 +224,7 @@ test('inboxes: the technician has the same screen, and the Inboxes item stays cu
   await expect(page.getByRole('button', { name: 'New inbox' })).toBeVisible();
   const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
   await expect(sidebar.getByRole('link', { name: 'Inboxes' })).toHaveAttribute('aria-current', 'page');
-  await expect(sidebar.getByRole('link', { name: 'Settings' })).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings/edition');
   await page.getByRole('link', { name: 'Messages' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Inboxes' })).toHaveAttribute('aria-current', 'page');

@@ -1,16 +1,17 @@
 /**
- * /settings, admin only: the daily digest (digest_time_local,
+ * /settings, General, admin only: the daily digest (digest_time_local,
  * digest_timezone, reminder_24h) and retention (RetentionCard). The digest
  * time is a 24-hour local time, the zone an IANA name behind a searchable
- * select; each card saves only what changed in it. Users and API tokens
- * have their own sub-pages behind the Settings sub-navigation (C11-F); the
- * Edition and the Licences arrive in a later phase and the last card lists
- * them.
+ * select; each card saves only what changed in it. Users, API tokens,
+ * Edition and Licences have their own sub-pages behind the Settings
+ * sub-navigation. A technician gets the designed "Admins only" state here,
+ * with the sub-navigation to Edition and Licences.
  */
-import { CalendarClock, Save, Settings } from 'lucide-react';
+import { Save, Settings } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { toApiError } from '../../api/client';
+import { useAuth } from '../../auth/useAuth';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { ErrorState } from '../../components/ui/ErrorState';
@@ -22,6 +23,7 @@ import { strings } from '../../strings';
 import { PageHeader } from '../shared/PageHeader';
 import { errorSentence } from '../shared/errors';
 import { digestServerErrors, initialDigestState, toDigestPatch, validateDigest, type DigestFormErrors, type DigestFormState } from './digestForm';
+import { AdminOnlyState } from './AdminOnlyState';
 import { RetentionCard } from './RetentionCard';
 import { SettingsNav } from './SettingsNav';
 import { ZoneSelect } from './ZoneSelect';
@@ -29,6 +31,20 @@ import { useDigestSettings, useUpdateDigestSettings } from '../notifications/que
 import '../features.css';
 
 export function SettingsPage() {
+  const { user } = useAuth();
+  if (!user || user.role !== 'admin') {
+    return (
+      <div className="co-page">
+        <PageHeader icon={Settings} title={strings.settings.title} lead={strings.settings.lead} />
+        <SettingsNav />
+        <AdminOnlyState lead={strings.adminOnly.generalLead} />
+      </div>
+    );
+  }
+  return <GeneralSettings />;
+}
+
+function GeneralSettings() {
   const copy = strings.settings;
   const { toast } = useToast();
   const settings = useDigestSettings();
@@ -135,23 +151,6 @@ export function SettingsPage() {
           </section>
 
           {settings.data && <RetentionCard settings={settings.data} />}
-
-          <section className="co-card" aria-labelledby="settings-later-title">
-            <div className="co-card__head">
-              <h2 id="settings-later-title" className="co-card__title">
-                {copy.laterTitle}
-              </h2>
-              <p className="co-card__lead">{copy.laterLead}</p>
-            </div>
-            <ul className="co-settings__later">
-              {copy.laterItems.map((item) => (
-                <li key={item}>
-                  <CalendarClock size={16} aria-hidden="true" />
-                  {item}
-                </li>
-              ))}
-            </ul>
-          </section>
         </div>
       )}
     </div>

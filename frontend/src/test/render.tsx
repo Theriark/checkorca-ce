@@ -8,6 +8,7 @@ import { vi } from 'vitest';
 
 import type { Me } from '../api/auth';
 import { setCsrfToken } from '../api/client';
+import type { ModuleLoader } from '../plugins/extensions';
 import type { FrontendPlugin } from '../plugins/index';
 import { createAppRouter } from '../router';
 import { Providers } from './Providers';
@@ -18,12 +19,13 @@ export function renderWithProviders(ui: ReactElement, options?: RenderOptions) {
 }
 
 /** The whole app at a path, with a memory history. Pass a QueryClient to
- *  inspect its caches afterwards. */
-export function renderApp(path: string, plugins?: readonly FrontendPlugin[], queryClient?: QueryClient) {
+ *  inspect its caches afterwards, and a module loader for the pages of
+ *  server plugins (src/test/extensionPlugin.ts). */
+export function renderApp(path: string, plugins?: readonly FrontendPlugin[], queryClient?: QueryClient, loadModule?: ModuleLoader) {
   const history = createMemoryHistory({ initialEntries: [path] });
   const router = createAppRouter(history);
   const view = render(
-    <Providers plugins={plugins} queryClient={queryClient}>
+    <Providers plugins={plugins} queryClient={queryClient} loadModule={loadModule}>
       <RouterProvider router={router} />
     </Providers>,
   );

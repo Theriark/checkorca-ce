@@ -38,6 +38,7 @@ function AdminOnlyPage() {
   return (
     <div className="co-page">
       <PageHeader icon={KeyRound} title={strings.tokens.title} lead={strings.tokens.lead} />
+      <SettingsNav />
       <AdminOnlyState lead={strings.adminOnly.tokensLead} />
     </div>
   );
@@ -170,6 +171,7 @@ function TokensScreen() {
         loading={list.isPending}
         error={list.isError ? list.error : undefined}
         onRetry={() => void list.refetch()}
+        retrying={list.isFetching}
         defaultSort={{ column: 'created', direction: 'desc' }}
         minWidth={1000}
         skeletonRows={4}

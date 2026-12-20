@@ -147,15 +147,19 @@ describe('shell', () => {
     expect(history.location.search).toBe('?redirect=%2Fjobs');
   });
 
-  it('gives the technician a not-found page for the admin-only Settings address', async () => {
-    stubFetch({ 'GET /api/v1/auth/me': { status: 200, body: TECHNICIAN } });
+  it('gives the technician Admins only on General, with the way to Edition and Licences', async () => {
+    const { calls } = stubFetch({ 'GET /api/v1/auth/me': { status: 200, body: TECHNICIAN } });
     renderApp('/settings');
-    expect(await screen.findByRole('heading', { level: 1, name: strings.notFound.title })).toBeTruthy();
-    expect(screen.getByText(strings.notFound.adminOnly)).toBeTruthy();
-    expect(screen.queryByRole('navigation', { name: strings.nav.primary })).toBeNull();
-    // Neither the digest nor the retention settings reach the technician.
+    expect(await screen.findByRole('heading', { level: 1, name: strings.settings.title })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 3, name: strings.adminOnly.title })).toBeTruthy();
+    expect(screen.getByText(strings.adminOnly.generalLead)).toBeTruthy();
+    const nav = screen.getByRole('navigation', { name: strings.settingsNav.label });
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([strings.settingsNav.edition, strings.settingsNav.licences]);
+    // Neither the digest nor the retention settings reach the technician,
+    // and the page never asks the API for them.
     expect(screen.queryByRole('heading', { name: strings.settings.digestTitle })).toBeNull();
     expect(screen.queryByRole('heading', { name: strings.settings.retentionTitle })).toBeNull();
+    expect(calls.some((call) => call.url.endsWith('/api/v1/settings'))).toBe(false);
   });
 
   it('opens Settings for the admin', async () => {
@@ -176,7 +180,7 @@ describe('shell', () => {
     expect(logo.getAttribute('srcset')).toContain('logo-horizontal-1200x400.png 2x');
   });
 
-  it('hides Settings from the technician', async () => {
+  it('leads the technician\'s Settings entry to Edition', async () => {
     stubFetch({
       'GET /api/v1/auth/me': { status: 200, body: TECHNICIAN },
       'GET /api/v1/system/status': { status: 200, body: makeStatus() },
@@ -184,7 +188,7 @@ describe('shell', () => {
     });
     renderApp('/notifications');
     const nav = await screen.findByRole('navigation', { name: strings.nav.primary });
-    expect(within(nav).queryByRole('link', { name: strings.nav.settings })).toBeNull();
+    expect(within(nav).getByRole('link', { name: strings.nav.settings }).getAttribute('href')).toBe('/settings/edition');
     expect(screen.getByRole('heading', { level: 1, name: strings.nav.notifications })).toBeTruthy();
     expect(screen.getByRole('tab', { name: strings.notifications.channelsTab })).toBeTruthy();
   });

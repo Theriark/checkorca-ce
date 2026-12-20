@@ -221,6 +221,7 @@ export function InboxesPage() {
         loading={list.isPending}
         error={list.isError ? list.error : undefined}
         onRetry={() => void list.refetch()}
+        retrying={list.isFetching}
         defaultSort={{ column: 'created', direction: 'asc' }}
         onRowClick={openEdit}
         minWidth={760}

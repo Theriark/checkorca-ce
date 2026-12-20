@@ -375,3 +375,13 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* The 404 state inside the signed-in shell: the shell gives the header and
+   <main>, so only the body shows, on a card so it reads as the page. */
+.co-notfound--inshell .co-notfound__body {
+  padding: var(--space-8) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}

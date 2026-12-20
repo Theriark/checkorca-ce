@@ -1,12 +1,14 @@
 /**
- * The sub-navigation of Settings: General (the digest and what follows),
- * Users and API tokens. Every entry is for admins; a technician sees none of
- * them (the whole Settings section is admin only), so the bar renders
- * nothing for that role.
+ * The sub-navigation of Settings: General, Users and API tokens for admins;
+ * Edition and Licences for every reader, so a technician sees those two
+ * only; then the Settings pages of loaded server plugins the role may open
+ * (placement settings, PluginHost).
  */
 import { Link, useRouterState } from '@tanstack/react-router';
+import { Blocks } from 'lucide-react';
 
 import { useAuth } from '../../auth/useAuth';
+import { extensionPath, useUiExtensions } from '../../plugins/extensions';
 import { strings } from '../../strings';
 import { settingsNavFor } from './access';
 import '../features.css';
@@ -14,7 +16,11 @@ import '../features.css';
 export function SettingsNav() {
   const { user } = useAuth();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const items = settingsNavFor(user?.role);
+  const extensions = useUiExtensions('settings');
+  const items = [
+    ...settingsNavFor(user?.role),
+    ...extensions.map((extension) => ({ to: extensionPath(extension.id), label: extension.title, icon: Blocks })),
+  ];
   if (items.length === 0) {
     return null;
   }

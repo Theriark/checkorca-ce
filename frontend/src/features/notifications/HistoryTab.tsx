@@ -185,6 +185,7 @@ export function HistoryTab({ status, onStatusChange, onCount }: HistoryTabProps)
         loading={list.isPending}
         error={list.isError ? list.error : undefined}
         onRetry={() => void list.refetch()}
+        retrying={list.isFetching}
         defaultSort={{ column: 'when', direction: 'desc' }}
         minWidth={860}
         toolbar={

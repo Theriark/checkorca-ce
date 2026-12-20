@@ -47,6 +47,7 @@ function AdminOnlyPage() {
   return (
     <div className="co-page">
       <PageHeader icon={Users} title={strings.users.title} lead={strings.users.lead} />
+      <SettingsNav />
       <AdminOnlyState lead={strings.adminOnly.usersLead} />
     </div>
   );
@@ -200,6 +201,7 @@ function UsersScreen({ me }: { readonly me: Me }) {
         loading={list.isPending}
         error={list.isError ? list.error : undefined}
         onRetry={() => void list.refetch()}
+        retrying={list.isFetching}
         defaultSort={{ column: 'email', direction: 'asc' }}
         minWidth={680}
         skeletonRows={4}

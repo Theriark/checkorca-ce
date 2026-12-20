@@ -278,9 +278,10 @@ test('notifications: the technician reads without any control', async ({ page })
   await expect(page.getByRole('button', { name: 'New channel' })).toHaveCount(0);
   await expect(page.getByRole('switch')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Send a test' })).toHaveCount(0);
-  // The Settings address is not the technician's.
+  // The digest settings are not the technician's: General shows Admins only.
   await page.goto('/settings');
-  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Admins only' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Daily digest' })).toHaveCount(0);
   expect(errors()).toEqual([]);
 });
 

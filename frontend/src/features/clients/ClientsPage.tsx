@@ -123,6 +123,7 @@ export function ClientsPage() {
         loading={list.isPending}
         error={list.isError ? list.error : undefined}
         onRetry={() => void list.refetch()}
+        retrying={list.isFetching}
         defaultSort={{ column: 'name', direction: 'asc' }}
         onRowClick={open}
         minWidth={720}

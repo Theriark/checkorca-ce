@@ -262,6 +262,7 @@ export function ChannelsTab({ canEdit, onCount }: ChannelsTabProps) {
         loading={list.isPending}
         error={list.isError ? list.error : undefined}
         onRetry={() => void list.refetch()}
+        retrying={list.isFetching}
         defaultSort={{ column: 'label', direction: 'asc' }}
         onRowClick={canEdit ? openEdit : undefined}
         minWidth={canEdit ? 820 : 640}
