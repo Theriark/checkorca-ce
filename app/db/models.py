@@ -5,7 +5,8 @@ heartbeat), C5 (parser packs), C7 (occurrences, job states, flips) and C9
 
 Revisions c1_auth, c3_jobs, c4_ingest, c5_packs, c7_eval and c9_notify create
 them (c11_ingest adds raw_message.parse_skipped and inbox.seed_data,
-c11_seed_marker client.seed_data, c12_seed_results job_result.seed_data);
+c11_seed_marker client.seed_data, c12_seed_results job_result.seed_data,
+c12_seed_channels channel.seed_data);
 later phases add
 their tables here. Primary keys are UUIDs, timestamps UTC.
 No table stores a secret in clear text: sessions, API tokens and webhook
@@ -560,6 +561,8 @@ class Channel(Base):
     last_error: Mapped[str | None] = mapped_column(String(ERROR_LENGTH))
     created_at: Mapped[datetime]
     updated_at: Mapped[datetime]
+    # The demo seed made it (app/seed/demo.py): hidden, never in an answer.
+    seed_data: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
 
 class ChannelRule(Base):

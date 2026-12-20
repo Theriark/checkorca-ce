@@ -64,8 +64,8 @@ describe('/ (morning check)', () => {
     expect(screen.getByText(/As of \d\d:\d\d/)).toBeTruthy();
   });
 
-  it('shows no seed label or note when the API says demo_seeded', async () => {
-    stubFetch(routes(makeToday({ demo_seeded: true })));
+  it('shows no seed label or note on the morning check', async () => {
+    stubFetch(routes(makeToday()));
     renderApp('/');
     await within(await screen.findByTestId('stat-cards')).findByText('12');
     expect(screen.queryByTestId('seed-label')).toBeNull();

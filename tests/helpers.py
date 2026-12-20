@@ -519,7 +519,7 @@ class HttpCapture:
 # word.
 GIVEAWAY = re.compile(
     r"\b(tests?|testing|qa|crew|dev|demo|acceptance|seed|seeded|sim|simulated|"
-    r"samples?|synthetic|fake|dummy)\b|\bexample\b(?!\.(?:com|net|org|test)\b)",
+    r"samples?|synthetic|fake|dummy|mock)\b|\bexample\b(?!\.(?:com|net|org|test)\b)",
     re.IGNORECASE,
 )
 

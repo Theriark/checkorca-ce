@@ -154,7 +154,8 @@ async def test_today_counts_the_scenario(
     assert archive["expected_by"] == stamp(6, 4)
     assert archive["last_success_at"] == stamp(4, 20, 30)
     assert today["heartbeat"] == {"at": None, "age_seconds": None, "stale": True}
-    assert today["demo_seeded"] is False
+    # Whether demo data was seeded stays internal (settings.demo_seeded).
+    assert "demo_seeded" not in today
 
 
 async def test_an_overdue_run_needs_attention_before_it_is_missed(

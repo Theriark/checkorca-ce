@@ -25,7 +25,7 @@ for (const scheme of SCHEMES) {
       await expect(cards.first()).toContainText('+2 vs yesterday');
       await expect(page.getByTestId('stat-cards').locator('.co-sparkline')).toHaveCount(5);
       await expect(page.getByRole('img', { name: /Coverage: 69 percent, 9 of 13 verified/ })).toBeVisible();
-      // The fixture says demo_seeded; the page never says so.
+      // The page never says where its data came from.
       await expect(page.getByTestId('seed-label')).toHaveCount(0);
       await expect(page.locator('main')).not.toContainText(/seed data|demo|simulated/i);
       // The ribbon: SVG rows with hollow rings and gap lines above the phone

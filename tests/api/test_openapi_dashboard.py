@@ -44,7 +44,6 @@ def test_the_dashboard_schemas_have_the_chapter_fields() -> None:
         "coverage",
         "attention",
         "heartbeat",
-        "demo_seeded",
     }
     assert fields("Stats") == {"verified", "failed", "silent", "unmatched", "paused"}
     assert fields("Stat") == {"value", "delta_vs_yesterday", "spark14"}

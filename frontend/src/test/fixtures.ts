@@ -323,7 +323,6 @@ export function makeToday(overrides: Partial<DashboardToday> = {}): DashboardTod
       },
     ],
     heartbeat: { at: '2026-11-20T07:59:40Z', age_seconds: 20, stale: false },
-    demo_seeded: true,
     ...overrides,
   };
 }
@@ -332,7 +331,6 @@ export const EMPTY_TODAY: DashboardToday = makeToday({
   stats: { verified: makeStat(0, { spark14: [] }), failed: makeStat(0, { spark14: [] }), silent: makeStat(0, { spark14: [] }), unmatched: makeStat(0, { spark14: [] }), paused: makeStat(0, { spark14: [] }) },
   coverage: { verified: 0, expected: 0, ratio: null },
   attention: [],
-  demo_seeded: false,
 });
 
 export function makeRibbon(overrides: Partial<Ribbon> = {}): Ribbon {

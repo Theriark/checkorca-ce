@@ -1,10 +1,13 @@
-"""Command line: python -m app {web,worker,all,migrate,seed [demo],rotate-fernet}.
+"""Command line: python -m app {web,worker,all,migrate,seed [demo [--refresh]],
+rotate-fernet}.
 
 Without a command the ROLE setting decides (web, worker or all). The image runs
 "all": web and worker in one process, as Dokploy deploys it. web and all apply
 the migrations and then the development seed before the HTTP port opens.
 seed demo removes the demo data (DEV_DEMO_DATA=1, seed hosts only) so the
-worker seeds it again, relative to that moment. rotate-fernet re-encrypts
+worker seeds it again, relative to that moment; seed demo --refresh adds the
+demo runs that finished since the newest delivered one (the worker does the
+same on every tick). rotate-fernet re-encrypts
 the stored secrets with the first FERNET_KEY (app/security/rotation.py); run
 it after the image that carries the new key is deployed, then drop the old
 keys from the setting.
@@ -31,9 +34,15 @@ from app.main import create_app
 from app.security.crypto import SecretBox
 from app.security.rotation import RotationError, RotationReport, rotate_stored_secrets
 from app.seed.accounts import SeedError, ensure_seed_accounts
-from app.seed.demo import ResetReport, check_demo_host, reset_demo
+from app.seed.demo import (
+    RefreshReport,
+    ResetReport,
+    check_demo_host,
+    refresh_demo,
+    reset_demo,
+)
 from app.settings import Settings, SettingsError, known_secrets, load_settings
-from app.worker.loop import run_worker
+from app.worker.loop import build_context, run_worker
 
 ROOT = Path(__file__).resolve().parent.parent
 COMMANDS = ("web", "worker", "all", "migrate", "seed", "rotate-fernet")
@@ -77,6 +86,19 @@ async def reseed_demo(settings: Settings) -> ResetReport:
         )
     finally:
         await engine.dispose()
+
+
+async def refresh_demo_now(settings: Settings) -> RefreshReport:
+    """python -m app seed demo --refresh: deliver the demo runs that finished
+    since the newest delivered one (app/seed/demo.py refresh_demo); safe to
+    run at any time, also while the worker runs."""
+    if not settings.dev_demo_data:
+        raise SeedError("python -m app seed demo --refresh needs DEV_DEMO_DATA=1")
+    context = build_context(settings)
+    try:
+        return await refresh_demo(context, context.clock.now())
+    finally:
+        await context.engine.dispose()
 
 
 def seed(settings: Settings) -> None:
@@ -159,9 +181,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         choices=("demo",),
         help="seed demo: remove the demo data; the worker seeds it again",
     )
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="seed demo --refresh: add the demo runs that finished since the "
+        "newest delivered one, keeping the rest",
+    )
     args = parser.parse_args(argv)
     if args.target is not None and args.command != "seed":
         parser.error("only seed takes a target (seed demo)")
+    if args.refresh and args.target != "demo":
+        parser.error("--refresh goes with seed demo")
     try:
         settings = load_settings()
     except SettingsError as error:
@@ -172,18 +202,46 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if name == "migrate":
             migrate(settings)
+        elif name == "seed" and args.target == "demo" and args.refresh:
+            refreshed = asyncio.run(refresh_demo_now(settings))
+            if refreshed.reason:
+                logger.info("seed demo --refresh: nothing added (%s)", refreshed.reason)
+            else:
+                logger.info(
+                    "seed demo --refresh: added %d mails and %d pings",
+                    refreshed.mails,
+                    refreshed.pings,
+                )
+            if refreshed.channels:
+                logger.warning(
+                    "seed demo --refresh: no notification channels yet: %s",
+                    refreshed.channels,
+                )
+            print(
+                f"checkorca: added {refreshed.mails} demo mails and "
+                f"{refreshed.pings} pings"
+                + (f" ({refreshed.reason})" if refreshed.reason else "")
+                + (
+                    f"; no notification channels yet: {refreshed.channels}"
+                    if refreshed.channels
+                    else ""
+                )
+            )
         elif name == "seed" and args.target == "demo":
             reset = asyncio.run(reseed_demo(settings))
             logger.info(
-                "seed demo: removed %d demo clients, %d demo messages and %d results",
+                "seed demo: removed %d demo clients, %d demo messages, %d results "
+                "and %d notification channels",
                 reset.clients,
                 reset.messages,
                 reset.results,
+                reset.channels,
             )
             print(
                 f"checkorca: removed {reset.clients} demo clients, "
-                f"{reset.messages} demo messages and {reset.results} results; "
-                "the worker seeds the demo data again on its next tick"
+                f"{reset.messages} demo messages, {reset.results} results and "
+                f"{reset.channels} notification channels; the worker seeds the "
+                "demo data again on its next tick"
             )
         elif name == "seed":
             seed(settings)

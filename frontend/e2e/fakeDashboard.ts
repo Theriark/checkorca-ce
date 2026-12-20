@@ -176,7 +176,6 @@ export function buildToday(start: Date, names: DashboardNames = CLEAN): Dashboar
     coverage: { verified: 9, expected: 13, ratio: 0.6923 },
     attention,
     heartbeat: { at: iso(new Date()), age_seconds: 20, stale: false },
-    demo_seeded: true,
   };
 }
 
@@ -188,7 +187,6 @@ function emptyToday(): DashboardToday {
     coverage: { verified: 0, expected: 0, ratio: null },
     attention: [],
     heartbeat: { at: iso(new Date()), age_seconds: 20, stale: false },
-    demo_seeded: false,
   };
 }
 

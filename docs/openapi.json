@@ -6240,10 +6240,6 @@
           },
           "heartbeat": {
             "$ref": "#/components/schemas/HeartbeatOut"
-          },
-          "demo_seeded": {
-            "type": "boolean",
-            "title": "Demo Seeded"
           }
         },
         "type": "object",
@@ -6252,8 +6248,7 @@
           "stats",
           "coverage",
           "attention",
-          "heartbeat",
-          "demo_seeded"
+          "heartbeat"
         ],
         "title": "DashboardToday"
       },
