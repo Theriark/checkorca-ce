@@ -16,6 +16,8 @@ and packs are synthetic.
 import random
 import re
 import time
+import zlib
+from datetime import UTC, datetime
 from math import isqrt
 from pathlib import Path
 from typing import Any
@@ -26,7 +28,8 @@ import regex
 import yaml
 
 from app.db.models import AppUser
-from app.ingest.mime import MAX_DECODED_INPUT, MAX_TEXT
+from app.ingest.mime import MAX_DECODED_INPUT, MAX_HEADER_BYTES, MAX_TEXT
+from app.parsers.bench import run as bench_run
 from app.parsers.engine import (
     DEADLINE,
     REGEX_TIMEOUT,
@@ -37,8 +40,9 @@ from app.parsers.engine import (
     mail_from_raw,
     parse,
 )
-from app.parsers.loader import builtin_packs, parse_pack
+from app.parsers.loader import builtin_packs, pack_fixtures, parse_pack
 from app.parsers.model import Pack
+from app.worker.parse import parse_message
 from helpers import ADMIN_EMAIL, ADMIN_PASSWORD, CSRF_HEADER, sign_in
 
 BUILTIN = builtin_packs()
@@ -300,7 +304,49 @@ def cost_units() -> list[str]:
     return list(dict.fromkeys(units))
 
 
-COST_UNITS = cost_units()
+# Openings of the lines whose rest a built-in status rule reads (Synology's
+# "Backup task ... has failed", the "Status:" rows). A body of such lines
+# makes a rule that starts at the opening read every line to its end, which
+# a body of words alone never does.
+LINE_OPENINGS = ("Backup task ", "The data backup task ", "Status: ")
+LINE_LENGTH = 255
+# Openings a Synology rule's look-behind refuses, so a whole negated phrase
+# matches and the look-behind then fails on every line: the slowest path.
+NEAR_OPENINGS = (
+    "The data backup task ",
+    "Data backup task ",
+    "x backup task ",
+    "Backup taskx ",
+)
+NEAR_NEGATIONS = ("not", "never", "cannot", "n't", "couldn't")
+NEAR_FILLERS = ("", "yet ", "be ", "yet be ", "been ")
+NEAR_KEYWORDS = ("complete", "succeeded", "run", "failed", "partially completed")
+
+
+def line_units() -> list[str]:
+    """Lines of LINE_LENGTH characters: an opening, then one word, negation,
+    contraction or letter repeated, or a negation and be repeated. Then short
+    lines that complete a negated phrase after an opening that fails the
+    look-behind."""
+    words = [*NEGATION_WORDS, *CONTRACTIONS, *"acfhinprsw"]
+    words += ["is", "was", "has been", "failedx", "cancel", "partially"]
+    words += [f"{negation} be" for negation in ("not", "never", "cannot", "n't")]
+    units = [
+        (opening + f"{word} " * LINE_LENGTH)[:LINE_LENGTH] + "\n"
+        for opening in LINE_OPENINGS
+        for word in words
+    ]
+    units += [
+        f"{opening}{negation} {filler}{keyword}\n"
+        for opening in NEAR_OPENINGS
+        for negation in NEAR_NEGATIONS
+        for filler in NEAR_FILLERS
+        for keyword in NEAR_KEYWORDS
+    ]
+    return units
+
+
+COST_UNITS = cost_units() + line_units()
 
 
 def scoped_patterns() -> list[tuple[str, regex.Pattern[str], bool]]:
@@ -364,13 +410,68 @@ def test_the_cost_bodies_hold_every_negation_and_filler() -> None:
     for unit in ("not be ", "cannot yet ", "n't fully ", "didn't be be ", "no failed "):
         assert unit in COST_UNITS
     assert len(run("not be ", MAX_TEXT)) == MAX_TEXT
+    lines = [unit for unit in COST_UNITS if unit.startswith("Backup task ")]
+    assert any(line.startswith("Backup task n't n't ") for line in lines)
+    assert all(len(line) == LINE_LENGTH + 1 and line[-1] == "\n" for line in lines)
+    assert "Data backup task cannot yet be run\n" in COST_UNITS
+    assert "The data backup task couldn't been partially completed\n" in COST_UNITS
 
 
-def test_a_subject_is_never_longer_than_the_decoded_input_cap() -> None:
-    raw = (
-        b"From: a@example.com\r\nSubject: " + b"backup " * 50_000 + b"\r\n\r\nbody\r\n"
+# Subjects longer than MAX_DECODED_INPUT in each form a header can take:
+# plain, folded, RFC 2047 words (quoted-printable, base64, empty, glued to
+# plain text). A header rule reads only what mail_from_raw keeps.
+LONG_SUBJECTS = {
+    "plain": "backup " * 30_000,
+    "folded": "\r\n ".join(["backup"] * 20_000),
+    "quoted-printable": " ".join(["=?utf-8?q?backup=20x?="] * 5_000),
+    "base64": " ".join(["=?utf-8?b?YmFja3VwIHh4eA==?="] * 5_000),
+    "empty words": "=?x?q??=a" * 10_000,
+    "glued words": "a=?utf-8?q?b?=" * 10_000,
+}
+
+
+def long_subject_mail(subject: str, tail: str = "") -> bytes:
+    return (
+        b"From: alerts@example.com\r\nSubject: "
+        + (subject + tail).encode("ascii")
+        + b"\r\n\r\nbody\r\n"
     )
+
+
+@pytest.mark.parametrize("form", LONG_SUBJECTS)
+def test_a_subject_is_never_longer_than_the_decoded_input_cap(form: str) -> None:
+    raw = long_subject_mail(LONG_SUBJECTS[form])
+    assert MAX_DECODED_INPUT < len(raw) < MAX_HEADER_BYTES
     assert len(mail_from_raw(raw).subject) <= MAX_DECODED_INPUT
+
+
+def marker_pack() -> str:
+    """A pack whose only failed rule reads the subject for a word that a long
+    subject carries only past MAX_DECODED_INPUT characters."""
+    document = pack_document(r"(?i)\bmarkerword\b", "record")
+    document["status_rules"] = [
+        {"status": "failed", "in": "subject", "regex": r"(?i)\bmarkerword\b"}
+    ]
+    return yaml.safe_dump(document)
+
+
+@pytest.mark.parametrize("form", LONG_SUBJECTS)
+def test_a_long_subject_is_cut_before_the_rules_run(form: str) -> None:
+    """The worker (every receiver: SMTP, IMAP, HTTP raw mail, .eml upload)
+    and the test bench (POST packs/test) both read the stored raw mail with
+    mail_from_raw, so a header rule never sees past the cap."""
+    raw = long_subject_mail(LONG_SUBJECTS[form], " markerword")
+    pack = parse_pack(marker_pack())
+    worker = parse_message([pack], zlib.compress(raw), datetime.now(UTC))
+    assert isinstance(worker, Parsed), worker
+    assert [r.status for r in worker.results] == ["unknown"]
+    bench_answer = bench_run([], marker_pack(), raw)
+    assert len(bench_answer["mail"]["subject"]) <= MAX_DECODED_INPUT
+    assert [r["status"] for r in bench_answer["results"]] == ["unknown"]
+    short = long_subject_mail("Report", " markerword")
+    worker = parse_message([pack], zlib.compress(short), datetime.now(UTC))
+    assert isinstance(worker, Parsed)
+    assert [r.status for r in worker.results] == ["failed"]
 
 
 @pytest.mark.parametrize("unit", COST_UNITS)
@@ -509,3 +610,196 @@ def test_a_full_size_body_of_success_words_parses_in_time() -> None:
     )
     assert isinstance(outcome, Parsed), outcome
     assert outcome.pack_id == "generic-keywords"
+
+
+# The Synology packs at version 2, the last version with one combined failed
+# rule per scope that reads the "backup task" line from its start: their
+# statuses are the reference for one rule per negation.
+SYNOLOGY_IDS = ("synology-abb", "synology-hyperbackup")
+SYNOLOGY_V2 = {
+    pack.id: pack
+    for pack in (
+        parse_pack(
+            (Path(__file__).parent / "data" / f"{name}-v2.yaml").read_text("utf-8")
+        )
+        for name in SYNOLOGY_IDS
+    )
+}
+SYNOLOGY = {pack.id: pack for pack in BUILTIN if pack.id in SYNOLOGY_IDS}
+SYNOLOGY_CLAIM = {
+    "synology-abb": "Active Backup for Business",
+    "synology-hyperbackup": "Hyper Backup",
+}
+TASK_OPENINGS = [
+    "Backup task ",
+    "The backup task ",
+    "The data backup task ",
+    "  backup task ",
+    "\tThe  data  backup\ttask ",
+    "THE BACKUP TASK ",
+    "backup task",
+    "Backup taskx ",
+    "x backup task ",
+]
+SYNOLOGY_WORDS = (
+    "failed cancelled canceled aborted fail cancel abort not never cannot "
+    "can't couldn't wasn't hasn’t n't didn't knot NOT Not yet be been complete "
+    "completed COMPLETED succeeded success successful run running partially "
+    "PARTIALLY has Has was is task backup The x NAS-01 : - ( ) 0 errors."
+).split()
+SYNOLOGY_PHRASES = [
+    "has partially completed",
+    "was partially successful",
+    "partially completed",
+    "has been completed",
+    "was completed",
+    "is succeeded",
+    "has  been\tcompleted",
+]
+
+
+def negated_completion(rnd: random.Random) -> str:
+    negation = rnd.choice(
+        ["not", "never", "cannot", "couldn't", "wasn’t", "n't", "did not", "has not"]
+    )
+    gap = rnd.choice([" ", "  ", "\t"])
+    filler = rnd.choice(["", "yet ", "be ", "been ", "yet be ", "yet been ", "be be "])
+    word = rnd.choice(["completed", "complete", "succeeded", "successful", "run"])
+    return negation + gap + filler + word
+
+
+def synology_line(rnd: random.Random) -> str:
+    if rnd.random() < 0.1:
+        dense = ["not be ", "n't be ", "not yet be ", "cannot be ", "never been "]
+        dense += ["not ", "n't ", "is ", "has been "]
+        words = [rnd.choice(dense) for _ in range(rnd.randint(5, 80))]
+        ending = rnd.choice(["completed", "run", "", "failed"])
+        return rnd.choice(TASK_OPENINGS) + "".join(words) + ending
+    parts = [rnd.choice(TASK_OPENINGS)] if rnd.random() < 0.6 else []
+    for _ in range(rnd.randint(0, 14)):
+        roll = rnd.random()
+        if roll < 0.25:
+            parts.append(negated_completion(rnd))
+        elif roll < 0.32:
+            parts.append(rnd.choice(SYNOLOGY_PHRASES))
+        else:
+            parts.append(rnd.choice(SYNOLOGY_WORDS))
+        parts.append(rnd.choice([" ", " ", "  ", "\t", ""]))
+    if rnd.random() < 0.15:
+        # Around the 240 characters a rule reads after the opening.
+        width = rnd.choice([200, 230, 235, 238, 240, 245, 260])
+        parts.insert(1 if parts else 0, "x" * width + " ")
+    return "".join(parts)
+
+
+def synology_mail(rnd: random.Random, pack_id: str) -> Mail:
+    claim = SYNOLOGY_CLAIM[pack_id]
+    lines = [synology_line(rnd) for _ in range(rnd.randint(1, 8))]
+    lines.insert(rnd.randint(0, len(lines)), claim)
+    lines.append("Synology DiskStation")
+    subject = f"{claim} {synology_line(rnd)[:200]}"
+    return Mail(
+        sender="nas@example.com",
+        subject=subject,
+        body=rnd.choice(["\n", "\r\n"]).join(lines),
+    )
+
+
+def status_of(outcome: object) -> tuple[str, list[Any]]:
+    assert isinstance(outcome, Parsed), outcome
+    (result,) = outcome.results
+    return result.status, [s for s in result.spans if s.field == "status"]
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_synology_split_rules_give_the_statuses_of_version_2(seed: int) -> None:
+    """Statuses are those of version 2 on every mail, fixtures included. The
+    status span ends where version 2's did and starts at the keyword, not at
+    the start of the "backup task" line, except where version 2 found
+    several failures: a rule per negation then marks the first failure its
+    rule finds, which a failed rule of version 2 also matches up to the same
+    end."""
+    rnd = random.Random(seed)
+    sent = [
+        (pack_id, mail_from_raw(fixture.raw))
+        for pack_id in SYNOLOGY_IDS
+        for fixture in pack_fixtures(SYNOLOGY[pack_id])
+    ]
+    sent += [(SYNOLOGY_IDS[n % 2], None) for n in range(2500)]
+    other = 0
+    for pack_id, fixed in sent:
+        mail_ = fixed or synology_mail(rnd, pack_id)
+        old, was = status_of(parse([SYNOLOGY_V2[pack_id]], mail_))
+        new, now = status_of(parse([SYNOLOGY[pack_id]], mail_))
+        assert new == old, mail_
+        if now == was:
+            continue
+        (before,), (after,) = was, now
+        assert before.source == after.source, mail_
+        if before.end == after.end and before.start <= after.start:
+            continue
+        other += 1
+        where = "subject" if after.source == "subject" else "record"
+        text = mail_.subject if where == "subject" else mail_.body
+        start = (
+            after.start if where == "subject" else text.rfind("\n", 0, after.start) + 1
+        )
+        rules = [
+            rule
+            for rule in SYNOLOGY_V2[pack_id].status_rules
+            if rule.status == new and rule.where == where
+        ]
+        assert new == "failed", mail_
+        assert any(r.pattern.fullmatch(text, start, after.end) for r in rules), mail_
+    assert other < len(sent) / 2
+
+
+@pytest.mark.parametrize("pack_id", SYNOLOGY_IDS)
+@pytest.mark.parametrize("word", ["not", "n't", "cannot", "not be", "is", "c"])
+def test_a_full_size_synology_mail_of_task_lines_parses_in_time(
+    pack_id: str, word: str
+) -> None:
+    """Up to version 2 the body rule read every "Backup task" line from its
+    start and timed out on a body of such lines full of negations."""
+    claim = SYNOLOGY_CLAIM[pack_id]
+    line = (f"Backup task {word} " * LINE_LENGTH)[:LINE_LENGTH] + "\n"
+    body = run(f"{claim}\nSynology DiskStation\n" + line * 4, MAX_TEXT)
+    sent = Mail(sender="nas@example.com", subject=f"{claim} task", body=body)
+    outcome = parse(BUILTIN, sent)
+    assert isinstance(outcome, Parsed) and outcome.pack_id == pack_id, outcome
+
+
+@pytest.mark.parametrize("pack_id", SYNOLOGY_IDS)
+@pytest.mark.parametrize(
+    ("sentence", "status", "span"),
+    [
+        ("Backup task Daily could not be completed.", "failed", "not be complete"),
+        ("Backup task Daily has failed.", "failed", "failed"),
+        ("Backup task Daily couldn’t run.", "failed", "n’t run"),
+        (
+            "The backup task Daily cannot yet be completed.",
+            "failed",
+            "cannot yet be complete",
+        ),
+        (
+            "Backup task Daily has partially completed.",
+            "warning",
+            "partially completed",
+        ),
+        ("Backup task Daily has been completed.", "success", "completed"),
+        ("Backup task Completed Projects has been skipped.", "unknown", None),
+        ("Daily was not completed.", "unknown", None),
+    ],
+)
+def test_a_synology_body_rule_marks_the_keyword(
+    pack_id: str, sentence: str, status: str, span: str | None
+) -> None:
+    """The body rules read only a "backup task" line, as version 2 did, and
+    the span the UI highlights covers the words that decided the status."""
+    claim = SYNOLOGY_CLAIM[pack_id]
+    body = f"Dear user,\n\n{sentence}\n\n{claim}\nSynology DiskStation\n"
+    outcome = parse(BUILTIN, Mail(sender="nas@example.com", subject=claim, body=body))
+    assert isinstance(outcome, Parsed) and outcome.pack_id == pack_id, outcome
+    found, spans = status_of(outcome)
+    assert found == status
+    assert [body[s.start : s.end] for s in spans] == ([span] if span else [])
